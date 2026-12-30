@@ -43,6 +43,7 @@ type knownNames struct {
 	cleaned  map[inSense]votes
 	families map[inSense]votes // by the words that names begin with
 	words    []knownRule       // the first one found counts
+	aliases  aliases
 }
 
 // beginnings are the first words of a name, then one less each time. One that says nothing, an article or
@@ -60,7 +61,7 @@ func beginnings(name string) (list []string) {
 func cleanKey(text string) string { return labelKey(statement.Alike(text)) }
 
 func newKnownNames(rules []knownRule) *knownNames {
-	k := &knownNames{map[inSense]uuid.UUID{}, map[inSense]votes{}, map[inSense]votes{}, nil}
+	k := &knownNames{map[inSense]uuid.UUID{}, map[inSense]votes{}, map[inSense]votes{}, nil, nil}
 	vote := func(in map[inSense]votes, key inSense, category uuid.UUID) {
 		if in[key] == nil {
 			in[key] = votes{}
@@ -82,13 +83,18 @@ func newKnownNames(rules []knownRule) *knownNames {
 	return k
 }
 
-// guess looks for the whole text among the known names, then for the names that read the same once
-// cleaned, then for the family of names that begin alike, then for a known word. Of two texts, the first
+// guess looks for the whole text among the known names, then for the category of the alias that takes it,
+// then for the names that read the same once cleaned, then for the family of names that begin alike, then for a known word. Of two texts, the first
 // decides within a step.
 func (k *knownNames) guess(sense string, texts ...string) *uuid.UUID {
 	for _, text := range texts {
 		if id, ok := k.exact[inSense{sense, labelKey(text)}]; ok {
 			return &id
+		}
+	}
+	for _, text := range texts {
+		if a := k.aliases.of(statement.CleanPayee(text)); a != nil && a.Category != nil && (a.sense == sense || a.sense == "both") {
+			return a.Category
 		}
 	}
 	for _, text := range texts {
@@ -98,7 +104,7 @@ func (k *knownNames) guess(sense string, texts ...string) *uuid.UUID {
 	}
 	for _, text := range texts {
 		for _, b := range beginnings(cleanKey(text)) {
-			if id := k.families[inSense{sense, b}].winner(3, 90); id != nil {
+			if id := k.families[inSense{sense, b}].winner(leastForFamily, familyPercent); id != nil {
 				return id
 			}
 		}
@@ -126,7 +132,13 @@ func loadKnown(ctx context.Context, tx pgx.Tx) (*knownNames, error) {
 		err = row.Scan(&r.kind, &r.sense, &r.label, &r.written, &r.categorySense, &r.category)
 		return r, err
 	})
-	return newKnownNames(rules), err
+	if err != nil {
+		return nil, err
+	}
+	list, err := loadAliases(ctx, tx)
+	known := newKnownNames(rules)
+	known.aliases = byStart(list)
+	return known, err
 }
 
 // Guess is the category that a text calls for, in each direction.

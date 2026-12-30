@@ -8,6 +8,10 @@ type Row = components['schemas']['ReportRow']
 export type Figures = { now?: string; before?: string; difference: string }
 export type ComparedRow = Figures & { row: Row; children?: ComparedRow[] }
 
+/** The rows without the aliases above them, the largest first as the server gives them. */
+export const ungrouped = (rows: Row[]): Row[] =>
+  rows.flatMap((r) => (r.alias ? (r.children ?? []) : [r])).sort((a, b) => new D(b.total.amount).comparedTo(a.total.amount) || a.name.localeCompare(b.name))
+
 const figures = (now?: string, before?: string): Figures => ({
   now,
   before,
@@ -32,6 +36,8 @@ function rows(now: Row[], before: Row[]): ComparedRow[] {
       // A side without breakdown had all of it directly.
       const under = (r?: Row) => (!r ? [] : (r.children ?? [{ ...r, direct: true }]))
       const children = a?.children || b?.children ? rows(under(a), under(b)) : undefined
+      // As in a report alone, a payee says more than the alias that took it alone.
+      if (row.alias && children?.length === 1) return children[0]
       // Either period's subcategories make the link of both take them in.
       return { row: { ...row, children: a?.children ?? b?.children }, ...figures(a?.total.amount, b?.total.amount), ...(children && { children }) }
     })

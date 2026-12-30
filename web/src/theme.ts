@@ -16,7 +16,7 @@ export type Color = (typeof colors)[number]
 const listeners = new Set<() => void>()
 
 /** The usual choice leaves no attribute on the page. */
-function choose(name: 'theme' | 'font' | 'menu' | 'mode' | 'color' | 'amounts', choice: string, usual: string) {
+function choose(name: 'theme' | 'font' | 'menu' | 'mode' | 'color' | 'amounts' | 'aliases', choice: string, usual: string) {
   if (choice === usual) delete document.documentElement.dataset[name]
   else document.documentElement.dataset[name] = choice
   try {
@@ -87,5 +87,9 @@ export const useMode = () => useChoice(mode)
 export const amountsHidden = () => globalThis.document?.documentElement.dataset.amounts === 'hidden'
 export const hideAmounts = (hidden: boolean) => choose('amounts', hidden ? 'hidden' : 'shown', 'shown')
 export const useAmountsHidden = () => useChoice(amountsHidden)
+/** Whether the payees are shown under their alias. The aliases stay, and so does the category they propose. */
+const aliasesShown = () => document.documentElement.dataset.aliases !== 'off'
+export const showAliases = (shown: boolean) => choose('aliases', shown ? 'on' : 'off', 'on')
+export const useAliases = () => useChoice(aliasesShown)
 /** What stands for an amount or a quantity while they are hidden. */
 export const mask = '•••'

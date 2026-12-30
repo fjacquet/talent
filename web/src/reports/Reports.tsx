@@ -1,7 +1,7 @@
 // Spent and received by category, payee or account. Every row opens its operations.
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, Printer, Save } from 'lucide-react'
-import { Fragment, useId, useState } from 'react'
+import { Fragment, useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router'
 import { api } from '../api/client'
@@ -17,7 +17,8 @@ import { Card } from '../ui/Card'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import { useChart } from '../ui/useChart'
-import { compare } from './compare'
+import { compare, ungrouped } from './compare'
+import { useAliases } from '../theme'
 import { refinements } from './refine'
 import { Comparison } from './Comparison'
 import { Rising } from './Rising'
@@ -66,6 +67,7 @@ export function Reports() {
   // A free period still being typed compares with nothing.
   const sides = comparison && range.from && range.from <= range.to ? compared(period, range, comparison, today()) : undefined
 
+  const grouped = useAliases()
   const categories = useQuery(categoriesQuery(space.id))
   const names = new Map<string | null | undefined, string>(categories.data?.map((c) => [c.id, c.name]))
 
@@ -82,13 +84,12 @@ export function Reports() {
       by,
     }),
     select: (data: components['schemas']['SpendingReport'] & { by: By }) =>
-      data.by !== 'category' ? data : {
+      data.by === 'account' || (data.by === 'payee' && grouped) ? data : {
         ...data,
-        currencies: data.currencies.map((c) => ({
-          ...c,
-          spent: { ...c.spent, rows: renamed(c.spent.rows, names) },
-          received: { ...c.received, rows: renamed(c.received.rows, names) },
-        })),
+        currencies: data.currencies.map((c) => {
+          const shown = (rows: Row[]) => (data.by === 'payee' ? ungrouped(rows) : renamed(rows, names))
+          return { ...c, spent: { ...c.spent, rows: shown(c.spent.rows) }, received: { ...c.received, rows: shown(c.received.rows) } }
+        }),
       },
   })
   const report = useQuery(spending(sides?.current ?? range))
@@ -147,7 +148,7 @@ export function Reports() {
     if (of.to) query.set('to', of.to)
     if (among) query.set('among', among.join(','))
     if (by === 'account') query.set('account', row.id!)
-    else if (by === 'payee') query.set('payee', row.id ?? 'none')
+    else if (by === 'payee') query.set(row.alias ? 'alias' : 'payee', row.id ?? 'none')
     else {
       query.set('category', row.id ?? 'none')
       if (row.children) query.set('subcategories', 'true')
@@ -288,7 +289,9 @@ export function Reports() {
           {report.data.currencies.map((figures) => {
             const { currency } = figures
             const section = figures[side]
-            const row = (r: Row) => {
+            const row = (r: Row): ReactNode => {
+              // The payee says more than an alias that took it alone.
+              if (r.alias && r.children?.length === 1) return row(r.children[0])
               // A share of the total; a row or a total that refunds turned around has none.
               const total = new D(section.total.amount)
               const share = total.gt(0) && new D(r.total.amount).gt(0) ? new D(r.total.amount).div(total).toNumber() : undefined
@@ -304,7 +307,15 @@ export function Reports() {
                       <rect width={`${(share ?? 0) * 100}%`} height="100%" />
                     </svg>
                   </Link>
-                  {r.children && <ul>{r.children.map(row)}</ul>}
+                  {r.children &&
+                    (r.alias ? (
+                      <details>
+                        <summary>{t('aliasPayees', { count: r.children.length })}</summary>
+                        <ul>{r.children.map(row)}</ul>
+                      </details>
+                    ) : (
+                      <ul>{r.children.map(row)}</ul>
+                    ))}
                 </li>
               )
             }

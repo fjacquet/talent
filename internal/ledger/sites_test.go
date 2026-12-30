@@ -108,7 +108,7 @@ func TestMerchantsFile(t *testing.T) {
 			t.Errorf("no name for %s", m.site)
 		}
 	}
-	for _, wrong := range []string{"", "migros", "migros;localhost", "migros;https://www.migros.ch", ";www.migros.ch", "a;a.ch\na;b.ch"} {
+	for _, wrong := range []string{"", "migros", "migros;localhost", "migros;https://127.0.0.1/", ";www.migros.ch", "a;a.ch\na;b.ch"} {
 		if s.UseMerchants([]byte(wrong)) == nil {
 			t.Errorf("%q was taken", wrong)
 		}

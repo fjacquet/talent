@@ -69,7 +69,7 @@ func TestCamt(t *testing.T) {
 	}
 	card, group, pending := s.Rows[0], s.Rows[1], s.Rows[2]
 	is(t, card.Amount, "-50")
-	if card.Ref != "REF-1" || card.Payee != "Coop" || card.Text != "PMT CARTE COOP-2231 MONTREUX" ||
+	if card.Ref != "REF-1" || card.Payee != "Coop-2231 Montreux" || card.Text != "PMT CARTE COOP-2231 MONTREUX" ||
 		card.BookedOn != "2026-01-02" || card.ValueOn != "2026-01-03" || card.Line != 9 || card.Key == "" {
 		t.Errorf("card = %+v", card)
 	}
@@ -121,7 +121,7 @@ func TestViseca(t *testing.T) {
 	a := res.Statements[0].Rows
 	is(t, a[0].Amount, "-12.5")
 	is(t, a[1].Amount, "200")
-	if a[0].Ref != "T1" || a[0].Payee != "Coop" || a[0].Kind != "" || a[1].Kind != "transfer" ||
+	if a[0].Ref != "T1" || a[0].Payee != "Coop-2231 Montreux" || a[0].Kind != "" || a[1].Kind != "transfer" ||
 		a[0].OperatedOn != "2026-01-02" || a[0].ValueOn != "2026-01-03" || a[0].At != "2026-01-02T10:30:00" || a[0].Line != 2 {
 		t.Errorf("rows = %+v", a)
 	}
@@ -314,15 +314,21 @@ func TestLimits(t *testing.T) {
 
 func TestCleanPayee(t *testing.T) {
 	for in, want := range map[string]string{
-		"COOP-2231 MONTREUX":         "Coop",
-		"PMT CARTE MIGROS  LAUSANNE": "Migros Lausanne",
-		"SHELL 45210":                "Shell",
-		"KIOSK XXXX 1234":            "Kiosk",
-		"Route 66 Diner":             "Route 66 Diner",
-		"iTunes.com":                 "iTunes.com",
-		"PMT CARTE":                  "Pmt Carte",
-		"1234":                       "1234",
-		"":                           "",
+		"COOP-2231 MONTREUX":          "Coop-2231 Montreux",
+		"MODELE 4029357733 AMSTERDAM": "Modele",
+		"LOYER-2026 JANVIER":          "Loyer",
+		"FACTURE 12345 MARS":          "Facture",
+		"FACTURE 12345 MARSENS":       "Facture 12345 Marsens",
+		"CLUB-2027 COTISATION":        "Club",
+		"COOP PRONTO 3499":            "Coop Pronto",
+		"PMT CARTE MIGROS  LAUSANNE":  "Migros Lausanne",
+		"SHELL 45210":                 "Shell",
+		"KIOSK XXXX 1234":             "Kiosk",
+		"Route 66 Diner":              "Route 66 Diner",
+		"iTunes.com":                  "iTunes.com",
+		"PMT CARTE":                   "Pmt Carte",
+		"1234":                        "1234",
+		"":                            "",
 
 		"coop pronto lausanne":           "coop pronto lausanne", // a town is kept: it says which shop
 		"Coop Pronto, Montreux CH":       "Coop Pronto, Montreux CH",

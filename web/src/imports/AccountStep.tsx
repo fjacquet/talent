@@ -210,7 +210,7 @@ export function AccountStep({
                         hint={t('logoHint')}
                         value={siteOf(a)}
                         onChange={(site) => set({ site })}
-                        maxLength={253}
+                        maxLength={2000}
                         autoComplete="off"
                         inputProps={{ inputMode: 'url', autoCapitalize: 'none', spellCheck: false }}
                       />

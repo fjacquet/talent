@@ -278,6 +278,9 @@ func fillBooks(t *testing.T, w *world, who store.Who) {
 	closed, err := w.ledger.CreateAccount(ctx, who, ledger.AccountInput{Name: "Old", Type: "cash", Currency: "CHF",
 		OpeningBalance: chf("1.00"), OpeningDate: "2026-01-01"})
 	must(err)
+	_, err = w.ledger.CreateAlias(ctx, who, ledger.AliasInput{Name: "Shop", Starts: []string{"shop"}})
+	must(err)
+	must(w.ledger.RefuseAlias(ctx, who, "kiosk"))
 	// So does a project with an operation on that account.
 	project, err := w.ledger.CreateProject(ctx, who, ledger.ProjectInput{Name: "Works", Amount: chf("100.00")})
 	must(err)

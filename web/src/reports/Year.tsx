@@ -157,7 +157,7 @@ function Blocks({ data, day }: { data: Report; day: (d: string) => string }) {
               <dl>
                 {c.spent.rows.map((r) => (
                   <div key={r.id}>
-                    <dt>{r.name}</dt>
+                    <dt>{r.alias && r.children?.length === 1 ? r.children[0].name : r.name}</dt>
                     <dd>
                       <Money value={r.total.amount} currency={c.currency} />
                     </dd>

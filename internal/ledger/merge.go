@@ -62,6 +62,7 @@ type PayeeSummary struct {
 	Category *uuid.UUID `json:"category_id,omitempty"`
 	Logo     *uuid.UUID `json:"logo,omitempty"`
 	Key      string     `json:"key"`
+	Alias    *uuid.UUID `json:"alias_id,omitempty"`
 }
 
 // PayeeList gives, by name, the payees that the caller made or meets in an operation they read.
@@ -80,7 +81,7 @@ func (s *Service) PayeeList(ctx context.Context, who store.Who) (list []PayeeSum
 			(SELECT x.category_id FROM operation o JOIN split x ON x.space_id = o.space_id AND x.operation_id = o.id
 			  WHERE o.space_id = p.space_id AND o.payee_id = p.id AND x.category_id IS NOT NULL`+s.readable("o")+`
 			  GROUP BY x.category_id ORDER BY count(*) DESC, x.category_id LIMIT 1),
-			g.id, ''
+			g.id, '', NULL::uuid
 			FROM payee p LEFT JOIN logo g ON g.space_id = p.space_id AND g.payee_id = p.id
 			WHERE p.space_id = `+curSpace+` AND p.merged_into IS NULL`+seen+` ORDER BY lower(p.name), p.id`)
 		if err != nil {
@@ -89,7 +90,15 @@ func (s *Service) PayeeList(ctx context.Context, who store.Who) (list []PayeeSum
 		if list, err = pgx.CollectRows(rows, pgx.RowToStructByPos[PayeeSummary]); err != nil {
 			return err
 		}
+		all, err := loadAliases(ctx, tx)
+		if err != nil {
+			return err
+		}
+		index := byStart(all)
 		for i := range list {
+			if a := index.of(list[i].Name); a != nil {
+				list[i].Alias = &a.ID
+			}
 			list[i].Key = labelKey(statement.Alike(list[i].Name))
 		}
 		return nil
@@ -192,6 +201,10 @@ func (s *Service) merge(ctx context.Context, who store.Who, from, into uuid.UUID
 		}
 		// Before the merge: the rules would go with the category that it removes.
 		if m.Kind == "category" {
+			// shortcut: undoing the merge leaves the alias on the category that stays; its owner sets it back.
+			if _, err := tx.Exec(ctx, moveAliases, from, into); err != nil {
+				return err
+			}
 			if _, err := tx.Exec(ctx, "SELECT move_rules($1, $2, $3)", from, into, seq); err != nil {
 				return err
 			}

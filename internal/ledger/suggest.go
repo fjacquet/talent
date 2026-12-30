@@ -48,7 +48,7 @@ func (s *Service) merchantName(shop, text string, members map[string]bool) strin
 		return strings.Join(slices.DeleteFunc(words(t), func(w string) bool { return strings.ContainsFunc(w, unicode.IsDigit) }), " ")
 	}
 	whole := strings.Join(words(shop), " ")
-	cut := statement.CleanPayee(shop)
+	cut := statement.Alike(shop)
 	for _, sep := range []string{",", ";", " - "} {
 		cut, _, _ = strings.Cut(cut, sep)
 	}

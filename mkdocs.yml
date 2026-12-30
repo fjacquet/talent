@@ -84,3 +84,4 @@ nav:
           - "ADR-027 : les écrans rangés par métier": adr/ADR-027-ranger-par-metier.md
           - "ADR-028 : quatre langues": adr/ADR-028-quatre-langues.md
           - "ADR-029 : projets": adr/ADR-029-projets.md
+          - "ADR-030 : alias": adr/ADR-030-alias.md

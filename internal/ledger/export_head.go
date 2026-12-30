@@ -74,6 +74,9 @@ func (s *Service) exportNames(ctx context.Context, tx pgx.Tx, doc *Document) (er
 		})
 		return err
 	}, "SELECT id, name, amount::text, currency, closed_at FROM project WHERE space_id = "+curSpace+" ORDER BY name, id")
+	if err == nil {
+		doc.Aliases, err = loadAliases(ctx, tx)
+	}
 	query(func(rows pgx.Rows) (err error) {
 		doc.Sites, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ExportSite])
 		return err

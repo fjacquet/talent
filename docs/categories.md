@@ -22,11 +22,12 @@ vous n'avez rien choisi pour elle. Cette marque sert à la [part déjà engagée
 ## Fusionner deux catégories
 
 Ouvrez une catégorie, puis **Fusionner avec…**. Tout ce qu'elle contient passe dans l'autre : les
-opérations, les noms connus et les sous-catégories. Une dépense ne se fusionne pas dans un revenu.
+opérations, les noms connus, les alias et les sous-catégories. Une dépense ne se fusionne pas dans un revenu.
 L'aperçu compte les opérations que vous voyez, « et peut-être d'autres, non visibles ». Pour chaque budget
 que vous voyez et qui a une ligne sur les deux catégories, il dit si leurs montants sont additionnés (même
 période) ou si la ligne de la catégorie qui reste est seule gardée. **Défaire**
-remet ce qui est encore là où la fusion l'a mis ; ce qui a changé depuis reste comme maintenant.
+remet ce qui est encore là où la fusion l'a mis ; ce qui a changé depuis reste comme maintenant. Seule la catégorie
+proposée d'un [alias](#les-alias) ne revient pas : remettez-la dans l'alias.
 
 ## Les tiers
 
@@ -38,6 +39,30 @@ prend celui du premier. L'ancien nom reste reconnu : un prochain import le range
 un tiers à vous seul rejoint un tiers commun, son nom devient commun ; l'écran le dit avant. Un tiers
 commun ne rejoint jamais un tiers à vous seul.
 
+## Les alias
+
+Un **alias** réunit sous un nom les tiers d'une même enseigne, sans toucher à leur nom : « Coop » prend « Coop-2231
+Montreux », « Coop Pronto Sion » et toute succursale à venir.
+
+- **Le créer** : dans **Réglages > Tiers**, ouvrez les alias proposés, ou le menu de la page, **Nouvel alias**. Donnez un
+  nom et un ou plusieurs débuts, séparés par une virgule : `mcdonald's, mcdonalds`. L'écran montre les tiers pris avant
+  d'enregistrer.
+- **Les mots sont entiers** : « Coop » ne prend pas « Coopérative ». Si deux alias conviennent, le début le plus long
+  gagne : avec un alias « Coop Vitality », ces pharmacies quittent « Coop ».
+- **Dans les rapports par tiers**, une ligne donne le total de l'alias ; ouvrez-la pour voir chaque tiers. Un tiers seul
+  dans la période garde son nom. Touchez le total pour voir les opérations.
+- **La catégorie proposée** vaut pour tous ses tiers. Un nom connu identique passe avant, pour les exceptions.
+- **Le supprimer** ne change rien aux tiers ni aux opérations.
+- **Ne plus les voir** : décochez **Grouper les tiers par alias** dans **Réglages**, sous la police. Ce choix vaut pour
+  l'appareil ; les alias restent, la catégorie qu'ils proposent et les cinq premiers tiers de l'année aussi.
+
+Un alias est commun à la famille : son nom, ses débuts et sa catégorie sont lus par tous. Chacun n'y voit que ses propres
+tiers et les tiers communs ; le total peut donc différer d'une personne à l'autre. **Ne plus proposer** ne vaut que pour vous.
+
+Pour deux noms d'un même magasin, préférez **Fusionner avec…** : un alias groupe, une fusion remplace.
+
+À l'import, le nom d'un tiers garde le numéro court et le lieu du magasin. Les tiers importés avant restent comme ils sont.
+
 ## Les noms connus
 
 Un nom connu relie un texte à une catégorie : « Boulangerie du Pont » à Alimentation. Dans
@@ -47,13 +72,15 @@ Pour proposer une catégorie, Talent regarde dans cet ordre :
 
 1. la catégorie de la dernière opération que vous voyez chez ce tiers, si elle n'en avait qu'une ;
 2. un nom connu identique, sans tenir compte des majuscules, des accents ni de la ponctuation ;
-3. un nom connu qui se lit pareil sans le numéro du magasin, la ville ni l'intermédiaire de paiement :
+3. la catégorie de l'[alias](#les-alias) qui prend ce nom ;
+4. un nom connu qui se lit pareil sans le numéro du magasin, la ville ni l'intermédiaire de paiement :
    « Coop Pronto 1234, Sion CH » vaut « Coop Pronto », et « PayPal *Dropbox » vaut « Dropbox ». C'est une
    comparaison : le texte de la banque reste entier sur l'opération, et la recherche le lit ;
-4. une famille de noms : si au moins trois noms connus commencent pareil et que neuf sur dix ont la même
+5. une famille de noms : si au moins trois noms connus commencent pareil et que neuf sur dix ont la même
    catégorie, une succursale jamais vue la reçoit aussi. Pour une exception, ajoutez son nom : il passe avant ;
-5. un mot-clé présent en entier : « bar » ne trouve pas « barbier ». Si plusieurs mots conviennent, le
-   premier de la liste gagne. La ville à la fin du texte ne compte pas.
+6. un mot-clé présent en entier : « bar » ne trouve pas « barbier ». Si plusieurs mots conviennent, le
+   premier de la liste gagne. La ville à la fin du texte ne compte pas ;
+7. la dernière catégorie de l'enseigne : celle de « Coop » pour « Coop-2231 Montreux ».
 
 À l'import d'un CSV qui a une colonne de catégorie, une catégorie du même nom passe avant tout.
 
@@ -152,7 +179,7 @@ serveur l'a demandée.
 Vous cochez, corrigez une adresse, ou choisissez **Ne plus proposer**, puis **Appliquer la sélection**.
 Le choix vaut pour toute la famille quand le nom est connu ou le commerçant commun ; pour un commerçant
 de vos seuls comptes privés, il ne vaut que pour lui et n'est écrit nulle part où les autres lisent.
-Un commerçant créé ensuite sous un nom qui a son logo le reçoit sans rien demander. C'est aussi vrai d'un
+Un commerçant créé ensuite sous un nom qui a son logo, ou dans une enseigne qui a le sien, le reçoit sans rien demander. C'est aussi vrai d'un
 import de relevé, dont l'aperçu montre les logos des commerçants déjà connus.
 
 Vous pouvez relancer la recherche quand vous voulez. Quatre sites sont visités à la fois ; seule la

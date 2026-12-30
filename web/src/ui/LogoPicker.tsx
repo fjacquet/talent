@@ -78,7 +78,7 @@ export function LogoPicker({ of, id, name, label, logo, site, onChange }: Props)
             value={text}
             onChange={setText}
             isRequired
-            maxLength={253}
+            maxLength={2000}
             autoComplete="off"
             inputProps={{ inputMode: 'url', autoCapitalize: 'none', spellCheck: false }}
           />
