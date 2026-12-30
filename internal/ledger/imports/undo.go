@@ -102,13 +102,13 @@ func (s *Service) CheckImportTx(ctx context.Context, tx pgx.Tx, seq int64, id uu
 	if err != nil {
 		return p, nil, err
 	}
-	if stands, err := s.OpeningStandsTx(ctx, tx, opened); err != nil {
+	if stands, err := s.accounts.OpeningStandsTx(ctx, tx, opened); err != nil {
 		return p, nil, err
 	} else if !stands {
 		return block("account_changed")
 	}
 
-	current, err := s.OperationsTx(ctx, tx, ids)
+	current, err := s.entries.OperationsTx(ctx, tx, ids)
 	if err != nil {
 		return p, nil, err
 	}
@@ -208,7 +208,7 @@ func (s *Service) TakeBackImportTx(ctx context.Context, tx pgx.Tx, next, seq int
 	for _, step := range steps {
 		if step.Target == nil {
 			made, ids = append(made, step.Current), append(ids, step.Current.ID)
-		} else if err := s.ApplyTx(ctx, tx, next, "undo", step.Current, step.Target, seq); err != nil {
+		} else if err := s.entries.ApplyTx(ctx, tx, next, "undo", step.Current, step.Target, seq); err != nil {
 			return err
 		}
 	}
@@ -232,7 +232,7 @@ func (s *Service) TakeBackImportTx(ctx context.Context, tx pgx.Tx, next, seq int
 		return err
 	}
 	for _, m := range moved {
-		if err := s.MoveOpeningTx(ctx, tx, next, m.Account, m.Before.Balance, m.Before.Date); err != nil {
+		if err := s.accounts.MoveOpeningTx(ctx, tx, next, m.Account, m.Before.Balance, m.Before.Date); err != nil {
 			return err
 		}
 	}
@@ -254,7 +254,7 @@ func PatientTx(ctx context.Context, tx pgx.Tx) error {
 // holds nothing while it looks. Nil for any other action.
 func (s *Service) NextImport(ctx context.Context, who store.Who) (out *entries.UndoPreview, err error) {
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
-		seq, err := s.NextUndoableTx(ctx, tx, nil)
+		seq, err := s.plan.NextUndoableTx(ctx, tx, nil)
 		if err != nil || seq == nil {
 			return err
 		}

@@ -286,7 +286,7 @@ func (s *Service) load(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 	if err != nil {
 		return nil, err
 	}
-	s.Translate(list)
+	s.names.Translate(list)
 	d.setCategories(list)
 	if s.Suggests {
 		if d.members, err = memberWords(ctx, tx); err != nil {

@@ -997,7 +997,7 @@ func (s *Service) accountFor(ctx context.Context, tx pgx.Tx, seq int64, d *impor
 	if err := in.Check(); err != nil {
 		return uuid.Nil(), err
 	}
-	account, err := s.AddAccountTx(ctx, tx, seq, in)
+	account, err := s.accounts.AddAccountTx(ctx, tx, seq, in)
 	return account.ID, err
 }
 

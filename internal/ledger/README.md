@@ -16,12 +16,12 @@ The books of a space. It is being split into layered packages, held to their lay
 | `securities` | Positions, movements, quotes, market indices; the computation itself is `internal/invest` |
 | `reports` | Spending and net worth, saved reports, the year, the situation since a month |
 | `plan` | Repeating operations and their undo, forecast, payments that come back, what is left to spend, average month |
+| `imports` | Bank and securities files, history of another application, preview, commit and undo of an import, rules of filing, merchant suggestions |
 
 What has not moved yet is in one Go package, where the file prefix says the domain.
 
 | Prefix | Domain |
 |---|---|
-| `import_` | Bank and securities files, history of another application, merchant suggestions |
 | `tax_` | Tax file of a year, pension |
 | `export_` | Export as a ZIP, and reading it back |
 

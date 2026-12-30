@@ -5,6 +5,7 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/budgets"
 	"github.com/fjacquet/talent/internal/ledger/claims"
 	"github.com/fjacquet/talent/internal/ledger/entries"
+	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/loans"
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/plan"
@@ -101,6 +102,23 @@ type (
 	Schedule        = plan.Schedule
 	ScheduleInput   = plan.ScheduleInput
 	Template        = plan.Template
+	AccountChoice   = imports.AccountChoice
+	CategoryChoice  = imports.CategoryChoice
+	Choice          = imports.Choice
+	EarlierStart    = imports.EarlierStart
+	ImportChoices   = imports.ImportChoices
+	ImportFile      = imports.ImportFile
+	ImportResult    = imports.ImportResult
+	ImportRule      = imports.ImportRule
+	ImportTarget    = imports.ImportTarget
+	NewAccount      = imports.NewAccount
+	OpeningChoice   = imports.OpeningChoice
+	Preview         = imports.Preview
+	PreviewAccount  = imports.PreviewAccount
+	PreviewRow      = imports.PreviewRow
+	Question        = imports.Question
+	RowChoice       = imports.RowChoice
+	SavedRule       = imports.SavedRule
 )
 
 // Set gives a field of a patch a value; nil clears it.
