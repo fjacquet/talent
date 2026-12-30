@@ -142,6 +142,11 @@ export const test = base.extend<Fixtures, { server: Server }>({
   ],
   baseURL: async ({ server }, use) => use(server.origin),
   extraHTTPHeaders: async ({}, use) => use({ 'X-Forwarded-For': `10.0.${process.pid % 250}.${++client % 250}` }),
+  // An answer still on its way through page.route when a test ends is no failure.
+  page: async ({ page }, use) => {
+    await use(page)
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+  },
   authenticator: async ({ page }, use) => use(await virtualAuthenticator(page)),
 })
 

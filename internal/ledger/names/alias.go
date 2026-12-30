@@ -36,7 +36,7 @@ type AliasInput struct {
 	Category *uuid.UUID `json:"category_id"`
 }
 
-// AliasProposal is an alias that the names in sight suggest; Payees are some of them.
+// AliasProposal is an alias that the payees in sight suggest; Payees are some of the Count that it would take.
 type AliasProposal struct {
 	Name     string     `json:"name"`
 	Start    string     `json:"start"`
@@ -242,7 +242,7 @@ func (s *Service) RefuseAlias(ctx context.Context, who store.Who, start string) 
 	})
 }
 
-// Aliases lists those of the family, and proposes others from the payees in sight and the known names.
+// Aliases lists those of the family, and proposes others from the payees in sight.
 func (s *Service) Aliases(ctx context.Context, who store.Who) (list []PayeeAlias, proposals []AliasProposal, err error) {
 	payees, err := s.PayeeList(ctx, who)
 	if err != nil {
@@ -256,15 +256,7 @@ func (s *Service) Aliases(ctx context.Context, who store.Who) (list []PayeeAlias
 		for _, p := range payees {
 			names = append(names, namedCategory{p.Name, p.Category})
 		}
-		rows, err := tx.Query(ctx, "SELECT written, category_id FROM known_label WHERE space_id = "+base.CurSpace+" AND kind = 'name'")
-		if err != nil {
-			return err
-		}
-		known, err := pgx.CollectRows(rows, pgx.RowToStructByPos[namedCategory])
-		if err != nil {
-			return err
-		}
-		rows, err = tx.Query(ctx, "SELECT start FROM payee_alias_refused WHERE space_id = "+base.CurSpace)
+		rows, err := tx.Query(ctx, "SELECT start FROM payee_alias_refused WHERE space_id = "+base.CurSpace)
 		if err != nil {
 			return err
 		}
@@ -272,7 +264,7 @@ func (s *Service) Aliases(ctx context.Context, who store.Who) (list []PayeeAlias
 		if err != nil {
 			return err
 		}
-		proposals = proposeAliases(append(names, known...), ByStart(list), refused, s.Brand)
+		proposals = proposeAliases(names, ByStart(list), refused, s.Brand)
 		return nil
 	})
 	if list == nil {
@@ -292,16 +284,19 @@ type namedCategory struct {
 }
 
 // proposeAliases puts together the names that begin with the same word, when they are enough and the word
-// is that of a brand: not one of trade ("hotel"), nor the given name of several people.
+// is that of a brand: not one of trade ("hotel"), nor the given name of several people. Those that the alias
+// would not take as they are written do not count.
 func proposeAliases(names []namedCategory, have AliasIndex, refused []string, brand func(string) bool) []AliasProposal {
 	type family struct {
-		names []string
+		names []string // cleaned, each once
+		all   []string // as written
 		keys  map[string]bool
 		votes votes
 		start []string // the words that all begin with
 	}
 	families := map[string]*family{}
 	for _, n := range names {
+		written := n.Name
 		n.Name = statement.CleanPayee(n.Name) // as Guess reads it
 		if have.Of(n.Name) != nil {
 			continue
@@ -315,6 +310,7 @@ func proposeAliases(names []namedCategory, have AliasIndex, refused []string, br
 			f = &family{keys: map[string]bool{}, votes: votes{}, start: words}
 			families[words[0]] = f
 		}
+		f.all = append(f.all, written)
 		if key := base.LabelKey(n.Name); !f.keys[key] {
 			f.keys[key] = true
 			f.names = append(f.names, n.Name)
@@ -336,9 +332,14 @@ func proposeAliases(names []namedCategory, have AliasIndex, refused []string, br
 			!brand(start) && slices.ContainsFunc(f.names, personLike) {
 			continue
 		}
-		slices.Sort(f.names)
+		alone := AliasIndex{start: &PayeeAlias{}}
+		taken := slices.DeleteFunc(f.all, func(name string) bool { return alone.Of(name) == nil })
+		if len(taken) < leastForFamily {
+			continue
+		}
+		slices.Sort(taken)
 		out = append(out, AliasProposal{cases.Title(language.Und).String(start), start, f.votes.winner(leastForFamily, familyPercent),
-			f.names[:min(shownProposed, len(f.names))], len(f.names)})
+			taken[:min(shownProposed, len(taken))], len(taken)})
 	}
 	slices.SortFunc(out, func(a, b AliasProposal) int { return cmp.Or(b.Count-a.Count, cmp.Compare(a.Start, b.Start)) })
 	return out[:min(maxProposals, len(out))]

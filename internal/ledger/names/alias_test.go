@@ -72,7 +72,7 @@ func TestAliasesAreProposedForBrandsAlone(t *testing.T) {
 		}
 	}
 	add(&food, "COOP-2231 Montreux", "Coop Pronto Sion", "Coop Ts Bulle", "coop ts bulle")
-	add(&food, "Burger Modele 1234 Sion", "Burger Modele 77 Nord", "PMT CARTE BURGER MODELE-12 GARE")
+	add(&food, "Burger Modele 1234 Sion", "Burger Modele 77 Nord", "BURGER MODELE-12 GARE")
 	add(&car, "Hotel du Lac", "Hotel des Alpes", "Hotel Modele")
 	add(&car, "Jean Dupont", "Jean Martin", "Jean Marc Paul Modele", "Rue 1 Nord 2", "Rue 3 Sud 4", "Rue 5 Est 6")
 	add(&food, "Migros Sion", "Migros Bulle")
@@ -90,11 +90,14 @@ func TestAliasesAreProposedForBrandsAlone(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 	for _, p := range got {
-		if p.Start == "coop" && (p.Name != "Coop" || p.Count != 3 || p.Category == nil || *p.Category != food) || p.Start == "fnac" && p.Category != nil {
+		if p.Start == "coop" && (p.Name != "Coop" || p.Count != 4 || len(p.Payees) != 4 || p.Category == nil || *p.Category != food) || p.Start == "fnac" && p.Category != nil {
 			t.Errorf("%+v", p)
 		}
 	}
 	paid := []namedCategory{{"PMT CARTE COOP PRONTO", nil}, {"PMT CARTE COOP SION", nil}, {"PayPal *Coop Bulle", nil}}
+	if none := proposeAliases(paid, AliasIndex{}, nil, brand); len(none) != 0 {
+		t.Errorf("an alias that would take none of them is proposed: %+v", none)
+	}
 	if again := proposeAliases(paid, aliasesFor(map[string][]string{"Coop": {"coop"}}, nil, ""), nil, brand); len(again) != 0 {
 		t.Errorf("an alias that is there is proposed again: %+v", again)
 	}

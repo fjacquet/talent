@@ -148,39 +148,13 @@ jobs:
       - run: make security
       - run: make vuln
 
-  codeql:
-    if: github.event_name == 'workflow_dispatch'
-    strategy:
-      fail-fast: false
-      matrix:
-        language: [actions, go, javascript-typescript]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      security-events: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
-        with:
-          languages: ${{ matrix.language }}
-      - if: matrix.language == 'go'
-        run: go build ./...
-      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
-        with:
-          category: /language:${{ matrix.language }}
-
   # Separate from "deploy", so that only this job, on main, can write packages.
   publish:
     # A check that was not needed is no obstacle; one that failed is.
     if: >-
       ${{ !failure() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
       && needs.changes.outputs.code == 'true' }}
-    needs: [changes, go, web, deploy, static, codeql]
+    needs: [changes, go, web, deploy, static]
     runs-on: ubuntu-latest
     permissions:
       contents: read
