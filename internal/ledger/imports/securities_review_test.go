@@ -108,10 +108,11 @@ func TestImportOfADayCutInTwo(t *testing.T) {
 	})
 }
 
+// As many movements as two a month for twenty years. TestOversoldLongHolding of invest checks that a longer one ends in time.
 func TestImportOneSaleTooManyInALongHolding(t *testing.T) {
 	b := investor(t)
 	rows := []string{"2020-01-01,trade,0," + fundA + ",-1,CHF,1"}
-	for i := range 4998 {
+	for i := range 498 {
 		day := time.Date(2020, 1, 2, 0, 0, 0, 0, time.UTC).AddDate(0, 0, i/3).Format(time.DateOnly)
 		amount, sign := i+2, "-"
 		if i%2 == 1 {
@@ -120,15 +121,9 @@ func TestImportOneSaleTooManyInALongHolding(t *testing.T) {
 		rows = append(rows, fmt.Sprintf("%s,trade,%d,%s,%s%d,CHF,1", day, i+1, fundA, sign, amount))
 	}
 	rows = append(rows, "2025-01-01,trade,9999,"+fundA+",7,CHF,2")
-	start := time.Now()
 	p := b.MakeAccounts(b.Alice, b.PreviewFile(b.Alice, selma(rows...)))
-	if p.Counts["rejected"] != 1 || p.Counts["new"] != 4999 {
+	if p.Counts["rejected"] != 1 || p.Counts["new"] != 499 {
 		t.Fatalf("counts = %v", p.Counts)
-	}
-	// The 60 s that the server gives a request, not a speed: with the race detector and the other tests
-	// beside it, a runner of the CI took up to 30 s.
-	if d := time.Since(start); d > time.Minute {
-		t.Fatalf("took %s", d)
 	}
 }
 

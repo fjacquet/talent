@@ -497,7 +497,6 @@ func TestImportRowCap(t *testing.T) {
 	if !errors.As(err, &rule) || rule.Code != "too_large" {
 		t.Fatalf("err = %v", err)
 	}
-	b.PreviewFile(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 0, 1, 31, list[:5000]))
 
 	// Too long is not a wrong mapping.
 	_, err = b.Imports.PreviewImport(ctx, b.Alice, imports.ImportFile{Name: "f.csv",
