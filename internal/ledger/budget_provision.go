@@ -40,16 +40,21 @@ func (s *Service) provision(ctx context.Context, tx pgx.Tx, id uuid.UUID, versio
 	if err != nil {
 		return Goal{}, err
 	}
-	i := slices.IndexFunc(book.Goals, func(g Goal) bool { return g.ID == id })
+	return provisionIn(book.Goals, id, version)
+}
+
+// provisionIn is the provision of id among goals, at the version that the caller saw.
+func provisionIn(goals []Goal, id uuid.UUID, version int) (Goal, error) {
+	i := slices.IndexFunc(goals, func(g Goal) bool { return g.ID == id })
 	switch {
 	case i < 0:
 		return Goal{}, ErrNotFound
-	case book.Goals[i].Version != version:
+	case goals[i].Version != version:
 		return Goal{}, conflict("version_conflict")
-	case book.Goals[i].Every == 0:
+	case goals[i].Every == 0:
 		return Goal{}, &ErrRule{Code: "not_a_provision"}
 	}
-	return book.Goals[i], nil
+	return goals[i], nil
 }
 
 // keepPrevious is what an undo puts back, as the row is before the write that names it.
@@ -84,6 +89,29 @@ func (s *Service) SetAsideMonth(ctx context.Context, who store.Who, id uuid.UUID
 	})
 }
 
+// paidWith is what stays set aside once amount is paid, never below zero, and the date of the next bill.
+func (g Goal) paidWith(amount money.Money) (left apd.Decimal, next time.Time, err error) {
+	if g.SetAside != nil {
+		if _, err := sum.Sub(&left, &g.SetAside.Amount, &amount.Amount); err != nil {
+			return left, next, err
+		}
+	}
+	if left.Sign() < 0 {
+		left = apd.Decimal{}
+	}
+	due, err := dayOfDate(*g.Due, "due_on")
+	if err != nil {
+		return left, next, err
+	}
+	anchor := due
+	if g.Anchor != nil {
+		if anchor, err = dayOfDate(*g.Anchor, "due_on"); err != nil {
+			return left, next, err
+		}
+	}
+	return left, nextDue(anchor, due, g.Every), nil
+}
+
 // PayProvision takes what was paid from what is set aside, never below zero, and moves the date on by
 // one step: a bill several steps late is paid once for each.
 func (s *Service) PayProvision(ctx context.Context, who store.Who, id uuid.UUID, in Payment) error {
@@ -98,28 +126,13 @@ func (s *Service) PayProvision(ctx context.Context, who store.Who, id uuid.UUID,
 		if err := checkAmount(in.Amount, g.Target.Currency); err != nil {
 			return err
 		}
-		var left apd.Decimal
-		if g.SetAside != nil {
-			if _, err := sum.Sub(&left, &g.SetAside.Amount, &in.Amount.Amount); err != nil {
-				return err
-			}
-		}
-		if left.Sign() < 0 {
-			left = apd.Decimal{}
-		}
-		due, err := dayOfDate(*g.Due, "due_on")
+		left, due, err := g.paidWith(in.Amount)
 		if err != nil {
 			return err
 		}
-		anchor := due
-		if g.Anchor != nil {
-			if anchor, err = dayOfDate(*g.Anchor, "due_on"); err != nil {
-				return err
-			}
-		}
 		if err := one(ctx, tx, `UPDATE goal SET `+keepPrevious+`, set_aside = $2::text::numeric, due = $3::text::date,
 			target = CASE WHEN $4 THEN $5::text::numeric ELSE target END WHERE space_id = `+curSpace+` AND id = $1`,
-			id, left.Text('f'), string(day2date(nextDue(anchor, due, g.Every))), in.Retarget, in.Amount.String()); err != nil {
+			id, left.Text('f'), string(day2date(due)), in.Retarget, in.Amount.String()); err != nil {
 			return err
 		}
 		return recordOwn(ctx, tx, seq, who, "goal", id, "update", map[string]any{"paid": in.Amount})

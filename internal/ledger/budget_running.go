@@ -114,26 +114,33 @@ func (s *Service) RunningTotal(ctx context.Context, who store.Who, q RunningQuer
 		}); err != nil {
 			return err
 		}
-		first, _ := time.Parse(time.DateOnly, string(q.From))
-		if q.From == "" {
-			first = last
-			if len(byDay) > 0 {
-				if d := slices.MinFunc(slices.Collect(maps.Keys(byDay)), time.Time.Compare); d.Before(last) {
-					first = d
-				}
-			}
-		}
-		out.From, out.To = day2date(first), day2date(last)
-		if first.After(last) {
-			out.To = out.From
-		}
-		if len(byDay) > 0 {
-			out.Points = addedUp(byDay, first, last, q.Currency)
-			out.Months = monthTotals(byDay, first, last, q.Currency)
-		}
+		out = daysRunning(byDay, q.From, last, q.Currency)
 		return nil
 	})
 	return out, err
+}
+
+// daysRunning is the running total of a category, up to last, from what it has on each day; from "" is
+// the first of those days.
+func daysRunning(byDay map[time.Time]*apd.Decimal, from Date, last time.Time, currency string) Running {
+	first, _ := time.Parse(time.DateOnly, string(from))
+	if from == "" {
+		first = last
+		if len(byDay) > 0 {
+			if d := slices.MinFunc(slices.Collect(maps.Keys(byDay)), time.Time.Compare); d.Before(last) {
+				first = d
+			}
+		}
+	}
+	out := Running{From: day2date(first), To: day2date(last), Points: []NetWorthPoint{}}
+	if first.After(last) {
+		out.To = out.From
+	}
+	if len(byDay) > 0 {
+		out.Points = addedUp(byDay, first, last, currency)
+		out.Months = monthTotals(byDay, first, last, currency)
+	}
+	return out
 }
 
 // runningLine is RunningTotal for the line of a budget: each entry that the line counts in the period,
@@ -163,6 +170,14 @@ func (s *Service) runningLine(ctx context.Context, tx pgx.Tx, q RunningQuery, ou
 	if err != nil {
 		return err
 	}
+	*out, err = lineRunning(b, want, parents, entries, asOf, today)
+	return err
+}
+
+// lineRunning is the running total of the line want of b, in its period that holds asOf, from the posted
+// entries of the budget.
+func lineRunning(b *budgetRow, want int, parents map[uuid.UUID]uuid.UUID, entries []budgetEntry, asOf, today time.Time) (Running, error) {
+	out := Running{Points: []NetWorthPoint{}}
 	l := b.lines[want]
 	k := l.shown(asOf)
 	first, last := l.periodStart(k), l.periodStart(k+1).AddDate(0, 0, -1)
@@ -179,7 +194,7 @@ func (s *Service) runningLine(ctx context.Context, tx pgx.Tx, q RunningQuery, ou
 	amount := l.amountAt(k)
 	carried := l.carried(k, spread(b.lines, parents, entries)[want])
 	if _, err := sum.Add(&amount, &amount, &carried); err != nil {
-		return err
+		return out, err
 	}
 	out.Planned = asMoney(&amount, b.Currency)
 	out.From, out.To = day2date(first), day2date(last)
@@ -187,7 +202,7 @@ func (s *Service) runningLine(ctx context.Context, tx pgx.Tx, q RunningQuery, ou
 	if !first.After(today) {
 		out.Points = addedUp(byDay, first, last, b.Currency)
 	}
-	return nil
+	return out, nil
 }
 
 // totalsAt gives the sum of byDay at the end of each of days, which are in order: what is before the

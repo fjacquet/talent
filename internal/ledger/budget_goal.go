@@ -328,29 +328,11 @@ func (s *Service) goals(ctx context.Context, tx pgx.Tx) (book GoalBook, err erro
 		return book, err
 	}
 	for _, a := range accounts {
-		balance, _, err := apd.NewFromString(*a.balance)
-		if err != nil {
-			return book, err
-		}
-		var before *apd.Decimal
-		if a.past != nil {
-			if before, _, err = apd.NewFromString(*a.past); err != nil {
-				return book, err
-			}
-		}
-		goals, account, err := shareOut(a.goals, *balance, before, today)
-		if err != nil {
-			return book, err
-		}
-		start, _, err := apd.NewFromString(a.start)
+		goals, account, err := standing(a.goals, *a.balance, a.past, a.start, today)
 		if err != nil {
 			return book, err
 		}
 		for i, g := range goals {
-			whole := len(goals) == 1 && g.SetAside == nil && g.Every == 0
-			if g.AskedThisMonth, err = g.asked(whole, *balance, *start, today); err != nil {
-				return book, err
-			}
 			book.Goals[a.at[i]] = g
 		}
 		if account != nil {
@@ -358,6 +340,37 @@ func (s *Service) goals(ctx context.Context, tx pgx.Tx) (book GoalBook, err erro
 		}
 	}
 	return book, nil
+}
+
+// standing says where the goals of one account stand today and what each still asks this month. balance,
+// past and start are the figures of the account as the database writes them: today, three months ago (nil
+// before it opened) and at the start of the month.
+func standing(goals []Goal, balance string, past *string, start string, today time.Time) ([]Goal, *GoalAccount, error) {
+	now, _, err := apd.NewFromString(balance)
+	if err != nil {
+		return nil, nil, err
+	}
+	var before *apd.Decimal
+	if past != nil {
+		if before, _, err = apd.NewFromString(*past); err != nil {
+			return nil, nil, err
+		}
+	}
+	out, account, err := shareOut(goals, *now, before, today)
+	if err != nil {
+		return nil, nil, err
+	}
+	month, _, err := apd.NewFromString(start)
+	if err != nil {
+		return nil, nil, err
+	}
+	for i, g := range out {
+		whole := len(out) == 1 && g.SetAside == nil && g.Every == 0
+		if out[i].AskedThisMonth, err = g.asked(whole, *now, *month, today); err != nil {
+			return nil, nil, err
+		}
+	}
+	return out, account, nil
 }
 
 // GoalBook gives the goals of the caller and how their accounts are divided.
