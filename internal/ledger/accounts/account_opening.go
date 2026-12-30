@@ -10,7 +10,11 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// MoveOpeningTx sets the opening of an account, with its history, which undoing an import reads.
+// MoveOpeningTx sets the opening of an account, with its history, which undoing an import reads. It
+// checks no right and no rule. The caller must have checked that who asks holds the account, that it is
+// open, that nothing on it is dated before date, and that balance is in its currency. Behind that stands
+// the database alone: its policy lets a holder only write, and its triggers refuse a closed account, an
+// earlier operation and a validated statement in the way, but not an earlier movement of securities.
 func (s *Service) MoveOpeningTx(ctx context.Context, tx pgx.Tx, seq int64, id uuid.UUID, balance money.Money, date string) error {
 	before, err := s.AccountTx(ctx, tx, id)
 	if err != nil {
@@ -32,17 +36,20 @@ func (s *Service) MoveOpeningTx(ctx context.Context, tx pgx.Tx, seq int64, id uu
 		Before: snapshot(before), After: snapshot(after)})
 }
 
-type openingSnapshot struct {
+// OpeningSnapshot is the opening of an account, as its history keeps it.
+type OpeningSnapshot struct {
 	Balance money.Money `json:"opening_balance"`
 	Date    string      `json:"opening_date"`
 }
 
+// MovedOpening is an opening that an action moved, before and after.
 type MovedOpening struct {
 	Account       uuid.UUID
-	Before, After openingSnapshot
+	Before, After OpeningSnapshot
 }
 
-// OpeningsOfTx are the openings that the action seq moved.
+// OpeningsOfTx are the openings that the action seq moved. It checks no right: only the database's
+// policy on the history decides what comes back.
 func OpeningsOfTx(ctx context.Context, tx pgx.Tx, seq int64) (moved []MovedOpening, err error) {
 	rows, err := tx.Query(ctx, "SELECT object_id, before, after FROM change_log WHERE space_id = "+base.CurSpace+
 		" AND seq = $1 AND object = 'account' AND action = 'update'", seq)
@@ -58,7 +65,8 @@ func OpeningsOfTx(ctx context.Context, tx pgx.Tx, seq int64) (moved []MovedOpeni
 }
 
 // OpeningStandsTx reports that each opening an action moved is still where it left it, and that the
-// caller may move it back.
+// caller may move it back: they hold the account. The caller has nothing to check first; whether the
+// account is open, and what is dated before the former day, it does not say.
 func (s *Service) OpeningStandsTx(ctx context.Context, tx pgx.Tx, moved []MovedOpening) (bool, error) {
 	for _, m := range moved {
 		a, err := s.AccountTx(ctx, tx, m.Account)

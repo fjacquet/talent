@@ -39,6 +39,7 @@ func (v votes) winner(least, percent int) *uuid.UUID {
 	return nil
 }
 
+// KnownNames is what the family knows to say the category of a text: known names, words and aliases.
 type KnownNames struct {
 	exact    map[inSense]uuid.UUID
 	cleaned  map[inSense]votes
@@ -122,6 +123,8 @@ func (k *KnownNames) Guess(sense string, texts ...string) *uuid.UUID {
 	return nil
 }
 
+// LoadKnownTx reads the known names, words and aliases of the space, to guess many texts. They are the
+// family's: there is no right to check.
 func LoadKnownTx(ctx context.Context, tx pgx.Tx) (*KnownNames, error) {
 	rows, err := tx.Query(ctx, `SELECT k.kind, k.sense, k.label, k.written, c.sense, k.category_id
 		FROM known_label k JOIN category c ON c.space_id = k.space_id AND c.id = k.category_id

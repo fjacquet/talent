@@ -66,6 +66,8 @@ type CategoryPatch struct {
 	Parent *uuid.UUID
 }
 
+// SelectCategories reads every category of the space, in the order of the fields of Category; a caller
+// may add a condition or an order.
 const SelectCategories = "SELECT id, name, sense, parent_id, icon, color, coalesce(tax, ''), fixed FROM category WHERE space_id = " + base.CurSpace
 
 // checkLook refuses an icon or a color that is not of the lists; nil is one that is not given.
@@ -93,6 +95,8 @@ func (s *Service) Categories(ctx context.Context, who store.Who) (list []Categor
 	return list, err
 }
 
+// CategoryTx reads one category, without what Translate computes; terms.ErrNotFound when the space has
+// none of this id. Categories are the family's: there is no right to check.
 func CategoryTx(ctx context.Context, tx pgx.Tx, id uuid.UUID) (Category, error) {
 	rows, err := tx.Query(ctx, SelectCategories+" AND id = $1", id)
 	if err != nil {
@@ -105,6 +109,8 @@ func CategoryTx(ctx context.Context, tx pgx.Tx, id uuid.UUID) (Category, error) 
 	return c, err
 }
 
+// AddCategoryTx writes c and its history as it is, checking nothing: the caller gives the transaction and
+// seq of a Write, and a category whose name and other fields it has already cleaned or checked.
 func AddCategoryTx(ctx context.Context, tx pgx.Tx, seq int64, c Category) error {
 	_, err := tx.Exec(ctx, "INSERT INTO category (space_id, id, name, sense, parent_id, icon, color, tax, fixed) VALUES ("+base.CurSpace+
 		", $1, $2, $3, $4, $5, $6, nullif($7, ''), $8)", c.ID, c.Name, c.Sense, c.Parent, c.Icon, c.Color, c.Tax, c.Fixed)

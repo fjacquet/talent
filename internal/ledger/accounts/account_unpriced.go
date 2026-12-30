@@ -11,6 +11,7 @@ type Unpriced struct {
 	Name     string `json:"name,omitempty"`
 }
 
+// CompareUnpriced orders by currency, then by name.
 func CompareUnpriced(a, b Unpriced) int {
 	return cmp.Or(cmp.Compare(a.Currency, b.Currency), cmp.Compare(a.Name, b.Name))
 }

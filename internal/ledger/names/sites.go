@@ -57,22 +57,23 @@ func (s *Service) UseMerchants(file []byte) error {
 // seenIn is what the marks say of a category that a name was seen in; no category has none.
 type seenIn struct{ shops, people bool }
 
-// Before a name, these say that a person follows: no guess.
+// Titles, before a name, say that a person follows: no guess.
 var Titles = map[string]bool{"m": true, "mr": true, "mrs": true, "ms": true, "mme": true, "mlle": true, "monsieur": true,
 	"madame": true, "mademoiselle": true, "dr": true, "docteur": true, "doctor": true, "me": true, "maitre": true, "famille": true, "family": true}
 
-// Words of a TradeWords or of a company: with one, a name is not taken for that of a person.
+// TradeWords are words of a trade or of a company: with one, a name is not taken for that of a person.
 var TradeWords = WordSet("chez the au aux boulangerie boucherie pharmacie restaurant cafe bar hotel garage station parking " +
 	"cabinet centre center kiosque kiosk coiffure librairie epicerie marche market shop store boutique magasin societe " +
 	"association club atelier institut salon brasserie pizzeria kebab sushi auberge bistro tabac presse fleurs optique " +
 	"cinema theatre musee piscine camping bio sport auto fils cie co sa sarl sas ag gmbh inc ltd llc")
 
-// Words that stand between those of a name, in capitals or not.
+// Particles stand between the words of a name, in capitals or not.
 var Particles = WordSet("de du des d le la les l van von der den da di del y et und")
 
 // Alone, these name no one in particular: a guess from one would be another's site.
 var generic = WordSet("commune ville paiement achat twint paypal rue avenue route place facture loyer")
 
+// WordSet makes a set of the words of a text.
 func WordSet(words string) map[string]bool {
 	out := map[string]bool{}
 	for _, w := range strings.Fields(words) {
@@ -446,7 +447,9 @@ func (s *Service) ChooseLogos(ctx context.Context, who store.Who, choices []Logo
 	}))
 }
 
-// TakeKnownLogosTx gives new payees the logo that the family keeps for their name, else for that of their chain.
+// TakeKnownLogosTx gives new payees the logo that the family keeps for their name, else for that of their chain. The caller
+// gives the transaction of a Write and payees it has just created, without a logo, names[i] being that of
+// ids[i].
 func TakeKnownLogosTx(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, names []string) error {
 	keys, chains := make([]string, len(names)), make([]string, len(names))
 	for i, name := range names {

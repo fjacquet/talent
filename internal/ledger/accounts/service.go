@@ -4,7 +4,6 @@ package accounts
 
 import (
 	"context"
-	"errors"
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
@@ -23,20 +22,11 @@ type Service struct {
 	positions Positions
 }
 
-// New returns the service on db. UsePositions must follow.
-func New(db *base.DB) *Service {
-	return &Service{db: db}
-}
-
-// UsePositions says who knows what the accounts of securities hold.
-func (s *Service) UsePositions(p Positions) {
-	s.positions = p
-}
-
-// A list without the values, or a closing that does not ask for securities, would be wrong.
-func (s *Service) needPositions() error {
-	if s.positions == nil {
-		return errors.New("accounts: UsePositions was not called")
+// New returns the service on db. It panics without p: a list without the values, or a closing that
+// does not ask for securities, would be wrong.
+func New(db *base.DB, p Positions) *Service {
+	if p == nil {
+		panic("accounts: New without Positions")
 	}
-	return nil
+	return &Service{db: db, positions: p}
 }

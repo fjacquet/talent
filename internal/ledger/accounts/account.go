@@ -103,10 +103,8 @@ const InTotal = "coalesce(v.in_total, a.pension IS NULL)"
 
 // AccountsTx reads in one query the accounts the caller sees, or only the one of id only.
 // The left joins leave row-level security to decide what comes back.
+// The caller has nothing to check: the answer holds what they read, and only that.
 func (s *Service) AccountsTx(ctx context.Context, tx pgx.Tx, only uuid.UUID) ([]Account, error) {
-	if err := s.needPositions(); err != nil {
-		return nil, err
-	}
 	rows, err := tx.Query(ctx, `SELECT a.id, a.name, a.type, a.currency, a.closed_at IS NOT NULL,
 		coalesce(x.level, 0), balance_today(a.id)::text,
 		(p.opening_balance + coalesce(c.total, 0))::text,
@@ -214,6 +212,7 @@ func (a *Account) floor(minimum, ahead *string) error {
 	return nil
 }
 
+// AccountTx is AccountsTx for one account: ErrNotFound when the caller does not see it.
 func (s *Service) AccountTx(ctx context.Context, tx pgx.Tx, id uuid.UUID) (Account, error) {
 	list, err := s.AccountsTx(ctx, tx, id)
 	if err != nil {
@@ -224,9 +223,6 @@ func (s *Service) AccountTx(ctx context.Context, tx pgx.Tx, id uuid.UUID) (Accou
 
 // ListAccounts returns the accounts of who and the totals.
 func (s *Service) ListAccounts(ctx context.Context, who store.Who) (out Accounts, err error) {
-	if err := s.needPositions(); err != nil {
-		return Accounts{}, err
-	}
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) (err error) {
 		out.Accounts, err = s.AccountsTx(ctx, tx, uuid.Nil())
 		return err
@@ -336,6 +332,7 @@ func setPension(ctx context.Context, tx pgx.Tx, account uuid.UUID, mark string) 
 	return err
 }
 
+// CheckDate refuses, naming field, what is not a day of the years that the database takes.
 func CheckDate(d, field string) error {
 	// The years are those of the date_range constraints.
 	if t, err := time.Parse(time.DateOnly, d); err != nil || t.Year() < 1900 || t.Year() > 2200 {
@@ -344,6 +341,7 @@ func CheckDate(d, field string) error {
 	return nil
 }
 
+// CheckNote refuses a note that is too long or holds a zero byte.
 func CheckNote(n string) error {
 	if strings.ContainsRune(n, 0) || utf8.RuneCountInString(n) > 2000 {
 		return base.Invalid("note")
@@ -385,7 +383,9 @@ func (s *Service) CreateAccount(ctx context.Context, who store.Who, in AccountIn
 	return out, err
 }
 
-// AddAccountTx writes a checked account and its history.
+// AddAccountTx writes a checked account and its history, and makes the caller its holder. The caller
+// must have run in.Check, and be in the write that seq numbers; no right on an account is needed. An id
+// sent again answers with the account as it is.
 func (s *Service) AddAccountTx(ctx context.Context, tx pgx.Tx, seq int64, in AccountInput) (out Account, err error) {
 	id := in.ID
 	if id == uuid.Nil() {
@@ -562,7 +562,8 @@ type OpeningChange struct {
 	WasBalance money.Money `json:"was_balance"`
 }
 
-// MoveForTx is for holders, as any change of an account.
+// MoveForTx is for holders, as any change of an account. It checks that itself, and every other rule of
+// a change: the caller has only to be in the write that seq numbers.
 func (s *Service) MoveForTx(ctx context.Context, tx pgx.Tx, seq int64, id uuid.UUID, o OpeningChange) error {
 	if err := s.db.Require(ctx, tx, id, terms.LevelHolder); err != nil {
 		return err
