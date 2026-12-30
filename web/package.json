@@ -13,7 +13,7 @@
     "licences": "node licences.mjs > public/third-party-licences.txt",
     "banks": "node banks.mjs",
     "merchants": "node merchants.mjs",
-    "api": "openapi-typescript ../api/openapi.yaml -o src/api/schema.d.ts"
+    "api": "npm ci --prefix tools/api-types && node tools/api-types/node_modules/openapi-typescript/bin/cli.js ../api/openapi.yaml -o src/api/schema.d.ts"
   },
   "dependencies": {
     "@fontsource/atkinson-hyperlegible": "6.0.0",
@@ -43,9 +43,8 @@
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
-    "openapi-typescript": "7.13.0",
     "qr": "0.7.3",
-    "typescript": "5.9.3",
+    "typescript": "7.1.2",
     "vite": "8.4.6",
     "vite-plugin-pwa": "2.0.0",
     "vitest": "5.1.2",

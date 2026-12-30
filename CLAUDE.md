@@ -13,12 +13,13 @@ make check                 # everything CI runs on the code: go, lint, vuln, sec
 make go                    # go vet + go test -race
 make lint                  # golangci-lint (.golangci.yml)
 make security              # Semgrep, needs uv; a false alarm gets a `nosemgrep: <rule>` with its reason
-make web                   # npm ci, typecheck, unit tests, build
+make web                   # npm ci (app and web/tools/api-types), typecheck, unit tests, build
 deploy/test-image.sh       # builds the image and runs it against a throwaway PostgreSQL
 deploy/test-backup.sh      # backup and restore against a throwaway PostgreSQL; needs restic on PATH
 
 go test -race -run TestMigrateTwice ./internal/store/      # one Go test
 cd web && npx vitest run src/i18n/i18n.test.ts             # one unit test file
+cd web && npm ci --prefix tools/api-types                  # once, before `npm test`: schema.test.ts needs the generator (`make web` does it)
 cd web && npm run build && npx playwright test -g 'offline' # one e2e test
 cd web && npx playwright install chromium                  # once, before the first e2e run
 cd web && TALENT_E2E_PORT=4200 npx playwright test         # on another port, for a second worktree
@@ -101,7 +102,7 @@ The design documents are in French, in `private/docs/`. That folder is ignored b
 ## Conventions
 
 - Code, comments and commit messages in English. Interface text always in the four languages (`fr`, `en`, `de`, `it`), with the words of `web/src/i18n/glossary.md`; a test compares their keys. Swiss spelling: never « ß ». What the server writes follows the same rule (`ledger.Languages`).
-- Versions are exact in `package.json`, and CI actions and base images are pinned by digest. TypeScript stays on 5.x because `openapi-typescript` requires it.
+- Versions are exact in `package.json`, and CI actions and base images are pinned by digest. TypeScript stays on 5.x in `web/tools/api-types` only: `openapi-typescript`, which writes `schema.d.ts` there, accepts no newer one and is no longer developed.
 - This repository is public. No personal name, account, label, domain or server detail in code, documents, tests or commit messages: the address comes from `TALENT_ORIGIN`.
 - Logs never contain an amount, a label or a token. Real bank statements never enter Git; `/private/` is ignored for them.
 - Deployment (`deploy/README.md`) goes to a shared server behind an existing Traefik. Ask before any action there.
