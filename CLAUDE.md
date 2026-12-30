@@ -67,7 +67,7 @@ The design documents are in French, in `private/docs/`. That folder is ignored b
 
 **Schedules** (`internal/ledger/plan_schedule.go`): a near occurrence is an ordinary planned operation; `schedule_occurrence` remembers each day written, even once deleted, so that it is never written twice. After a change of step, `StepFrom` says which of them still count.
 
-**Loans** (`internal/loan` pure, `internal/ledger/loan.go`): an account of type `loan`, whose balance is minus what is due. Only the terms are stored; the table is computed on reading.
+**Loans** (`internal/loan` pure, `internal/ledger/loans`): an account of type `loan`, whose balance is minus what is due. Only the terms are stored; the table is computed on reading.
 
 **Computed on reading, never stored**, from what the caller reads, so two people may see two figures: what is left to spend until the next income (`internal/ledger/plan_leeway.go`, ADR-026), payments that come back (`plan_regular.go`, ADR-025; only what a person no longer wants proposed is kept), expected refunds (`claim.go`, ADR-023), the 3a payments of a year (`tax_pension.go`, ADR-022), the tax file (`tax.go`, codes in `tax_codes.csv`, ADR-024) and the summary of a year (`report_yearly.go`). "What if" amounts stay in the browser (`web/src/reports/whatIf.ts`). A figure that is not known is absent, never zero.
 
