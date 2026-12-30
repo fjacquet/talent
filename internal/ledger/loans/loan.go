@@ -611,7 +611,8 @@ func (s *Service) enterArrival(ctx context.Context, tx pgx.Tx, seq int64, who st
 }
 
 // RecordInstalment writes one instalment in one write, so that one undo takes back both operations.
-// Sent again it answers what it wrote. It is for who may edit the loan and the paying account.
+// Sent again it answers what it wrote. It is for who may edit the loan and, when it writes the transfer,
+// the paying account; a repeated call and an arrival already written ask for the loan alone.
 func (s *Service) RecordInstalment(ctx context.Context, who store.Who, account uuid.UUID, in InstalmentInput) (out Recorded, err error) {
 	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		a, err := s.loanAccount(ctx, tx, account, terms.LevelEdit)
