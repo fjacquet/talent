@@ -143,7 +143,8 @@ func (r *ImportRule) takes(account uuid.UUID, amount money.Money) bool {
 }
 
 // RulesTx are those of the caller, the one that wins first: the most conditions, then the newest. It reads the
-// caller's own rules only.
+// caller's own rules only. It checks no right: the caller checks membership, and a rule may name an account
+// that its owner reads no longer: ImportRules gives it back to that owner, the export must drop it.
 func RulesTx(ctx context.Context, tx pgx.Tx) ([]ImportRule, error) {
 	rows, err := tx.Query(ctx, `SELECT id, text, sense, coalesce(min_amount::text, ''), coalesce(max_amount::text, ''),
 		coalesce(currency, ''), account_id, payee, category_id, excluded

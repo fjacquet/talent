@@ -20,7 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Writing a preview into the books, and taking a whole import back.
+// Writing a preview into the books.
 
 // ImportResult says what an import did.
 type ImportResult struct {

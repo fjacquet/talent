@@ -5,6 +5,7 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/budgets"
 	"github.com/fjacquet/talent/internal/ledger/claims"
 	"github.com/fjacquet/talent/internal/ledger/entries"
+	"github.com/fjacquet/talent/internal/ledger/export"
 	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/loans"
 	"github.com/fjacquet/talent/internal/ledger/names"
@@ -119,6 +120,9 @@ type (
 	Question        = imports.Question
 	RowChoice       = imports.RowChoice
 	SavedRule       = imports.SavedRule
+	Copy            = export.Copy
+	Document        = export.Document
+	ExportPayee     = export.ExportPayee
 )
 
 // Set gives a field of a patch a value; nil clears it.
@@ -136,6 +140,9 @@ const (
 	IDsInOrder  = entries.IDsInOrder
 
 	QuoteChoices = securities.QuoteChoices
+
+	ExportFormat  = export.ExportFormat
+	ExportVersion = export.ExportVersion
 )
 
 // The same values, for errors.Is.
@@ -151,4 +158,7 @@ var (
 	Titled       = names.Titled
 
 	ErrQuotesRefused = securities.ErrQuotesRefused
+
+	ReadExport  = export.ReadExport
+	DropRestore = export.DropRestore
 )

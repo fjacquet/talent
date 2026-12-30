@@ -1,4 +1,4 @@
-package ledger
+package export
 
 import (
 	"context"
@@ -45,7 +45,7 @@ func (s *Service) Copy(ctx context.Context, who store.Who) (out Copy, err error)
 	out = Copy{User: who.User, Operations: []entries.Operation{},
 		From: terms.Date(s.db.Now().UTC().AddDate(0, -copyMonths, 0).Format(time.DateOnly))}
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
-		if out.Accounts.Accounts, err = s.AccountsTx(ctx, tx, uuid.Nil()); err != nil {
+		if out.Accounts.Accounts, err = s.accounts.AccountsTx(ctx, tx, uuid.Nil()); err != nil {
 			return err
 		}
 		if err = out.Accounts.Sum(); err != nil {
@@ -58,8 +58,8 @@ func (s *Service) Copy(ctx context.Context, who store.Who) (out Copy, err error)
 		if out.Categories, err = pgx.CollectRows(rows, pgx.RowToStructByPos[names.Category]); err != nil {
 			return err
 		}
-		s.Translate(out.Categories)
-		if out.Payees, err = s.SuggestTx(ctx, tx, "", copyPayees); err != nil {
+		s.names.Translate(out.Categories)
+		if out.Payees, err = s.names.SuggestTx(ctx, tx, "", copyPayees); err != nil {
 			return err
 		}
 		// One more than the limit tells whether some are left out.
@@ -90,7 +90,7 @@ func (s *Service) Copy(ctx context.Context, who store.Who) (out Copy, err error)
 		if len(ids) == 0 {
 			return nil
 		}
-		out.Operations, err = s.OperationsTx(ctx, tx, ids)
+		out.Operations, err = s.entries.OperationsTx(ctx, tx, ids)
 		return err
 	})
 	return out, err

@@ -1,4 +1,4 @@
-package ledger
+package export
 
 import (
 	"archive/zip"
@@ -31,6 +31,7 @@ import (
 
 // Everything one person sees of a space, as a ZIP. docs/export.md describes every field.
 
+// ExportFormat and ExportVersion are what talent.json says of itself; a restore reads no other.
 const (
 	ExportFormat  = "talent-export"
 	ExportVersion = 1
@@ -77,6 +78,7 @@ type Document struct {
 	History    []ExportChange        `json:"history,omitempty"`
 }
 
+// ExportPerson names somebody who is no longer a member.
 type ExportPerson struct {
 	ID   uuid.UUID `json:"id"`
 	Name string    `json:"name"`
@@ -216,12 +218,14 @@ type ExportTick struct {
 	Ticked    bool      `json:"ticked"`
 }
 
+// ExportFamily is the space the export was made of.
 type ExportFamily struct {
 	ID       uuid.UUID `json:"id"`
 	Name     string    `json:"name"`
 	Timezone string    `json:"timezone"`
 }
 
+// ExportKnownRow is a label that leads to a category.
 type ExportKnownRow struct {
 	Kind     string    `json:"kind"`
 	Sense    string    `json:"sense"`
@@ -237,6 +241,7 @@ type ExportLogo struct {
 	Site string    `json:"site,omitempty"`
 }
 
+// ExportPayee is a payee as the person sees it.
 type ExportPayee struct {
 	ID     uuid.UUID   `json:"id"`
 	Name   string      `json:"name"`
@@ -288,6 +293,7 @@ type ExportImport struct {
 	Ref *uuid.UUID `json:"action_ref,omitempty"`
 }
 
+// ExportBankLine is a line as the bank gave it.
 type ExportBankLine struct {
 	ID      uuid.UUID `json:"id"`
 	Account uuid.UUID `json:"account_id"`
@@ -307,6 +313,7 @@ type ExportBankLine struct {
 	Source      string       `json:"source,omitempty"`
 }
 
+// ExportAllocation is how much of a bank line one operation takes.
 type ExportAllocation struct {
 	Line      uuid.UUID   `json:"line_id"`
 	Operation uuid.UUID   `json:"operation_id"`
@@ -444,7 +451,7 @@ func (s *Service) Export(ctx context.Context, who store.Who, language string, w 
 		}
 		for _, l := range logos {
 			var image []byte
-			if err := tx.QueryRow(ctx, "SELECT image FROM logo WHERE space_id = "+base.CurSpace+" AND id = $1"+s.ReadableLogo(), l.ID).Scan(&image); err != nil {
+			if err := tx.QueryRow(ctx, "SELECT image FROM logo WHERE space_id = "+base.CurSpace+" AND id = $1"+s.entries.ReadableLogo(), l.ID).Scan(&image); err != nil {
 				return err
 			}
 			if f, err = create(l.File, zip.Store); err != nil {
@@ -523,7 +530,7 @@ func (s *Service) exportLoans(ctx context.Context, tx pgx.Tx) (out []ExportLoan,
 		return nil, err
 	}
 	for i := range list {
-		t, err := s.TermsTx(ctx, tx, list[i].Account, currencies[i])
+		t, err := s.loans.TermsTx(ctx, tx, list[i].Account, currencies[i])
 		if err != nil {
 			return nil, err
 		}
@@ -599,7 +606,7 @@ func (s *Service) exportClaims(ctx context.Context, tx pgx.Tx) (out []ExportClai
 }
 
 func (s *Service) exportBudgets(ctx context.Context, tx pgx.Tx, who store.Who) ([]ExportBudget, error) {
-	list, err := s.BudgetsTx(ctx, tx, uuid.Nil())
+	list, err := s.budgets.BudgetsTx(ctx, tx, uuid.Nil())
 	if err != nil {
 		return nil, err
 	}
@@ -607,7 +614,7 @@ func (s *Service) exportBudgets(ctx context.Context, tx pgx.Tx, who store.Who) (
 	for _, b := range list {
 		x := ExportBudget{ID: b.ID, Owner: b.Owner, Name: b.Name, Currency: b.Currency, Accounts: b.Accounts, Lines: []ExportBudgetLine{}}
 		if b.Owner == who.User {
-			shares, err := s.SharesTx(ctx, tx, b)
+			shares, err := s.budgets.SharesTx(ctx, tx, b)
 			if err != nil {
 				return nil, err
 			}
@@ -806,7 +813,7 @@ func (s *Service) eachOperation(ctx context.Context, tx pgx.Tx, accounts []Expor
 				if err != nil || len(ids) == 0 {
 					return 0, err
 				}
-				list, err := s.OperationsTx(ctx, tx, ids)
+				list, err := s.entries.OperationsTx(ctx, tx, ids)
 				for i := 0; err == nil && i < len(list); i++ {
 					err = fn(a, &list[i])
 				}
@@ -856,7 +863,7 @@ func (s *Service) exportCSV(ctx context.Context, tx pgx.Tx, create func(string, 
 	words := ExportWords[language]
 	categories, names := map[uuid.UUID]string{}, map[string]string{}
 	for _, c := range doc.Categories {
-		categories[c.ID] = cmp.Or(s.NamesOf(c.Name)[language], c.Name)
+		categories[c.ID] = cmp.Or(s.names.NamesOf(c.Name)[language], c.Name)
 	}
 	for _, a := range doc.Accounts {
 		names[a.ID.String()] = a.Name
