@@ -38,8 +38,8 @@ type TaxCode struct {
 	IT   string `json:"it"`
 }
 
-// taxCodes are those of the file, in the order of the return.
-var taxCodes = func() (out []TaxCode) {
+// TaxCodes are those of the file, in the order of the return.
+var TaxCodes = func() (out []TaxCode) {
 	lines, err := csv.NewReader(strings.NewReader(taxCodeFile)).ReadAll()
 	if err != nil {
 		panic(err)
@@ -52,8 +52,8 @@ var taxCodes = func() (out []TaxCode) {
 
 // taxCode is the code of a key of the file.
 func taxCode(key string) string {
-	i := slices.IndexFunc(taxCodes, func(c TaxCode) bool { return c.Key == key })
-	return taxCodes[i].Code
+	i := slices.IndexFunc(TaxCodes, func(c TaxCode) bool { return c.Key == key })
+	return TaxCodes[i].Code
 }
 
 // TaxNamed is an account or a holding that the report lacks something about.
@@ -276,7 +276,7 @@ type taxAccountRow struct {
 func (s *Service) Tax(ctx context.Context, who store.Who, year int) (out TaxReport, err error) {
 	out = TaxReport{Missing: TaxMissing{Late: []TaxNamed{}, Unpriced: []TaxNamed{}, OldPrices: []TaxNamed{}, Splits: []TaxNamed{},
 		BalanceOnly: []TaxNamed{}, InterestUnknown: []TaxNamed{}, OutOfRange: []string{}},
-		Codes: taxCodes, Totals: []TaxTotal{}, Accounts: []TaxAccount{}, Holdings: []TaxHolding{}, Debts: []TaxDebt{}, Deductions: []TaxDeduction{}, Pension: []TaxAccount{}}
+		Codes: TaxCodes, Totals: []TaxTotal{}, Accounts: []TaxAccount{}, Holdings: []TaxHolding{}, Debts: []TaxDebt{}, Deductions: []TaxDeduction{}, Pension: []TaxAccount{}}
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		today, err := s.db.Today(ctx, tx)
 		if err != nil {
@@ -545,7 +545,7 @@ func (s *Service) taxLoan(ctx context.Context, tx pgx.Tx, a taxAccountRow, balan
 func (s *Service) taxDeductions(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID,
 	categories map[string][]uuid.UUID, start, upTo terms.Date) (deductions []TaxDeduction, outOfRange []string, err error) {
 	ids, headings := []uuid.UUID{}, []string{}
-	for _, c := range taxCodes {
+	for _, c := range TaxCodes {
 		for _, id := range categories[c.Key] {
 			ids, headings = append(ids, id), append(headings, c.Key)
 		}
