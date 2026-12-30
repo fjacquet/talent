@@ -7,6 +7,7 @@ import (
 	"strings"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
@@ -187,7 +188,7 @@ func orEmpty(list []*Operation) []*Operation {
 
 // takeBackImport writes the undo of an import under the number next: its lines and links go, the
 // operations it made are removed together, those it changed come back one by one.
-func (s *Service) takeBackImport(ctx context.Context, tx pgx.Tx, next, seq int64, id uuid.UUID, moved []MovedOpening, steps []reversal) error {
+func (s *Service) takeBackImport(ctx context.Context, tx pgx.Tx, next, seq int64, id uuid.UUID, moved []accounts.MovedOpening, steps []reversal) error {
 	for _, sql := range []string{
 		"DELETE FROM allocation WHERE space_id = " + base.CurSpace + " AND line_id IN (SELECT id FROM bank_line WHERE space_id = " +
 			base.CurSpace + " AND import_id = $1)",

@@ -6,6 +6,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
@@ -42,7 +43,7 @@ func namingIn(logos *[]*ExportLogo) func(id *uuid.UUID, site string) *ExportLogo
 func (s *Service) exportPeople(ctx context.Context, tx pgx.Tx, doc *Document) (err error) {
 	query := asking(ctx, tx, &err)
 	query(func(rows pgx.Rows) (err error) {
-		doc.Members, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Member])
+		doc.Members, err = pgx.CollectRows(rows, pgx.RowToStructByPos[accounts.Member])
 		return err
 		// No moment of recovery: the history says each of them.
 	}, `SELECT u.id, u.name, m.role, NULL::timestamptz FROM membership m JOIN app_user u ON u.id = m.user_id
@@ -153,7 +154,7 @@ func (s *Service) exportAccounts(ctx context.Context, tx pgx.Tx, doc *Document, 
 	query := asking(ctx, tx, &err)
 	// What the API never shows in full, for who reads the account.
 	iban, closed := map[uuid.UUID]string{}, map[uuid.UUID]*time.Time{}
-	rights := map[uuid.UUID][]Right{}
+	rights := map[uuid.UUID][]accounts.Right{}
 	var account uuid.UUID
 	var text string
 	var at *time.Time
@@ -181,7 +182,7 @@ func (s *Service) exportAccounts(ctx context.Context, tx pgx.Tx, doc *Document, 
 	var level int
 	query(func(rows pgx.Rows) error {
 		_, err := pgx.ForEachRow(rows, []any{&account, &user, &level}, func() error {
-			rights[account] = append(rights[account], Right{user, terms.LevelNames[level]})
+			rights[account] = append(rights[account], accounts.Right{User: user, Level: terms.LevelNames[level]})
 			return nil
 		})
 		return err

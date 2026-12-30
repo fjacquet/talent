@@ -6,6 +6,7 @@ import (
 	"slices"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/jackc/pgx/v5"
@@ -22,7 +23,7 @@ type tradeUndo struct {
 	trades     []tradeStep
 	operations []reversal
 	// openings are those that came with the movement: they go back with it.
-	openings []MovedOpening
+	openings []accounts.MovedOpening
 }
 
 // isTradeAction reports that the action seq wrote a movement.
@@ -262,7 +263,7 @@ func (s *Service) checkTrade(ctx context.Context, tx pgx.Tx, seq int64) (p UndoP
 	if closed {
 		return block("account_closed")
 	}
-	if u.openings, err = OpeningsOfTx(ctx, tx, seq); err != nil {
+	if u.openings, err = accounts.OpeningsOfTx(ctx, tx, seq); err != nil {
 		return p, u, err
 	}
 	if stands, err := s.OpeningStandsTx(ctx, tx, u.openings); err != nil {
@@ -308,7 +309,7 @@ func (s *Service) takeBackTrade(ctx context.Context, tx pgx.Tx, next, seq int64)
 	}
 	for _, m := range u.openings {
 		// A movement entered since may need the earlier day.
-		if err := PositionsAllowTx(ctx, tx, m.Account, AccountPatch{OpeningDate: &m.Before.Date}); err != nil {
+		if err := accounts.PositionsAllowTx(ctx, tx, m.Account, accounts.AccountPatch{OpeningDate: &m.Before.Date}); err != nil {
 			return err
 		}
 		if err := s.MoveOpeningTx(ctx, tx, next, m.Account, m.Before.Balance, m.Before.Date); err != nil {

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
@@ -227,13 +228,13 @@ func (in TransferInput) drafts() (out, arrival Operation, err error) {
 	if moved.Currency == in.Received.Currency && !base.SameMoney(&moved, &in.Received) {
 		return out, arrival, &terms.ErrRule{Code: "transfer_amounts"}
 	}
-	if err = CheckDate(string(in.Date), "date"); err != nil {
+	if err = accounts.CheckDate(string(in.Date), "date"); err != nil {
 		return
 	}
-	if err = CheckNote(in.Note); err != nil {
+	if err = accounts.CheckNote(in.Note); err != nil {
 		return
 	}
-	if err = CheckNote(in.ReceivedNote); err != nil {
+	if err = accounts.CheckNote(in.ReceivedNote); err != nil {
 		return
 	}
 	side := func(id, account uuid.UUID, amount, transferred money.Money, note string) Operation {

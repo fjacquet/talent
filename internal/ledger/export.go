@@ -13,6 +13,7 @@ import (
 	"unicode"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
@@ -30,12 +31,12 @@ const (
 
 // Document is talent.json. The long lists are written one item at a time, after the others.
 type Document struct {
-	Format     string       `json:"format"`
-	Version    int          `json:"version"`
-	ExportedAt time.Time    `json:"exported_at"`
-	ExportedBy uuid.UUID    `json:"exported_by"`
-	Family     ExportFamily `json:"family"`
-	Members    []Member     `json:"members"`
+	Format     string            `json:"format"`
+	Version    int               `json:"version"`
+	ExportedAt time.Time         `json:"exported_at"`
+	ExportedBy uuid.UUID         `json:"exported_by"`
+	Family     ExportFamily      `json:"family"`
+	Members    []accounts.Member `json:"members"`
 	// Former are those who left and whose names the history still shows.
 	Former     []ExportPerson    `json:"former_members"`
 	Categories []ExportCategory  `json:"categories"`
@@ -248,23 +249,23 @@ type ExportAccount struct {
 	Closed   bool      `json:"closed"`
 	Pension  string    `json:"pension,omitempty"`
 	// ClosedAt is for who reads the account, as the rest of what is private to it.
-	ClosedAt       *time.Time   `json:"closed_at,omitempty"`
-	Level          string       `json:"level"`
-	Balance        *money.Money `json:"balance,omitempty"`
-	IBAN           string       `json:"iban,omitempty"`
-	Note           string       `json:"note,omitempty"`
-	OpeningBalance *money.Money `json:"opening_balance,omitempty"`
-	OpeningDate    string       `json:"opening_date,omitempty"`
-	Group          string       `json:"group,omitempty"`
-	Position       int32        `json:"position"`
-	Hidden         bool         `json:"hidden"`
-	InTotal        bool         `json:"in_total"`
-	Minimum        *money.Money `json:"minimum,omitempty"`
-	Logo           *ExportLogo  `json:"logo,omitempty"`
-	Rights         []Right      `json:"rights"`
+	ClosedAt       *time.Time       `json:"closed_at,omitempty"`
+	Level          string           `json:"level"`
+	Balance        *money.Money     `json:"balance,omitempty"`
+	IBAN           string           `json:"iban,omitempty"`
+	Note           string           `json:"note,omitempty"`
+	OpeningBalance *money.Money     `json:"opening_balance,omitempty"`
+	OpeningDate    string           `json:"opening_date,omitempty"`
+	Group          string           `json:"group,omitempty"`
+	Position       int32            `json:"position"`
+	Hidden         bool             `json:"hidden"`
+	InTotal        bool             `json:"in_total"`
+	Minimum        *money.Money     `json:"minimum,omitempty"`
+	Logo           *ExportLogo      `json:"logo,omitempty"`
+	Rights         []accounts.Right `json:"rights"`
 	// Values and Unpriced are what the positions are worth, as the list of accounts says it.
-	Values   []money.Money `json:"values,omitempty"`
-	Unpriced []Unpriced    `json:"unpriced,omitempty"`
+	Values   []money.Money       `json:"values,omitempty"`
+	Unpriced []accounts.Unpriced `json:"unpriced,omitempty"`
 }
 
 // ExportImport is one import of the person; Rows counts its rows by what became of them.

@@ -6,6 +6,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
@@ -25,7 +26,7 @@ const (
 // payees and the operations of the last 13 months, newest first.
 type Copy struct {
 	User uuid.UUID `json:"user"`
-	Accounts
+	accounts.Accounts
 	Categories []Category        `json:"categories"`
 	Payees     []PayeeSuggestion `json:"payees"`
 	Operations []Operation       `json:"operations"`

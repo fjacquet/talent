@@ -13,6 +13,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
@@ -97,11 +98,11 @@ func matchAccount(editable map[uuid.UUID]editableAccount, format, key, currency 
 		editable = maps.Clone(editable)
 		maps.DeleteFunc(editable, func(_ uuid.UUID, a editableAccount) bool { return !a.invest })
 	}
-	iban := strings.ToUpper(Separators.Replace(key))
-	own := format != "camt053" && !IBANShape.MatchString(iban)
+	iban := strings.ToUpper(accounts.Separators.Replace(key))
+	own := format != "camt053" && !accounts.IBANShape.MatchString(iban)
 	var found []uuid.UUID
 	for id, a := range editable {
-		if iban != "" && strings.ToUpper(Separators.Replace(a.iban)) == iban && a.currency == currency && (a.holder || !own) {
+		if iban != "" && strings.ToUpper(accounts.Separators.Replace(a.iban)) == iban && a.currency == currency && (a.holder || !own) {
 			found = append(found, id)
 		}
 	}
@@ -419,7 +420,7 @@ func (r *importRow) read() {
 		return
 	}
 	for _, day := range []string{row.OperatedOn, row.BookedOn, row.ValueOn} {
-		if day != "" && CheckDate(day, "date") != nil {
+		if day != "" && accounts.CheckDate(day, "date") != nil {
 			reject("date")
 			return
 		}
@@ -1578,7 +1579,7 @@ func (d *importDraft) suggest(a *importAccount) *AccountSuggestion {
 		case "revolut", "viseca":
 			out.Name = strings.ToUpper(d.format[:1]) + d.format[1:] + " " + a.currency
 		default:
-			out.Name = strings.TrimSpace(a.currency + " " + Last4(a.key))
+			out.Name = strings.TrimSpace(a.currency + " " + accounts.Last4(a.key))
 		}
 	}
 	if a.opening != nil {

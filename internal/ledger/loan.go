@@ -9,6 +9,7 @@ import (
 	"uuid"
 
 	"github.com/cockroachdb/apd/v3"
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/loan"
@@ -226,7 +227,7 @@ func reckon(t LoanTerms, capital money.Money, opened terms.Date, records []loanR
 }
 
 // loanAccount is the account of a loan that the caller reads; any other is not found.
-func (s *Service) loanAccount(ctx context.Context, tx pgx.Tx, id uuid.UUID, min int) (Account, error) {
+func (s *Service) loanAccount(ctx context.Context, tx pgx.Tx, id uuid.UUID, min int) (accounts.Account, error) {
 	a, err := s.AccountTx(ctx, tx, id)
 	if err != nil {
 		return a, err
@@ -238,7 +239,7 @@ func (s *Service) loanAccount(ctx context.Context, tx pgx.Tx, id uuid.UUID, min 
 }
 
 // dueOf is the capital still due on the loan account a, never less than nothing.
-func dueOf(a Account) (money.Money, error) {
+func dueOf(a accounts.Account) (money.Money, error) {
 	if a.Balance == nil {
 		return money.Money{}, &terms.ErrRule{Code: "amount_range"}
 	}
@@ -296,7 +297,7 @@ func (s *Service) Loan(ctx context.Context, who store.Who, account uuid.UUID) (o
 }
 
 // loanTransfers are the latest arrivals on the loan that record no instalment.
-func (s *Service) loanTransfers(ctx context.Context, tx pgx.Tx, a Account, records []loanRecord) ([]LoanTransfer, error) {
+func (s *Service) loanTransfers(ctx context.Context, tx pgx.Tx, a accounts.Account, records []loanRecord) ([]LoanTransfer, error) {
 	used := []uuid.UUID{}
 	for _, r := range records {
 		if r.Stands {
@@ -336,7 +337,7 @@ func (in *LoanInput) check(currency string) error {
 	if in.Kind != "fixed" {
 		in.Count = 0
 	}
-	if err := CheckDate(string(in.FirstOn), "first_on"); err != nil {
+	if err := accounts.CheckDate(string(in.FirstOn), "first_on"); err != nil {
 		return err
 	}
 	if err := base.CheckAmount(in.Insurance, currency); err != nil {
@@ -344,7 +345,7 @@ func (in *LoanInput) check(currency string) error {
 	}
 	seen := map[terms.Date]bool{}
 	for _, r := range in.Rates {
-		if err := CheckDate(string(r.From), "from_on"); err != nil {
+		if err := accounts.CheckDate(string(r.From), "from_on"); err != nil {
 			return err
 		}
 		if seen[r.From] {
@@ -474,13 +475,13 @@ type instalment struct {
 
 // instalmentOf checks in against the terms of the loan, in currency and opened on that day.
 func instalmentOf(t LoanTerms, currency string, opened terms.Date, in InstalmentInput) (out instalment, err error) {
-	if err := CheckDate(string(in.Day), "day"); err != nil {
+	if err := accounts.CheckDate(string(in.Day), "day"); err != nil {
 		return out, err
 	}
 	if !slices.Contains(loanDays(t.FirstOn, t.Every, t.Count, opened, nil), string(in.Day)) {
 		return out, base.Invalid("day")
 	}
-	if err := CheckDate(string(in.Date), "date"); err != nil {
+	if err := accounts.CheckDate(string(in.Date), "date"); err != nil {
 		return out, err
 	}
 	for _, part := range []struct {
@@ -677,7 +678,7 @@ func (s *Service) RecordInstalment(ctx context.Context, who store.Who, account u
 
 // enterSpent writes the expense of an instalment on the loan: one line for the interest, one for the
 // insurance.
-func (s *Service) enterSpent(ctx context.Context, tx pgx.Tx, seq int64, who store.Who, a Account, t *LoanTerms,
+func (s *Service) enterSpent(ctx context.Context, tx pgx.Tx, seq int64, who store.Who, a accounts.Account, t *LoanTerms,
 	id uuid.UUID, date terms.Date, in InstalmentInput) (o Operation, err error) {
 	total, err := in.Interest.Add(in.Insurance)
 	if err != nil {

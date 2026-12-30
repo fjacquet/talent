@@ -7,6 +7,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
@@ -133,7 +134,7 @@ func (s *Service) Year(ctx context.Context, who store.Who, year int) (out YearRe
 			return err
 		}
 		// The opening day answers only to who reads the account.
-		rows, err := tx.Query(ctx, "SELECT a.id, a.name, p.opening_date::text, "+InTotal+", a.pension IS NOT NULL"+counted+
+		rows, err := tx.Query(ctx, "SELECT a.id, a.name, p.opening_date::text, "+accounts.InTotal+", a.pension IS NOT NULL"+counted+
 			" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id WHERE a.space_id = "+base.CurSpace+
 			s.db.AtRead()+" ORDER BY a.name, a.id")
 		if err != nil {

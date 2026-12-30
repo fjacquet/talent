@@ -6,6 +6,7 @@ import (
 	"uuid"
 
 	"github.com/cockroachdb/apd/v3"
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
@@ -399,7 +400,7 @@ func (s *Service) SetGoal(ctx context.Context, who store.Who, id uuid.UUID, in G
 		return id, base.Invalid("target")
 	}
 	if in.Due != nil {
-		if err := CheckDate(string(*in.Due), "due_on"); err != nil {
+		if err := accounts.CheckDate(string(*in.Due), "due_on"); err != nil {
 			return id, err
 		}
 	}

@@ -61,13 +61,3 @@ func Translate(err error) error {
 	}
 	return err
 }
-
-// HasOperations reports the foreign key to an account and its currency from its operations, from
-// its bank lines or from its statements.
-func HasOperations(err error) bool {
-	var pg *pgconn.PgError
-	return errors.As(err, &pg) && (pg.ConstraintName == "operation_space_id_account_id_currency_fkey" ||
-		pg.ConstraintName == "bank_line_space_id_account_id_currency_fkey" ||
-		pg.ConstraintName == "statement_space_id_account_id_currency_fkey" ||
-		pg.ConstraintName == "trade_space_id_holding_id_account_id_currency_fkey")
-}

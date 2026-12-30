@@ -5,6 +5,7 @@ import (
 	"slices"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
@@ -67,7 +68,7 @@ func (r *ReportSettings) check() (err error) {
 		field string
 	}{{r.From, "from"}, {r.To, "to"}} {
 		if d.day != "" {
-			if err := CheckDate(string(d.day), d.field); err != nil {
+			if err := accounts.CheckDate(string(d.day), d.field); err != nil {
 				return err
 			}
 		}

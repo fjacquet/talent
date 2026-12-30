@@ -1,4 +1,4 @@
-package ledger
+package accounts
 
 import (
 	"cmp"
@@ -17,6 +17,7 @@ import (
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 var accountTypes = []string{"current", "savings", "cash", "card", "asset", "invest", "loan"}
@@ -103,6 +104,9 @@ const InTotal = "coalesce(v.in_total, a.pension IS NULL)"
 // AccountsTx reads in one query the accounts the caller sees, or only the one of id only.
 // The left joins leave row-level security to decide what comes back.
 func (s *Service) AccountsTx(ctx context.Context, tx pgx.Tx, only uuid.UUID) ([]Account, error) {
+	if err := s.needPositions(); err != nil {
+		return nil, err
+	}
 	rows, err := tx.Query(ctx, `SELECT a.id, a.name, a.type, a.currency, a.closed_at IS NOT NULL,
 		coalesce(x.level, 0), balance_today(a.id)::text,
 		(p.opening_balance + coalesce(c.total, 0))::text,
@@ -171,7 +175,7 @@ func (s *Service) AccountsTx(ctx context.Context, tx pgx.Tx, only uuid.UUID) ([]
 		err = terms.ErrNotFound
 	}
 	if err == nil {
-		err = s.addValues(ctx, tx, list)
+		err = s.positions.AddValues(ctx, tx, list)
 	}
 	return list, err
 }
@@ -220,6 +224,9 @@ func (s *Service) AccountTx(ctx context.Context, tx pgx.Tx, id uuid.UUID) (Accou
 
 // ListAccounts returns the accounts of who and the totals.
 func (s *Service) ListAccounts(ctx context.Context, who store.Who) (out Accounts, err error) {
+	if err := s.needPositions(); err != nil {
+		return Accounts{}, err
+	}
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) (err error) {
 		out.Accounts, err = s.AccountsTx(ctx, tx, uuid.Nil())
 		return err
@@ -290,6 +297,16 @@ func snapshot(a Account) map[string]any {
 		s["pension"] = a.Pension
 	}
 	return s
+}
+
+// hasOperations reports the foreign key to an account and its currency from its operations, from
+// its bank lines or from its statements.
+func hasOperations(err error) bool {
+	var pg *pgconn.PgError
+	return errors.As(err, &pg) && (pg.ConstraintName == "operation_space_id_account_id_currency_fkey" ||
+		pg.ConstraintName == "bank_line_space_id_account_id_currency_fkey" ||
+		pg.ConstraintName == "statement_space_id_account_id_currency_fkey" ||
+		pg.ConstraintName == "trade_space_id_holding_id_account_id_currency_fkey")
 }
 
 func checkType(t string) error {
@@ -501,7 +518,7 @@ func (s *Service) changeAccount(ctx context.Context, tx pgx.Tx, seq int64, id uu
 	}
 	tag, err := tx.Exec(ctx, `UPDATE account SET name = coalesce($2, name), type = coalesce($3, type), currency = $4
 		WHERE space_id = `+base.CurSpace+` AND id = $1`, id, p.Name, p.Type, currency)
-	if base.HasOperations(err) {
+	if hasOperations(err) {
 		return out, base.Conflict("currency_frozen")
 	}
 	if err != nil {

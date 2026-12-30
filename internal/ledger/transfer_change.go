@@ -6,6 +6,7 @@ import (
 	"slices"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
@@ -187,13 +188,13 @@ func (p TransferPatch) check() error {
 		return base.Invalid("fee_category_id")
 	}
 	if p.Date != nil {
-		if err := CheckDate(string(*p.Date), "date"); err != nil {
+		if err := accounts.CheckDate(string(*p.Date), "date"); err != nil {
 			return err
 		}
 	}
 	for _, note := range []*string{p.Note, p.ReceivedNote} {
 		if note != nil {
-			if err := CheckNote(*note); err != nil {
+			if err := accounts.CheckNote(*note); err != nil {
 				return err
 			}
 		}

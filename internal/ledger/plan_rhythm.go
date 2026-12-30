@@ -6,6 +6,7 @@ import (
 	"uuid"
 
 	"github.com/cockroachdb/apd/v3"
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
@@ -98,7 +99,7 @@ func (s *Service) Rhythm(ctx context.Context, who store.Who) (out RhythmReport, 
 // loans took from them in each of the last twelve before month. Closed accounts count: the money was spent.
 func (s *Service) monthSums(ctx context.Context, tx pgx.Tx, month time.Time) (first map[string]int, sums []monthSum, err error) {
 	among := ` FROM operation o WHERE o.space_id = ` + base.CurSpace + s.db.Readable("o") + ` AND o.state = 'posted' AND o.op_date < $1::date
-		AND o.account_id IN (SELECT a.id` + counted + ` WHERE a.space_id = ` + base.CurSpace + s.db.AtRead() + ` AND ` + InTotal + ` AND a.type = ANY($2))`
+		AND o.account_id IN (SELECT a.id` + counted + ` WHERE a.space_id = ` + base.CurSpace + s.db.AtRead() + ` AND ` + accounts.InTotal + ` AND a.type = ANY($2))`
 	rows, err := tx.Query(ctx, "SELECT o.currency, min(o.op_date)"+among+" GROUP BY o.currency", month, everyday)
 	if err != nil {
 		return nil, nil, err
