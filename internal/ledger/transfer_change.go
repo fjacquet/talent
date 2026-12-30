@@ -6,6 +6,8 @@ import (
 	"slices"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -15,8 +17,8 @@ import (
 
 // sides are the operations of a transfer that the caller reads, cancelled ones included.
 func (s *Service) sides(ctx context.Context, tx pgx.Tx, transfer uuid.UUID) ([]Operation, error) {
-	rows, err := tx.Query(ctx, `SELECT s.operation_id FROM split s WHERE s.space_id = `+curSpace+
-		` AND s.transfer_id = $1`+s.readable("s")+` ORDER BY s.operation_id`, transfer)
+	rows, err := tx.Query(ctx, `SELECT s.operation_id FROM split s WHERE s.space_id = `+base.CurSpace+
+		` AND s.transfer_id = $1`+s.db.Readable("s")+` ORDER BY s.operation_id`, transfer)
 	if err != nil {
 		return nil, err
 	}
@@ -29,8 +31,8 @@ func (s *Service) sides(ctx context.Context, tx pgx.Tx, transfer uuid.UUID) ([]O
 
 // canEdit reports that the caller may edit account: out of sight and read only answer alike.
 func (s *Service) canEdit(ctx context.Context, tx pgx.Tx, account uuid.UUID) (bool, error) {
-	err := s.require(ctx, tx, account, LevelEdit)
-	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrForbidden) {
+	err := s.db.Require(ctx, tx, account, terms.LevelEdit)
+	if errors.Is(err, terms.ErrNotFound) || errors.Is(err, terms.ErrForbidden) {
 		return false, nil
 	}
 	return err == nil, err
@@ -75,7 +77,7 @@ func (s *Service) partner(ctx context.Context, tx pgx.Tx, o *Operation) (*Operat
 			continue
 		}
 		var closed bool
-		if err := tx.QueryRow(ctx, "SELECT closed_at IS NOT NULL FROM account WHERE space_id = "+curSpace+" AND id = $1",
+		if err := tx.QueryRow(ctx, "SELECT closed_at IS NOT NULL FROM account WHERE space_id = "+base.CurSpace+" AND id = $1",
 			x.Account).Scan(&closed); err != nil || closed {
 			return nil, err
 		}
@@ -88,15 +90,15 @@ func (s *Service) partner(ctx context.Context, tx pgx.Tx, o *Operation) (*Operat
 func (s *Service) removal(ctx context.Context, tx pgx.Tx, cur *Operation) ([]*Operation, error) {
 	switch {
 	case cur.StatementID != nil:
-		return nil, conflict("operation_locked")
+		return nil, base.Conflict("operation_locked")
 	case cur.ClearedBy != nil:
-		return nil, conflict("invalid_state")
+		return nil, base.Conflict("invalid_state")
 	}
 	// Left out of a validated statement, it could not come back into its period.
 	if locked, err := bookingLocked(ctx, tx, nil, cur); err != nil {
 		return nil, err
 	} else if locked {
-		return nil, conflict("operation_locked")
+		return nil, base.Conflict("operation_locked")
 	}
 	other, err := s.partner(ctx, tx, cur)
 	if err != nil || other == nil {
@@ -122,8 +124,8 @@ func idsOf(ops []*Operation) []uuid.UUID {
 
 // Deletion names what DeleteOperation would delete now, and writes nothing.
 func (s *Service) Deletion(ctx context.Context, who store.Who, id uuid.UUID) (ids []uuid.UUID, err error) {
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
-		cur, err := s.visible(ctx, tx, id, LevelEdit)
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
+		cur, err := s.visible(ctx, tx, id, terms.LevelEdit)
 		if err != nil {
 			return err
 		}
@@ -137,7 +139,7 @@ func (s *Service) Deletion(ctx context.Context, who store.Who, id uuid.UUID) (id
 // DeleteOperation removes an operation, and the other side of its transfer when the caller may; the
 // history stays. It answers what it deleted and says nothing of what else there may be.
 func (s *Service) DeleteOperation(ctx context.Context, who store.Who, id uuid.UUID, version int) (ids []uuid.UUID, err error) {
-	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		cur, err := s.editable(ctx, tx, id, version)
 		if err != nil {
 			return err
@@ -164,7 +166,7 @@ type TransferPatch struct {
 	Received    *money.Money          `json:"received"`
 	Fee         Nullable[money.Money] `json:"fee"`
 	FeeCategory Nullable[uuid.UUID]   `json:"fee_category_id"`
-	Date        *Date                 `json:"date"`
+	Date        *terms.Date           `json:"date"`
 	Note        *string               `json:"note"`
 	// ReceivedNote is the note of the arrival; Note is that of the departure.
 	ReceivedNote *string `json:"received_note"`
@@ -182,7 +184,7 @@ func (p TransferPatch) check() error {
 		}
 	}
 	if p.FeeCategory.Present && p.Fee.Value == nil {
-		return invalid("fee_category_id")
+		return base.Invalid("fee_category_id")
 	}
 	if p.Date != nil {
 		if err := checkDate(string(*p.Date), "date"); err != nil {
@@ -206,7 +208,7 @@ func (p TransferPatch) amounts(out, in *Operation) error {
 		currency string
 	}{{p.Sent, out.Amount.Currency}, {p.Fee.Value, out.Amount.Currency}, {p.Received, in.Amount.Currency}} {
 		if c.m != nil && c.m.Currency != c.currency {
-			return &ErrRule{Code: "currency_mismatch"}
+			return &terms.ErrRule{Code: "currency_mismatch"}
 		}
 	}
 	// sent includes the fees: a change of the fee alone keeps it, and in one currency what arrives follows.
@@ -234,7 +236,7 @@ func (p TransferPatch) amounts(out, in *Operation) error {
 		for _, l := range o.Splits {
 			if l.Kind != "transfer" {
 				if sum, err = sum.Add(l.Amount); err != nil {
-					return sum, &ErrRule{Code: "amount_range"}
+					return sum, &terms.ErrRule{Code: "amount_range"}
 				}
 			}
 		}
@@ -249,10 +251,10 @@ func (p TransferPatch) amounts(out, in *Operation) error {
 		// sent = moved + fees, and the fee lines are negative.
 		moved, err := sent.Add(fees)
 		if err != nil {
-			return &ErrRule{Code: "amount_range"}
+			return &terms.ErrRule{Code: "amount_range"}
 		}
 		if moved.Amount.Sign() <= 0 {
-			return invalid("sent")
+			return base.Invalid("sent")
 		}
 		leaving.Amount = moved.Neg()
 	}
@@ -262,8 +264,8 @@ func (p TransferPatch) amounts(out, in *Operation) error {
 	case followed && leaving.Amount.Currency == arriving.Amount.Currency:
 		arriving.Amount = leaving.Amount.Neg()
 	}
-	if back := leaving.Amount.Neg(); back.Currency == arriving.Amount.Currency && !sameMoney(&back, &arriving.Amount) {
-		return &ErrRule{Code: "transfer_amounts"}
+	if back := leaving.Amount.Neg(); back.Currency == arriving.Amount.Currency && !base.SameMoney(&back, &arriving.Amount) {
+		return &terms.ErrRule{Code: "transfer_amounts"}
 	}
 	if out.Amount, err = minus(leaving.Amount, fees.Neg()); err != nil {
 		return err
@@ -282,13 +284,13 @@ func (s *Service) UpdateTransfer(ctx context.Context, who store.Who, id uuid.UUI
 	if err := p.check(); err != nil {
 		return result, err
 	}
-	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		list, err := s.sides(ctx, tx, id)
 		if err != nil {
 			return err
 		}
 		if len(list) == 0 {
-			return ErrNotFound
+			return terms.ErrNotFound
 		}
 		var live []*Operation
 		var reach bool
@@ -304,11 +306,11 @@ func (s *Service) UpdateTransfer(ctx context.Context, who store.Who, id uuid.UUI
 			}
 		}
 		if !reach {
-			return ErrForbidden
+			return terms.ErrForbidden
 		}
 		// Awaiting, hidden or read only: the same answer.
 		if len(live) != 2 {
-			return conflict("transfer_other_side")
+			return base.Conflict("transfer_other_side")
 		}
 		if !departs(live[0]) {
 			live[0], live[1] = live[1], live[0]
@@ -317,13 +319,13 @@ func (s *Service) UpdateTransfer(ctx context.Context, who store.Who, id uuid.UUI
 		if p.Sent != nil || p.Received != nil || p.Fee.Present || p.Date != nil {
 			for _, o := range live {
 				if o.StatementID != nil || o.ClearedBy != nil {
-					return conflict("transfer_side_locked")
+					return base.Conflict("transfer_side_locked")
 				}
 			}
 		}
 		for i, o := range live {
 			if o.Version != versions[i] {
-				return &ErrConflict{Code: "version_conflict", Current: *o}
+				return &terms.ErrConflict{Code: "version_conflict", Current: *o}
 			}
 		}
 		out, in := *live[0], *live[1]
@@ -339,7 +341,7 @@ func (s *Service) UpdateTransfer(ctx context.Context, who store.Who, id uuid.UUI
 			if p.Date != nil {
 				next.OperatedOn = p.Date
 				if next.State == "posted" && next.effective() > latest && next.effective() != live[i].effective() {
-					return &ErrRule{Code: "date_in_future"}
+					return &terms.ErrRule{Code: "date_in_future"}
 				}
 			}
 			if note := []*string{p.Note, p.ReceivedNote}[i]; note != nil {

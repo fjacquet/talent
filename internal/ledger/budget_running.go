@@ -9,6 +9,8 @@ import (
 	"uuid"
 
 	"github.com/cockroachdb/apd/v3"
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -18,7 +20,7 @@ import (
 // selects them for one side and currency, or what the line of a budget counts in the period that holds
 // Date (today without one). With Budget, only Line and Date are read.
 type RunningQuery struct {
-	From, To Date
+	From, To terms.Date
 	Category *uuid.UUID
 	// Subcategories takes those of Category with it; Uncategorized selects the lines without one.
 	Subcategories, Uncategorized bool
@@ -27,15 +29,15 @@ type RunningQuery struct {
 	// Among keeps the lines of these accounts only; empty, all.
 	Among        []uuid.UUID
 	Budget, Line *uuid.UUID
-	Date         Date
+	Date         terms.Date
 }
 
 // Running is what was added up from From, at the end of each step; the last point is To. A category
 // without anything to add has no point, a budget line has them at zero once its period has begun. Months
 // is of a category alone, Planned of a budget line, what is carried over included.
 type Running struct {
-	From    Date            `json:"from"`
-	To      Date            `json:"to"`
+	From    terms.Date      `json:"from"`
+	To      terms.Date      `json:"to"`
 	Points  []NetWorthPoint `json:"points"`
 	Months  []MonthTotal    `json:"months,omitempty"`
 	Planned *money.Money    `json:"planned,omitempty"`
@@ -55,19 +57,19 @@ func (s *Service) RunningTotal(ctx context.Context, who store.Who, q RunningQuer
 	out.Points = []NetWorthPoint{}
 	if q.Budget != nil || q.Line != nil {
 		if q.Budget == nil || q.Line == nil {
-			return out, invalid("line")
+			return out, base.Invalid("line")
 		}
-		err = s.read(ctx, who, func(tx pgx.Tx) error { return s.runningLine(ctx, tx, q, &out) })
+		err = s.db.Read(ctx, who, func(tx pgx.Tx) error { return s.runningLine(ctx, tx, q, &out) })
 		return out, err
 	}
 	if q.Category == nil && !q.Uncategorized {
-		return out, invalid("category")
+		return out, base.Invalid("category")
 	}
 	if q.Side != "spent" && q.Side != "received" {
-		return out, invalid("side")
+		return out, base.Invalid("side")
 	}
 	if _, err := money.Parse("0", q.Currency); err != nil {
-		return out, invalid("currency")
+		return out, base.Invalid("currency")
 	}
 	w, err := s.selection(q.From, q.To)
 	if err != nil {
@@ -84,8 +86,8 @@ func (s *Service) RunningTotal(ctx context.Context, who store.Who, q RunningQuer
 		w.args = append(w.args, *q.Category)
 		category = "$" + strconv.Itoa(len(w.args))
 	}
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
-		last, err := s.today(ctx, tx)
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
+		last, err := s.db.Today(ctx, tx)
 		if err != nil {
 			return err
 		}
@@ -105,7 +107,7 @@ func (s *Service) RunningTotal(ctx context.Context, who store.Who, q RunningQuer
 		var day time.Time
 		var value string
 		if _, err := pgx.ForEachRow(rows, []any{&day, &value}, func() error {
-			d, _, err := exact.NewFromString(value)
+			d, _, err := base.Exact.NewFromString(value)
 			if err != nil {
 				return err
 			}
@@ -122,7 +124,7 @@ func (s *Service) RunningTotal(ctx context.Context, who store.Who, q RunningQuer
 
 // daysRunning is the running total of a category, up to last, from what it has on each day; from "" is
 // the first of those days.
-func daysRunning(byDay map[time.Time]*apd.Decimal, from Date, last time.Time, currency string) Running {
+func daysRunning(byDay map[time.Time]*apd.Decimal, from terms.Date, last time.Time, currency string) Running {
 	first, _ := time.Parse(time.DateOnly, string(from))
 	if from == "" {
 		first = last
@@ -152,13 +154,13 @@ func (s *Service) runningLine(ctx context.Context, tx pgx.Tx, q RunningQuery, ou
 	}
 	want := slices.IndexFunc(b.lines, func(l budgetLine) bool { return l.ID == *q.Line })
 	if want < 0 {
-		return ErrNotFound
+		return terms.ErrNotFound
 	}
 	asOf, err := s.asOf(ctx, tx, q.Date)
 	if err != nil {
 		return err
 	}
-	today, err := s.today(ctx, tx)
+	today, err := s.db.Today(ctx, tx)
 	if err != nil {
 		return err
 	}
@@ -188,12 +190,12 @@ func lineRunning(b *budgetRow, want int, parents map[uuid.UUID]uuid.UUID, entrie
 	byDay := map[time.Time]*apd.Decimal{}
 	for _, e := range entries {
 		if i, period := assign(b.lines, parents, e); i == want && period == k {
-			addTo(byDay, e.day, &e.value)
+			base.AddTo(byDay, e.day, &e.value)
 		}
 	}
 	amount := l.amountAt(k)
 	carried := l.carried(k, spread(b.lines, parents, entries)[want])
-	if _, err := sum.Add(&amount, &amount, &carried); err != nil {
+	if _, err := base.Sum.Add(&amount, &amount, &carried); err != nil {
 		return out, err
 	}
 	out.Planned = asMoney(&amount, b.Currency)
@@ -213,7 +215,7 @@ func totalsAt(byDay map[time.Time]*apd.Decimal, days []time.Time) []apd.Decimal 
 	var total apd.Decimal
 	for i, day := range days {
 		for len(held) > 0 && (i == len(days)-1 || !held[0].After(day)) {
-			_, _ = sum.Add(&total, &total, byDay[held[0]])
+			_, _ = base.Sum.Add(&total, &total, byDay[held[0]])
 			held = held[1:]
 		}
 		out[i].Set(&total)
@@ -228,12 +230,12 @@ func addedUp(byDay map[time.Time]*apd.Decimal, first, last time.Time, currency s
 	if first.After(last) {
 		return points
 	}
-	step := finest(first, last)
+	step := base.Finest(first, last)
 	var days []time.Time
-	if months, long := stepMonths[step]; long {
-		days = ends(first, last, months)
+	if months, long := base.StepMonths[step]; long {
+		days = base.Ends(first, last, months)
 	} else {
-		days = backTo(first, last, stepDays[step].days)
+		days = base.BackTo(first, last, base.StepDays[step].Days)
 	}
 	for i, total := range totalsAt(byDay, days) {
 		points = append(points, NetWorthPoint{Date: day2date(days[i]), Balance: asMoney(&total, currency)})
@@ -248,8 +250,8 @@ func monthTotals(byDay map[time.Time]*apd.Decimal, first, last time.Time, curren
 	if first.After(last) {
 		return nil
 	}
-	days := ends(first, last, 1)
-	if len(days) > maxShort {
+	days := base.Ends(first, last, 1)
+	if len(days) > base.MaxShort {
 		return nil
 	}
 	totals := totalsAt(byDay, days)
@@ -259,7 +261,7 @@ func monthTotals(byDay map[time.Time]*apd.Decimal, first, last time.Time, curren
 		if i > 0 {
 			before = totals[i-1]
 		}
-		_, _ = sum.Sub(&of, &totals[i], &before)
+		_, _ = base.Sum.Sub(&of, &totals[i], &before)
 		out[i] = MonthTotal{days[i].Format("2006-01"), asMoney(&of, currency)}
 	}
 	return out

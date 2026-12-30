@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/money"
 )
 
@@ -63,7 +64,7 @@ func (r TaxReport) CSV(language string) []byte {
 	out.Comma, out.UseCRLF = ';', true
 	// Writing to a buffer does not fail.
 	line := func(code, title, name, detail, amount, currency string) {
-		_ = out.Write([]string{code, spreadsheetSafe(title), spreadsheetSafe(name), spreadsheetSafe(detail), amount, currency})
+		_ = out.Write([]string{code, base.SpreadsheetSafe(title), base.SpreadsheetSafe(name), base.SpreadsheetSafe(detail), amount, currency})
 	}
 	// The titles are those of the codes; what has no code says its own.
 	title := func(code string) string {

@@ -11,17 +11,18 @@ import (
 	"uuid"
 
 	"github.com/cockroachdb/apd/v3"
-	"github.com/jackc/pgx/v5"
-
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5"
 )
 
 // The reports: what was spent and received, by what, and what the accounts were worth over time.
 
 // SpendingQuery selects the posted lines of a report and says how to group them.
 type SpendingQuery struct {
-	From, To Date
+	From, To terms.Date
 	// By is "category", "payee" or "account".
 	By string
 	// Category takes its subcategories with it.
@@ -75,7 +76,7 @@ func (s *Service) Spending(ctx context.Context, who store.Who, q SpendingQuery) 
 	case "account":
 		top, table = "o.account_id", "account"
 	default:
-		return out, invalid("by")
+		return out, base.Invalid("by")
 	}
 	w, err := s.selection(q.From, q.To)
 	if err != nil {
@@ -100,7 +101,7 @@ func (s *Service) Spending(ctx context.Context, who store.Who, q SpendingQuery) 
 	}
 
 	out.Currencies = []CurrencyReport{}
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `WITH l AS (SELECT o.currency, x.spent, `+columns+`, o.id, s.amount
 			FROM operation o
 			JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'category' AND NOT s.excluded
@@ -111,7 +112,7 @@ func (s *Service) Spending(ctx context.Context, who store.Who, q SpendingQuery) 
 			  count(DISTINCT id) AS n, CASE WHEN spent THEN -sum(amount) ELSE sum(amount) END AS total
 			  FROM l GROUP BY `+groups+`)
 			SELECT g.currency, g.spent, g.top, g.sub, g.whole, coalesce(t.name, ''), g.n, g.total::text
-			FROM g LEFT JOIN `+table+` t ON t.space_id = `+curSpace+` AND t.id = CASE WHEN g.whole THEN g.top ELSE g.sub END`, w.args...)
+			FROM g LEFT JOIN `+table+` t ON t.space_id = `+base.CurSpace+` AND t.id = CASE WHEN g.whole THEN g.top ELSE g.sub END`, w.args...)
 		if err != nil {
 			return err
 		}
@@ -119,7 +120,7 @@ func (s *Service) Spending(ctx context.Context, who store.Who, q SpendingQuery) 
 		var row spendingRow
 		if _, err := pgx.ForEachRow(rows, []any{&row.currency, &row.spent, &row.top, &row.sub, &row.whole, &row.name, &row.n, &row.total}, func() error {
 			kept := row
-			kept.top, kept.sub = clone(row.top), clone(row.sub)
+			kept.top, kept.sub = base.Clone(row.top), base.Clone(row.sub)
 			read = append(read, kept)
 			return nil
 		}); err != nil {
@@ -209,12 +210,12 @@ func spendingSections(parents map[spendingKey]ReportRow, children map[spendingKe
 		for side, section := range []*Section{&report.Spent, &report.Received} {
 			section.Rows = sections[currency][side]
 			slices.SortFunc(section.Rows, bySize)
-			var total apdSum
+			var total base.ApdSum
 			for _, row := range section.Rows {
-				total.add(row.Total)
+				total.Add(row.Total)
 			}
 			var fits bool
-			if section.Total, fits = total.money(currency); !fits {
+			if section.Total, fits = total.Money(currency); !fits {
 				bad[currency] = true
 			}
 		}
@@ -248,27 +249,27 @@ type NetWorthReport struct {
 // Account alone. With Securities it is the value of the positions alone, of every account of securities,
 // in the total or not; Account does not go with it.
 type NetWorthQuery struct {
-	From, To   Date
+	From, To   terms.Date
 	Step       string
 	Account    *uuid.UUID
 	Securities bool
 }
 
 // The day an account was closed, in the space's time zone.
-const closedOn = "(a.closed_at AT TIME ZONE (SELECT timezone FROM space WHERE id = " + curSpace + "))::date"
+const closedOn = "(a.closed_at AT TIME ZONE (SELECT timezone FROM space WHERE id = " + base.CurSpace + "))::date"
 
 // scope keeps the accounts of a line of the net worth: the one asked for, whose id is then the
 // parameter n, else those in the total.
 func scope(n int) string {
 	id := "$" + strconv.Itoa(n) + "::uuid"
-	return " WHERE a.space_id = " + curSpace + " AND CASE WHEN " + id + " IS NULL THEN " + inTotal + " ELSE a.id = " + id + " END"
+	return " WHERE a.space_id = " + base.CurSpace + " AND CASE WHEN " + id + " IS NULL THEN " + inTotal + " ELSE a.id = " + id + " END"
 }
 
 // scope is that of the lines asked for, q.Account being the parameter n: with Securities, null there, it is
 // every account of securities.
 func (q NetWorthQuery) scope(n int) string {
 	if q.Securities {
-		return " WHERE a.space_id = " + curSpace + " AND a.type = 'invest' AND $" + strconv.Itoa(n) + "::uuid IS NULL"
+		return " WHERE a.space_id = " + base.CurSpace + " AND a.type = 'invest' AND $" + strconv.Itoa(n) + "::uuid IS NULL"
 	}
 	return scope(n)
 }
@@ -290,10 +291,10 @@ func (s *Service) balances() string { return s.balancesOf(scope(3)) }
 // balancesOf is balances over the accounts that the condition keeps, with its parameter $3.
 func (s *Service) balancesOf(condition string) string {
 	return `WITH a AS (SELECT a.id, a.currency, p.opening_balance, p.opening_date, ` + closedOn + ` AS closed_on` +
-		counted + ` JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id` + condition + s.atRead() + `),
+		counted + ` JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id` + condition + s.db.AtRead() + `),
 	m AS MATERIALIZED (SELECT o.account_id,
 	  least(width_bucket(o.op_date - 1, $1::date[]) + 1, cardinality($1::date[])) AS k, sum(o.amount) AS amount
-	  FROM operation o WHERE o.space_id = ` + curSpace + s.readable("o") + ` AND o.state = 'posted'
+	  FROM operation o WHERE o.space_id = ` + base.CurSpace + s.db.Readable("o") + ` AND o.state = 'posted'
 	  AND o.op_date <= $2::date GROUP BY 1, 2),
 	b AS (SELECT a.id, a.currency, a.opening_balance, a.opening_date, a.closed_on, d.day, d.k,
 	  a.opening_balance + coalesce(sum(m.amount) OVER (PARTITION BY a.id ORDER BY d.k), 0) AS balance
@@ -308,7 +309,7 @@ func (s *Service) balancesOf(condition string) string {
 // and their closing day, "" when open, and what their positions are computed from.
 func (s *Service) securities(ctx context.Context, tx pgx.Tx, q NetWorthQuery) (map[uuid.UUID][2]string, map[uuid.UUID][]*held, error) {
 	rows, err := tx.Query(ctx, "SELECT a.id, p.opening_date::text, coalesce("+closedOn+"::text, '')"+counted+
-		" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id"+q.scope(1)+s.atRead()+" AND a.type = 'invest'", q.Account)
+		" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id"+q.scope(1)+s.db.AtRead()+" AND a.type = 'invest'", q.Account)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -336,7 +337,7 @@ func (s *Service) NetWorth(ctx context.Context, who store.Who, q NetWorthQuery) 
 		return out, err
 	}
 	out.Currencies = []NetWorthLine{}
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		days, toNow, err := s.netWorthDays(ctx, tx, q)
 		if err != nil || len(days) == 0 {
 			return err
@@ -378,14 +379,14 @@ func (s *Service) NetWorth(ctx context.Context, who store.Who, q NetWorthQuery) 
 // check refuses an unknown step and a day that is not one, before anything is read.
 func (q NetWorthQuery) check() error {
 	from, to, step := q.From, q.To, q.Step
-	if _, ok := stepDays[step]; !ok && stepMonths[step] == 0 && step != "auto" {
-		return invalid("step")
+	if _, ok := base.StepDays[step]; !ok && base.StepMonths[step] == 0 && step != "auto" {
+		return base.Invalid("step")
 	}
 	if q.Securities && q.Account != nil {
-		return invalid("securities")
+		return base.Invalid("securities")
 	}
 	for _, d := range []struct {
-		day   Date
+		day   terms.Date
 		field string
 	}{{from, "from"}, {to, "to"}} {
 		if d.day != "" {
@@ -414,8 +415,8 @@ func (s *Service) netWorthDays(ctx context.Context, tx pgx.Tx, q NetWorthQuery) 
 
 // lastDay gives the day asked for, to or today at most, and the last day of the history: for a closed
 // account the day before its closing, cut then saying that it is the earlier one.
-func (s *Service) lastDay(ctx context.Context, tx pgx.Tx, to Date, account *uuid.UUID) (asked, last time.Time, cut bool, err error) {
-	if last, err = s.today(ctx, tx); err != nil {
+func (s *Service) lastDay(ctx context.Context, tx pgx.Tx, to terms.Date, account *uuid.UUID) (asked, last time.Time, cut bool, err error) {
+	if last, err = s.db.Today(ctx, tx); err != nil {
 		return
 	}
 	if to != "" {
@@ -428,9 +429,9 @@ func (s *Service) lastDay(ctx context.Context, tx pgx.Tx, to Date, account *uuid
 		// The opening day answers only to who reads the account, with the Go check or without it.
 		var closed string
 		err := tx.QueryRow(ctx, "SELECT coalesce("+closedOn+"::text, '')"+counted+
-			" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id"+scope(1)+s.atRead(), account).Scan(&closed)
+			" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id"+scope(1)+s.db.AtRead(), account).Scan(&closed)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return asked, last, false, ErrNotFound
+			return asked, last, false, terms.ErrNotFound
 		}
 		if err != nil {
 			return asked, last, false, err
@@ -454,11 +455,11 @@ func (s *Service) firstDay(ctx context.Context, tx pgx.Tx, q NetWorthQuery, aske
 	if q.From != "" {
 		first, _ = time.Parse(time.DateOnly, string(q.From))
 		if first.After(asked) {
-			return first, invalid("from")
+			return first, base.Invalid("from")
 		}
 	} else if q.Step == "auto" {
 		err := tx.QueryRow(ctx, "SELECT coalesce(min(p.opening_date), $1::date)"+counted+
-			" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id"+q.scope(2)+s.atRead(), last, q.Account).Scan(&first)
+			" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id"+q.scope(2)+s.db.AtRead(), last, q.Account).Scan(&first)
 		if err != nil {
 			return first, err
 		}
@@ -472,34 +473,34 @@ func (s *Service) firstDay(ctx context.Context, tx pgx.Tx, q NetWorthQuery, aske
 // stepsBetween gives the days that end the steps up to last; a zero first asks the usual length.
 func stepsBetween(step string, first, last time.Time) ([]time.Time, error) {
 	if step == "auto" {
-		step = finest(first, last)
+		step = base.Finest(first, last)
 	}
-	months, long := stepMonths[step]
-	short := stepDays[step]
+	months, long := base.StepMonths[step]
+	short := base.StepDays[step]
 	if first.IsZero() {
 		first = time.Date(last.Year(), last.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, -11*months, 0)
 		if !long {
-			first = last.AddDate(0, 0, -short.days*short.back)
+			first = last.AddDate(0, 0, -short.Days*short.Back)
 		}
 	}
 	var days []time.Time
 	if long {
-		days = ends(first, last, months)
-	} else if last.Sub(first) >= time.Duration(maxShort*short.days)*24*time.Hour {
-		return nil, invalid("from")
+		days = base.Ends(first, last, months)
+	} else if last.Sub(first) >= time.Duration(base.MaxShort*short.Days)*24*time.Hour {
+		return nil, base.Invalid("from")
 	} else {
-		days = backTo(first, last, short.days)
+		days = base.BackTo(first, last, short.Days)
 	}
 	return days, nil
 }
 
 // netPoint is the money and the values of one currency on one day.
 type netPoint struct {
-	sum      apdSum
+	sum      base.ApdSum
 	known    bool
 	unpriced []string
 	// securities is the part of sum made of positions, and valued says that there is one to tell.
-	securities apdSum
+	securities base.ApdSum
 	valued     bool
 }
 
@@ -535,7 +536,7 @@ func (s *Service) cashSums(ctx context.Context, tx pgx.Tx, days []time.Time, upT
 	var out []cashSum
 	var currency, day, sum string
 	_, err = pgx.ForEachRow(rows, []any{&currency, &day, &sum}, func() error {
-		d, _, err := exact.NewFromString(sum)
+		d, _, err := base.Exact.NewFromString(sum)
 		if err != nil {
 			return err
 		}
@@ -584,7 +585,7 @@ func netPointsOf(cash []cashSum, held []valuation, securities bool) netPoints {
 	for _, c := range cash {
 		x := points.at(c.currency, c.day)
 		x.known = true
-		x.sum.sum.Set(c.sum)
+		x.sum.Sum.Set(c.sum)
 	}
 	for _, v := range held {
 		p := points.at(v.currency, v.day)
@@ -592,9 +593,9 @@ func netPointsOf(cash []cashSum, held []valuation, securities bool) netPoints {
 			p.unpriced = append(p.unpriced, v.name)
 			continue
 		}
-		p.sum.add(*v.value)
+		p.sum.Add(*v.value)
 		p.known = true
-		p.securities.add(*v.value)
+		p.securities.Add(*v.value)
 		// Alone, the balance is that part already.
 		p.valued = !securities
 	}
@@ -616,16 +617,16 @@ func netWorthLines(points netPoints, texts []string) ([]NetWorthLine, []string) 
 			if p == nil {
 				p = &netPoint{}
 			}
-			point := NetWorthPoint{Date: Date(day)}
+			point := NetWorthPoint{Date: terms.Date(day)}
 			for _, figure := range []struct {
 				there bool
-				sum   *apdSum
+				sum   *base.ApdSum
 				into  **money.Money
 			}{{p.known, &p.sum, &point.Balance}, {p.valued, &p.securities, &point.Securities}} {
 				if !figure.there {
 					continue
 				}
-				if m, ok := figure.sum.money(currency); ok {
+				if m, ok := figure.sum.Money(currency); ok {
 					*figure.into = &m
 				} else {
 					bad[currency] = true

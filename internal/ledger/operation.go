@@ -9,10 +9,11 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/jackc/pgx/v5"
-
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5"
 )
 
 // Operation is what the API answers and what the history keeps: everything needed to bring it back.
@@ -20,9 +21,9 @@ type Operation struct {
 	ID         uuid.UUID   `json:"id"`
 	Account    uuid.UUID   `json:"account_id"`
 	Amount     money.Money `json:"amount"`
-	OperatedOn *Date       `json:"operated_on,omitempty"`
-	BookedOn   *Date       `json:"booked_on,omitempty"`
-	ValueOn    *Date       `json:"value_on,omitempty"`
+	OperatedOn *terms.Date `json:"operated_on,omitempty"`
+	BookedOn   *terms.Date `json:"booked_on,omitempty"`
+	ValueOn    *terms.Date `json:"value_on,omitempty"`
 	Payee      string      `json:"payee,omitempty"`
 	PayeeID    *uuid.UUID  `json:"payee_id,omitempty"`
 	// Logo is that of the payee, computed for who asks; the history does not keep it.
@@ -94,9 +95,9 @@ type OperationInput struct {
 	ID         uuid.UUID    `json:"id"`
 	Account    uuid.UUID    `json:"account_id"`
 	Amount     money.Money  `json:"amount"`
-	OperatedOn *Date        `json:"operated_on"`
-	BookedOn   *Date        `json:"booked_on"`
-	ValueOn    *Date        `json:"value_on"`
+	OperatedOn *terms.Date  `json:"operated_on"`
+	BookedOn   *terms.Date  `json:"booked_on"`
+	ValueOn    *terms.Date  `json:"value_on"`
 	Payee      string       `json:"payee"`
 	Note       string       `json:"note"`
 	Original   *money.Money `json:"original"`
@@ -107,7 +108,7 @@ type OperationInput struct {
 // maxSplits keeps the position of a line in its column and one request from writing thousands.
 const maxSplits = 100
 
-func checkDates(dates ...*Date) error {
+func checkDates(dates ...*terms.Date) error {
 	for i, d := range dates {
 		if d != nil {
 			if err := checkDate(string(*d), [...]string{"operated_on", "booked_on", "value_on"}[i]); err != nil {
@@ -122,7 +123,7 @@ func checkDates(dates ...*Date) error {
 // line that is there; only the routes of transfers make one.
 func lines(in []SplitInput, patch bool) ([]Split, error) {
 	if len(in) == 0 || len(in) > maxSplits {
-		return nil, invalid("splits")
+		return nil, base.Invalid("splits")
 	}
 	out := make([]Split, len(in))
 	for i, l := range in {
@@ -131,13 +132,13 @@ func lines(in []SplitInput, patch bool) ([]Split, error) {
 		}
 		if l.Kind != "category" && l.Kind != "adjustment" && !(patch && l.Kind == "transfer") ||
 			l.Kind != "category" && l.Category != nil || l.Kind == "transfer" && l.Refund {
-			return nil, invalid("splits")
+			return nil, base.Invalid("splits")
 		}
 		if l.Kind != "category" && (l.Excluded || l.BudgetShift != 0) || l.BudgetShift < -1 || l.BudgetShift > 1 {
-			return nil, invalid("splits")
+			return nil, base.Invalid("splits")
 		}
 		if l.Amount.Currency == "" {
-			return nil, invalid("splits")
+			return nil, base.Invalid("splits")
 		}
 		if err := checkNote(l.Note); err != nil {
 			return nil, err
@@ -150,16 +151,16 @@ func lines(in []SplitInput, patch bool) ([]Split, error) {
 
 // unchanged reports that b says nothing that a does not, of what a patch may change.
 func unchanged(a, b *Operation) bool {
-	return a.Account == b.Account && sameMoney(&a.Amount, &b.Amount) && same(a.OperatedOn, b.OperatedOn) &&
+	return a.Account == b.Account && base.SameMoney(&a.Amount, &b.Amount) && same(a.OperatedOn, b.OperatedOn) &&
 		same(a.BookedOn, b.BookedOn) && same(a.ValueOn, b.ValueOn) && same(a.PayeeID, b.PayeeID) && a.Note == b.Note &&
-		sameMoney(a.Original, b.Original) && same(a.Project, b.Project) && sameLines(a.Splits, b.Splits)
+		base.SameMoney(a.Original, b.Original) && same(a.Project, b.Project) && sameLines(a.Splits, b.Splits)
 }
 
 // sameLines compares what lines say, not which rows they are.
 func sameLines(a, b []Split) bool {
 	return slices.EqualFunc(a, b, func(x, y Split) bool {
 		return x.Kind == y.Kind && same(x.Category, y.Category) && same(x.Transfer, y.Transfer) &&
-			sameMoney(&x.Amount, &y.Amount) && x.Refund == y.Refund && x.Note == y.Note &&
+			base.SameMoney(&x.Amount, &y.Amount) && x.Refund == y.Refund && x.Note == y.Note &&
 			x.Excluded == y.Excluded && x.BudgetShift == y.BudgetShift
 	})
 }
@@ -170,11 +171,11 @@ func same[T comparable](a, b *T) bool { return a == b || a != nil && b != nil &&
 func (in OperationInput) draft() (o Operation, err error) {
 	switch {
 	case in.ID == uuid.Nil():
-		return o, invalid("id")
+		return o, base.Invalid("id")
 	case in.Amount.Currency == "":
-		return o, invalid("amount")
+		return o, base.Invalid("amount")
 	case in.OperatedOn == nil && in.BookedOn == nil:
-		return o, invalid("operated_on")
+		return o, base.Invalid("operated_on")
 	}
 	if err := checkDates(in.OperatedOn, in.BookedOn, in.ValueOn); err != nil {
 		return o, err
@@ -196,7 +197,7 @@ func (in OperationInput) draft() (o Operation, err error) {
 
 func checkCurrency(o *Operation, currency string) error {
 	if o.Amount.Currency != currency || slices.ContainsFunc(o.Splits, func(l Split) bool { return l.Amount.Currency != currency }) {
-		return &ErrRule{Code: "currency_mismatch"}
+		return &terms.ErrRule{Code: "currency_mismatch"}
 	}
 	return nil
 }
@@ -208,8 +209,8 @@ func (s *Service) CreateOperation(ctx context.Context, who store.Who, in Operati
 	if err != nil {
 		return out, err
 	}
-	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
-		if err := s.require(ctx, tx, want.Account, LevelEdit); err != nil {
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
+		if err := s.db.Require(ctx, tx, want.Account, terms.LevelEdit); err != nil {
 			return err
 		}
 		if done, err := s.replay(ctx, tx, want); done != nil || err != nil {
@@ -218,7 +219,7 @@ func (s *Service) CreateOperation(ctx context.Context, who store.Who, in Operati
 			}
 			return err
 		}
-		currency, err := accountCurrency(ctx, tx, want.Account)
+		currency, err := base.AccountCurrency(ctx, tx, want.Account)
 		if err != nil {
 			return err
 		}
@@ -260,32 +261,32 @@ func (s *Service) replay(ctx context.Context, tx pgx.Tx, want Operation) (*Opera
 		return nil, err
 	}
 	if cur == nil {
-		if err := missing(ctx, tx, want.ID); errors.Is(err, ErrGone) {
+		if err := missing(ctx, tx, want.ID); errors.Is(err, terms.ErrGone) {
 			return nil, err
 		}
-		return nil, conflict("id_reused")
+		return nil, base.Conflict("id_reused")
 	}
 	var first *Operation
-	err = tx.QueryRow(ctx, `SELECT after FROM change_log WHERE space_id = `+curSpace+`
+	err = tx.QueryRow(ctx, `SELECT after FROM change_log WHERE space_id = `+base.CurSpace+`
 		AND object = 'operation' AND object_id = $1 AND action = 'create'`, want.ID).Scan(&first)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, conflict("id_reused")
+		return nil, base.Conflict("id_reused")
 	}
 	if err != nil {
 		return nil, err
 	}
 	if !sameCreation(first, &want) {
-		return nil, conflict("id_reused")
+		return nil, base.Conflict("id_reused")
 	}
 	// The payee may have been sent under a name that has since been merged into another.
 	if !strings.EqualFold(first.Payee, want.Payee) {
 		var merged bool
-		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM payee WHERE space_id = "+curSpace+
+		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM payee WHERE space_id = "+base.CurSpace+
 			" AND lower(name) = lower($1) AND merged_into = $2)", want.Payee, first.PayeeID).Scan(&merged); err != nil {
 			return nil, err
 		}
 		if !merged {
-			return nil, conflict("id_reused")
+			return nil, base.Conflict("id_reused")
 		}
 	}
 	cur.replayed = true
@@ -295,15 +296,15 @@ func (s *Service) replay(ctx context.Context, tx pgx.Tx, want Operation) (*Opera
 // sameCreation reports that want asks for what was first entered, the payee aside: it kept the spelling
 // of the one that was reused.
 func sameCreation(first, want *Operation) bool {
-	return first.Account == want.Account && sameMoney(&first.Amount, &want.Amount) && same(first.OperatedOn, want.OperatedOn) &&
+	return first.Account == want.Account && base.SameMoney(&first.Amount, &want.Amount) && same(first.OperatedOn, want.OperatedOn) &&
 		same(first.BookedOn, want.BookedOn) && same(first.ValueOn, want.ValueOn) && first.Note == want.Note &&
-		sameMoney(first.Original, want.Original) && same(first.Project, want.Project) && sameLines(first.Splits, want.Splits)
+		base.SameMoney(first.Original, want.Original) && same(first.Project, want.Project) && sameLines(first.Splits, want.Splits)
 }
 
 // GetOperation answers one operation to who reads its account.
 func (s *Service) GetOperation(ctx context.Context, who store.Who, id uuid.UUID) (out Operation, err error) {
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
-		o, err := s.visible(ctx, tx, id, LevelRead)
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
+		o, err := s.visible(ctx, tx, id, terms.LevelRead)
 		if err != nil {
 			return err
 		}
@@ -327,9 +328,9 @@ func Set[T any](v *T) Nullable[T] { return Nullable[T]{true, v} }
 type OperationPatch struct {
 	Account    *uuid.UUID            `json:"account_id"`
 	Amount     *money.Money          `json:"amount"`
-	OperatedOn Nullable[Date]        `json:"operated_on"`
-	BookedOn   Nullable[Date]        `json:"booked_on"`
-	ValueOn    Nullable[Date]        `json:"value_on"`
+	OperatedOn Nullable[terms.Date]  `json:"operated_on"`
+	BookedOn   Nullable[terms.Date]  `json:"booked_on"`
+	ValueOn    Nullable[terms.Date]  `json:"value_on"`
 	Payee      *string               `json:"payee"`
 	Note       *string               `json:"note"`
 	Original   Nullable[money.Money] `json:"original"`
@@ -361,7 +362,7 @@ func keepTransfer(split []Split, line *Split) error {
 			continue
 		}
 		if line == nil || seen {
-			return invalid("splits")
+			return base.Invalid("splits")
 		}
 		seen = true
 		split[i].ID, split[i].Transfer = line.ID, line.Transfer
@@ -377,7 +378,7 @@ func patched(cur *Operation, p OperationPatch, split []Split) (Operation, error)
 	next.OperatedOn, next.BookedOn, next.ValueOn = p.OperatedOn.or(cur.OperatedOn), p.BookedOn.or(cur.BookedOn), p.ValueOn.or(cur.ValueOn)
 	next.Original = p.Original.or(cur.Original)
 	if next.effective() == "" {
-		return next, invalid("operated_on")
+		return next, base.Invalid("operated_on")
 	}
 	if p.Account != nil {
 		next.Account = *p.Account
@@ -402,9 +403,9 @@ func patched(cur *Operation, p OperationPatch, split []Split) (Operation, error)
 	// its transfer, so its amount stays too; an awaiting one may stop being a transfer.
 	if line != nil {
 		now := next.transferLine()
-		if (now == nil && cur.Transfer.State == "complete") || (now != nil && !sameMoney(&now.Amount, &line.Amount) &&
+		if (now == nil && cur.Transfer.State == "complete") || (now != nil && !base.SameMoney(&now.Amount, &line.Amount) &&
 			(cur.Transfer.State == "complete" || cur.State == "cancelled")) {
-			return next, conflict("transfer_other_side")
+			return next, base.Conflict("transfer_other_side")
 		}
 	}
 	return next, nil
@@ -433,7 +434,7 @@ func (s *Service) UpdateOperation(ctx context.Context, who store.Who, id uuid.UU
 			return out, err
 		}
 	}
-	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		cur, err := s.editable(ctx, tx, id, version)
 		if err != nil {
 			return err
@@ -448,21 +449,21 @@ func (s *Service) UpdateOperation(ctx context.Context, who store.Who, id uuid.UU
 			if both, err := s.editsBoth(ctx, tx, cur); err != nil {
 				return err
 			} else if !both {
-				return conflict("transfer_other_side")
+				return base.Conflict("transfer_other_side")
 			}
 		}
 		// An amount never changes currency: another one is deleted and entered again.
 		currency := cur.Amount.Currency
 		if next.Account != cur.Account {
-			if err := s.require(ctx, tx, next.Account, LevelEdit); err != nil {
+			if err := s.db.Require(ctx, tx, next.Account, terms.LevelEdit); err != nil {
 				return err
 			}
-			to, err := accountCurrency(ctx, tx, next.Account)
+			to, err := base.AccountCurrency(ctx, tx, next.Account)
 			if err != nil {
 				return err
 			}
 			if to != currency {
-				return &ErrRule{Code: "currency_mismatch"}
+				return &terms.ErrRule{Code: "currency_mismatch"}
 			}
 		}
 		if err := checkCurrency(&next, currency); err != nil {
@@ -474,7 +475,7 @@ func (s *Service) UpdateOperation(ctx context.Context, who store.Who, id uuid.UU
 				return err
 			}
 			if next.effective() > latest {
-				return &ErrRule{Code: "date_in_future"}
+				return &terms.ErrRule{Code: "date_in_future"}
 			}
 		}
 		if p.Note != nil {
@@ -502,5 +503,5 @@ func (s *Service) UpdateOperation(ctx context.Context, who store.Who, id uuid.UU
 		out = next
 		return s.decorate(ctx, tx, &out)
 	})
-	return out, otherSide(err)
+	return out, base.OtherSide(err)
 }

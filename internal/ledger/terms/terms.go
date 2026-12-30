@@ -1,10 +1,10 @@
-package ledger
+// Package terms is what everybody names, httpapi included: refusals, levels of a right, days and
+// languages.
+package terms
 
 import (
 	"errors"
 )
-
-// What everybody names, httpapi included: refusals, levels of a right, days and languages.
 
 var (
 	// ErrNotFound: missing, or not the caller's to know. Never tell the two apart.
@@ -39,11 +39,12 @@ const (
 	LevelHolder
 )
 
-var levelNames = [...]string{"none", "balance", "read", "edit", "holder"}
+// LevelNames are the names the API gives the levels, at the index of each.
+var LevelNames = [...]string{"none", "balance", "read", "edit", "holder"}
 
 // ParseLevel reads the name the API gives a level.
 func ParseLevel(name string) (int, bool) {
-	for level, n := range levelNames {
+	for level, n := range LevelNames {
 		if n == name {
 			return level, true
 		}
@@ -54,8 +55,8 @@ func ParseLevel(name string) (int, bool) {
 // Date is a civil day, "2026-03-31", without any time zone.
 type Date string
 
-// text is the day, or "" when there is none.
-func (d *Date) text() string {
+// Text is the day, or "" when there is none.
+func (d *Date) Text() string {
 	if d == nil {
 		return ""
 	}

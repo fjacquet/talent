@@ -13,10 +13,11 @@ import (
 	"unicode"
 	"uuid"
 
-	"github.com/jackc/pgx/v5"
-
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5"
 )
 
 // Everything one person sees of a space, as a ZIP. docs/export.md describes every field.
@@ -133,15 +134,15 @@ type ExportBudgetLine struct {
 	Side     string         `json:"side"`
 	Every    int            `json:"every"`
 	Unit     string         `json:"unit"`
-	Starts   Date           `json:"starts_on"`
-	Ends     *Date          `json:"ends_on,omitempty"`
+	Starts   terms.Date     `json:"starts_on"`
+	Ends     *terms.Date    `json:"ends_on,omitempty"`
 	Carry    bool           `json:"carry"`
 	Amounts  []ExportAmount `json:"amounts"`
 }
 
 // ExportAmount is the amount of each period from the one that starts on From.
 type ExportAmount struct {
-	From   Date        `json:"from_on"`
+	From   terms.Date  `json:"from_on"`
 	Amount money.Money `json:"amount"`
 }
 
@@ -151,16 +152,16 @@ type ExportGoal struct {
 	Name    string      `json:"name"`
 	Account uuid.UUID   `json:"account_id"`
 	Target  money.Money `json:"target"`
-	Due     *Date       `json:"due_on,omitempty"`
+	Due     *terms.Date `json:"due_on,omitempty"`
 	// SetAside is absent from older exports.
 	SetAside *money.Money `json:"set_aside,omitempty"`
 	// Every, Anchor and SetOn are those of a provision.
-	Every  int   `json:"every_months,omitempty"`
-	Anchor *Date `json:"due_anchor,omitempty"`
-	SetOn  *Date `json:"set_on,omitempty"`
+	Every  int         `json:"every_months,omitempty"`
+	Anchor *terms.Date `json:"due_anchor,omitempty"`
+	SetOn  *terms.Date `json:"set_on,omitempty"`
 	// Raised is what was put aside in the month of RaisedOn, for the month of the export alone.
 	Raised   *money.Money `json:"raised,omitempty"`
-	RaisedOn *Date        `json:"raised_on,omitempty"`
+	RaisedOn *terms.Date  `json:"raised_on,omitempty"`
 }
 
 // ExportLoan is the terms of a loan account, with what recorded its instalments.
@@ -172,7 +173,7 @@ type ExportLoan struct {
 
 // ExportInstalment names the operations of the loan that recorded the instalment of Day.
 type ExportInstalment struct {
-	Day     Date       `json:"day"`
+	Day     terms.Date `json:"day"`
 	Arrival uuid.UUID  `json:"arrival_id"`
 	Expense *uuid.UUID `json:"expense_id,omitempty"`
 }
@@ -318,30 +319,30 @@ type ExportEntry struct {
 
 // ExportPrice is the price of one holding on one day, given by hand or by a file.
 type ExportPrice struct {
-	Holding uuid.UUID `json:"holding_id"`
-	Account uuid.UUID `json:"account_id"`
-	Day     Date      `json:"day"`
-	Price   string    `json:"price"`
-	Source  string    `json:"source"`
+	Holding uuid.UUID  `json:"holding_id"`
+	Account uuid.UUID  `json:"account_id"`
+	Day     terms.Date `json:"day"`
+	Price   string     `json:"price"`
+	Source  string     `json:"source"`
 }
 
 // ExportQuote is a close of the source of quotes, in the currency of its listing.
 type ExportQuote struct {
-	Holding  uuid.UUID `json:"holding_id"`
-	Account  uuid.UUID `json:"account_id"`
-	Day      Date      `json:"day"`
-	Price    string    `json:"price"`
-	Currency string    `json:"currency"`
+	Holding  uuid.UUID  `json:"holding_id"`
+	Account  uuid.UUID  `json:"account_id"`
+	Day      terms.Date `json:"day"`
+	Price    string     `json:"price"`
+	Currency string     `json:"currency"`
 }
 
 // ExportSplit is a split that the source of quotes announced, and whether it was dismissed.
 type ExportSplit struct {
-	Holding     uuid.UUID `json:"holding_id"`
-	Account     uuid.UUID `json:"account_id"`
-	Day         Date      `json:"day"`
-	Numerator   string    `json:"numerator"`
-	Denominator string    `json:"denominator"`
-	Dismissed   bool      `json:"dismissed"`
+	Holding     uuid.UUID  `json:"holding_id"`
+	Account     uuid.UUID  `json:"account_id"`
+	Day         terms.Date `json:"day"`
+	Numerator   string     `json:"numerator"`
+	Denominator string     `json:"denominator"`
+	Dismissed   bool       `json:"dismissed"`
 }
 
 // ExportChange is one line of the history. The numbers of the space stay out: they count what others do.
@@ -362,14 +363,14 @@ type ExportChange struct {
 
 // visibleHistory says again in SQL which lines of the history row-level security shows.
 func (s *Service) visibleHistory() string {
-	if s.SkipAccessChecks {
+	if s.db.SkipAccessChecks() {
 		return ""
 	}
 	to := "coalesce(c.after ->> 'to_account_id', c.before ->> 'to_account_id')"
 	return " AND (c.object <> 'schedule' OR " + to + " IS NULL OR " + to + "::uuid IN (SELECT account_id FROM account_access" +
-		" WHERE space_id = " + curSpace + " AND user_id = " + curUser + " AND level >= 2))" +
-		" AND (c.account_id IS NULL AND (c.owner_id IS NULL OR c.owner_id = " + curUser + ")" +
-		" OR c.account_id IN (SELECT account_id FROM account_access WHERE space_id = " + curSpace + " AND user_id = " + curUser +
+		" WHERE space_id = " + base.CurSpace + " AND user_id = " + base.CurUser + " AND level >= 2))" +
+		" AND (c.account_id IS NULL AND (c.owner_id IS NULL OR c.owner_id = " + base.CurUser + ")" +
+		" OR c.account_id IN (SELECT account_id FROM account_access WHERE space_id = " + base.CurSpace + " AND user_id = " + base.CurUser +
 		" AND level >= CASE WHEN c.object = 'access' THEN 4 ELSE 2 END))"
 }
 
@@ -403,7 +404,7 @@ func batches(ctx context.Context, tx pgx.Tx, name, sql string, args []any, fn fu
 // Export writes everything who sees into w, as a ZIP, in one view of the books. The ZIP gets its
 // directory only when all of it is written: after an error, what was sent does not open.
 func (s *Service) Export(ctx context.Context, who store.Who, language string, w io.Writer) error {
-	return s.read(ctx, who, func(tx pgx.Tx) error {
+	return s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		// A slow reader leaves the transaction waiting between two batches.
 		if _, err := tx.Exec(ctx, "SET LOCAL statement_timeout = '60s'; SET LOCAL idle_in_transaction_session_timeout = '60s'"); err != nil {
 			return err
@@ -434,7 +435,7 @@ func (s *Service) Export(ctx context.Context, who store.Who, language string, w 
 		}
 		for _, l := range logos {
 			var image []byte
-			if err := tx.QueryRow(ctx, "SELECT image FROM logo WHERE space_id = "+curSpace+" AND id = $1"+s.readableLogo(), l.ID).Scan(&image); err != nil {
+			if err := tx.QueryRow(ctx, "SELECT image FROM logo WHERE space_id = "+base.CurSpace+" AND id = $1"+s.readableLogo(), l.ID).Scan(&image); err != nil {
 				return err
 			}
 			if f, err = create(l.File, zip.Store); err != nil {
@@ -451,7 +452,7 @@ func (s *Service) Export(ctx context.Context, who store.Who, language string, w 
 			}
 			written[k.File] = true
 			var image []byte
-			if err := tx.QueryRow(ctx, "SELECT image FROM known_site WHERE space_id = "+curSpace+" AND md5(image) = $1 LIMIT 1",
+			if err := tx.QueryRow(ctx, "SELECT image FROM known_site WHERE space_id = "+base.CurSpace+" AND md5(image) = $1 LIMIT 1",
 				strings.TrimSuffix(strings.TrimPrefix(k.File, "sites/"), ".png")).Scan(&image); err != nil {
 				return err
 			}
@@ -468,12 +469,12 @@ func (s *Service) Export(ctx context.Context, who store.Who, language string, w 
 
 // exportHead reads the short lists, and names the pictures to add.
 func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc *Document, logos []*ExportLogo, err error) {
-	doc = &Document{Format: ExportFormat, Version: ExportVersion, ExportedAt: s.now().UTC().Truncate(time.Second), ExportedBy: who.User}
-	err = tx.QueryRow(ctx, "SELECT id, name, timezone FROM space WHERE id = "+curSpace).
+	doc = &Document{Format: ExportFormat, Version: ExportVersion, ExportedAt: s.db.Now().UTC().Truncate(time.Second), ExportedBy: who.User}
+	err = tx.QueryRow(ctx, "SELECT id, name, timezone FROM space WHERE id = "+base.CurSpace).
 		Scan(&doc.Family.ID, &doc.Family.Name, &doc.Family.Timezone)
 	if err != nil {
 		if err == pgx.ErrNoRows {
-			err = ErrNotFound
+			err = terms.ErrNotFound
 		}
 		return nil, nil, err
 	}
@@ -498,7 +499,7 @@ func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc
 
 func (s *Service) exportLoans(ctx context.Context, tx pgx.Tx) (out []ExportLoan, err error) {
 	rows, err := tx.Query(ctx, "SELECT l.account_id, a.currency FROM loan l JOIN account a ON (a.space_id, a.id) = (l.space_id, l.account_id)"+
-		" WHERE l.space_id = "+curSpace+s.readable("l")+" ORDER BY l.account_id")
+		" WHERE l.space_id = "+base.CurSpace+s.db.Readable("l")+" ORDER BY l.account_id")
 	if err != nil {
 		return nil, err
 	}
@@ -533,14 +534,14 @@ func (s *Service) exportLoans(ctx context.Context, tx pgx.Tx) (out []ExportLoan,
 // a merged one is told as what it became: the file names no payee that it does not hold.
 func (s *Service) exportClaims(ctx context.Context, tx pgx.Tx) (out []ExportClaim, err error) {
 	seen := ""
-	if !s.SkipAccessChecks {
-		seen = " AND (t.shared OR t.owner_id = " + curUser + ")"
+	if !s.db.SkipAccessChecks() {
+		seen = " AND (t.shared OR t.owner_id = " + base.CurUser + ")"
 	}
 	rows, err := tx.Query(ctx, `SELECT c.operation_id, c.account_id, c.amount::text, a.currency, t.id, c.closed_at
 		FROM claim c JOIN account a ON a.space_id = c.space_id AND a.id = c.account_id
 		LEFT JOIN payee f ON f.space_id = c.space_id AND f.id = c.from_payee_id
 		LEFT JOIN payee t ON t.space_id = f.space_id AND t.id = coalesce(f.merged_into, f.id)`+seen+`
-		WHERE c.space_id = `+curSpace+s.readable("c")+" ORDER BY c.operation_id")
+		WHERE c.space_id = `+base.CurSpace+s.db.Readable("c")+" ORDER BY c.operation_id")
 	if err != nil {
 		return nil, err
 	}
@@ -560,14 +561,14 @@ func (s *Service) exportClaims(ctx context.Context, tx pgx.Tx) (out []ExportClai
 	}); err != nil {
 		return nil, err
 	}
-	seen = s.readable("p")
+	seen = s.db.Readable("p")
 	if seen != "" {
-		seen += " AND p.refund_account_id IN (SELECT account_id FROM account_access WHERE space_id = " + curSpace +
-			" AND user_id = " + curUser + " AND level >= 2)"
+		seen += " AND p.refund_account_id IN (SELECT account_id FROM account_access WHERE space_id = " + base.CurSpace +
+			" AND user_id = " + base.CurUser + " AND level >= 2)"
 	}
 	rows, err = tx.Query(ctx, `SELECT p.operation_id, p.refund_id, p.refund_account_id, p.amount::text, a.currency
 		FROM claim_part p JOIN account a ON a.space_id = p.space_id AND a.id = p.account_id
-		WHERE p.space_id = `+curSpace+seen+" ORDER BY p.operation_id, p.refund_id")
+		WHERE p.space_id = `+base.CurSpace+seen+" ORDER BY p.operation_id, p.refund_id")
 	if err != nil {
 		return nil, err
 	}
@@ -670,11 +671,11 @@ func (s *Service) exportJSON(ctx context.Context, tx pgx.Tx, w io.Writer, doc *D
 	}
 	err = list("bank_lines", func() error {
 		return batches(ctx, tx, "export_lines", `SELECT b.id, b.account_id,
-			(SELECT i.id FROM import i WHERE i.space_id = b.space_id AND i.id = b.import_id AND i.author = `+curUser+` AND i.state = 'done'),
+			(SELECT i.id FROM import i WHERE i.space_id = b.space_id AND i.id = b.import_id AND i.author = `+base.CurUser+` AND i.state = 'done'),
 			b.amount::text, b.currency, coalesce(b.operated_on::text, ''), coalesce(b.booked_on::text, ''),
 			coalesce(b.value_on::text, ''), coalesce(b.at::text, ''), b.text, coalesce(b.payee, ''), b.original_amount::text,
 			b.original_currency, coalesce(b.printed_rate::text, ''), b.balance::text, b.fingerprint, b.source
-			FROM bank_line b WHERE b.space_id = `+curSpace+s.readable("b")+` ORDER BY b.account_id, b.id`, nil,
+			FROM bank_line b WHERE b.space_id = `+base.CurSpace+s.db.Readable("b")+` ORDER BY b.account_id, b.id`, nil,
 			func(rows pgx.Rows) (n int, err error) {
 				var l ExportBankLine
 				var amount, currency string
@@ -711,10 +712,10 @@ func (s *Service) exportJSON(ctx context.Context, tx pgx.Tx, w io.Writer, doc *D
 	}
 	err = list("history_entries", func() error {
 		return batches(ctx, tx, "export_entries", `SELECT h.operation_id, h.account_id,
-			(SELECT i.id FROM import i WHERE i.space_id = h.space_id AND i.id = h.import_id AND i.author = `+curUser+` AND i.state = 'done'),
+			(SELECT i.id FROM import i WHERE i.space_id = h.space_id AND i.id = h.import_id AND i.author = `+base.CurUser+` AND i.state = 'done'),
 			h.fingerprint FROM history_entry h JOIN operation o ON o.space_id = h.space_id AND o.id = h.operation_id
 			AND o.account_id = h.account_id
-			WHERE h.space_id = `+curSpace+s.readable("h")+` ORDER BY h.account_id, h.operation_id`, nil,
+			WHERE h.space_id = `+base.CurSpace+s.db.Readable("h")+` ORDER BY h.account_id, h.operation_id`, nil,
 			func(rows pgx.Rows) (n int, err error) {
 				var e ExportEntry
 				_, err = pgx.ForEachRow(rows, []any{&e.Operation, &e.Account, &e.Import, &e.Fingerprint}, func() error {
@@ -729,7 +730,7 @@ func (s *Service) exportJSON(ctx context.Context, tx pgx.Tx, w io.Writer, doc *D
 	}
 	err = list("allocations", func() error {
 		return batches(ctx, tx, "export_links", `SELECT a.line_id, a.operation_id, a.account_id, a.amount::text, a.currency,
-			a.method, a.author, a.at FROM allocation a WHERE a.space_id = `+curSpace+s.readable("a")+
+			a.method, a.author, a.at FROM allocation a WHERE a.space_id = `+base.CurSpace+s.db.Readable("a")+
 			` ORDER BY a.account_id, a.line_id, a.operation_id`, nil,
 			func(rows pgx.Rows) (n int, err error) {
 				var l ExportAllocation
@@ -755,7 +756,7 @@ func (s *Service) exportJSON(ctx context.Context, tx pgx.Tx, w io.Writer, doc *D
 			c.action, c.action_ref,
 			(SELECT u.action_ref FROM change_log u WHERE u.space_id = c.space_id AND u.seq = c.undoes LIMIT 1),
 			c.version, c.before::text, c.after::text
-			FROM change_log c WHERE c.space_id = `+curSpace+s.visibleHistory()+`
+			FROM change_log c WHERE c.space_id = `+base.CurSpace+s.visibleHistory()+`
 			ORDER BY c.seq, c.object_id, c.account_id`, nil,
 			func(rows pgx.Rows) (n int, err error) {
 				var c ExportChange
@@ -785,12 +786,12 @@ func (s *Service) exportJSON(ctx context.Context, tx pgx.Tx, w io.Writer, doc *D
 // eachOperation gives the operations of the accounts that are read, by account then by date.
 func (s *Service) eachOperation(ctx context.Context, tx pgx.Tx, accounts []ExportAccount, fn func(ExportAccount, *Operation) error) error {
 	for _, a := range accounts {
-		if a.Level == levelNames[LevelBalance] {
+		if a.Level == terms.LevelNames[terms.LevelBalance] {
 			continue
 		}
 		var ids []uuid.UUID
-		err := batches(ctx, tx, "export_operations", `SELECT o.id FROM operation o WHERE o.space_id = `+curSpace+
-			` AND o.account_id = $1`+s.readable("o")+` ORDER BY o.op_date, o.id`, []any{a.ID},
+		err := batches(ctx, tx, "export_operations", `SELECT o.id FROM operation o WHERE o.space_id = `+base.CurSpace+
+			` AND o.account_id = $1`+s.db.Readable("o")+` ORDER BY o.op_date, o.id`, []any{a.ID},
 			func(rows pgx.Rows) (n int, err error) {
 				ids, err = pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
 				if err != nil || len(ids) == 0 {
@@ -852,7 +853,7 @@ func (s *Service) exportCSV(ctx context.Context, tx pgx.Tx, create func(string, 
 	}
 	used := map[string]bool{}
 	for _, a := range doc.Accounts {
-		if a.Level == levelNames[LevelBalance] {
+		if a.Level == terms.LevelNames[terms.LevelBalance] {
 			continue
 		}
 		f, err := create("comptes/"+fileName(a.Name, used)+".csv", zip.Deflate)
@@ -884,8 +885,8 @@ func (s *Service) exportCSV(ctx context.Context, tx pgx.Tx, create func(string, 
 					to = words[t.Counterpart]
 				}
 			}
-			return out.Write([]string{string(*day), spreadsheetSafe(o.Payee), spreadsheetSafe(strings.Join(cats, " + ")),
-				spreadsheetSafe(o.Note), o.Amount.String(), o.Amount.Currency, words[o.State], spreadsheetSafe(to)})
+			return out.Write([]string{string(*day), base.SpreadsheetSafe(o.Payee), base.SpreadsheetSafe(strings.Join(cats, " + ")),
+				base.SpreadsheetSafe(o.Note), o.Amount.String(), o.Amount.Currency, words[o.State], base.SpreadsheetSafe(to)})
 		})
 		if err != nil {
 			return err

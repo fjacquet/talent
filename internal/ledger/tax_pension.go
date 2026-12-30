@@ -8,6 +8,7 @@ import (
 	"strings"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -50,10 +51,10 @@ type PensionYear struct {
 // Pension reads the contributions of a year; 0 is the current one.
 func (s *Service) Pension(ctx context.Context, who store.Who, year int) (out PensionYear, err error) {
 	if year != 0 && (year < 1900 || year > 2200) {
-		return out, invalid("year")
+		return out, base.Invalid("year")
 	}
-	err = s.read(ctx, who, func(tx pgx.Tx) (err error) {
-		today, err := s.today(ctx, tx)
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) (err error) {
+		today, err := s.db.Today(ctx, tx)
 		if err != nil {
 			return err
 		}
@@ -81,9 +82,9 @@ func (s *Service) contributions(ctx context.Context, tx pgx.Tx, year int) ([]Con
 		     JOIN operation p ON p.space_id = u.space_id AND p.id = u.operation_id
 		     JOIN account b ON b.space_id = u.space_id AND b.id = u.account_id
 		     WHERE u.space_id = t.space_id AND u.transfer_id = t.transfer_id AND u.id <> t.id
-		       AND b.pension = '3a' AND p.state <> 'cancelled'`+s.readable("u")+`)), 0)::text`+
+		       AND b.pension = '3a' AND p.state <> 'cancelled'`+s.db.Readable("u")+`)), 0)::text`+
 		counted+` JOIN account_private v3 ON v3.space_id = a.space_id AND v3.account_id = a.id
-		WHERE a.space_id = `+curSpace+` AND a.pension = '3a'`+s.atRead()+` ORDER BY a.name, a.id`, year)
+		WHERE a.space_id = `+base.CurSpace+` AND a.pension = '3a'`+s.db.AtRead()+` ORDER BY a.name, a.id`, year)
 	if err != nil {
 		return nil, err
 	}

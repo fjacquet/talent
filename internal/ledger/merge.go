@@ -6,9 +6,10 @@ import (
 	"slices"
 	"uuid"
 
-	"github.com/jackc/pgx/v5"
-
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5"
 )
 
 // Merging categories and payees (CNF-2). The database does the work: it reaches what the caller does
@@ -43,27 +44,27 @@ type merged struct {
 }
 
 func payeeName(ctx context.Context, tx pgx.Tx, id uuid.UUID) (name string, shared bool, err error) {
-	err = tx.QueryRow(ctx, "SELECT name, shared FROM payee WHERE space_id = "+curSpace+" AND id = $1 AND merged_into IS NULL"+
-		" AND (shared OR owner_id = "+curUser+")", id).Scan(&name, &shared)
+	err = tx.QueryRow(ctx, "SELECT name, shared FROM payee WHERE space_id = "+base.CurSpace+" AND id = $1 AND merged_into IS NULL"+
+		" AND (shared OR owner_id = "+base.CurUser+")", id).Scan(&name, &shared)
 	if errors.Is(err, pgx.ErrNoRows) {
-		err = ErrNotFound
+		err = terms.ErrNotFound
 	}
 	return name, shared, err
 }
 
 // RenamePayee changes the name of a payee, for who sees it.
 func (s *Service) RenamePayee(ctx context.Context, who store.Who, id uuid.UUID, name string) error {
-	name, err := cleanName(name, "name")
+	name, err := base.CleanName(name, "name")
 	if err != nil {
 		return err
 	}
-	return s.write(ctx, who, func(tx pgx.Tx, _ int64) error {
+	return s.db.Write(ctx, who, func(tx pgx.Tx, _ int64) error {
 		if _, _, err := payeeName(ctx, tx, id); err != nil {
 			return err
 		}
-		tag, err := tx.Exec(ctx, "UPDATE payee SET name = $2 WHERE space_id = "+curSpace+" AND id = $1", id, name)
+		tag, err := tx.Exec(ctx, "UPDATE payee SET name = $2 WHERE space_id = "+base.CurSpace+" AND id = $1", id, name)
 		if err == nil && tag.RowsAffected() != 1 {
-			return ErrNotFound
+			return terms.ErrNotFound
 		}
 		return err
 	})
@@ -80,13 +81,13 @@ func (s *Service) payeeMerge(ctx context.Context, tx pgx.Tx, from, into uuid.UUI
 	}
 	switch {
 	case from == into:
-		return m, p, invalid("into")
+		return m, p, base.Invalid("into")
 	case fromShared && !intoShared:
-		return m, p, &ErrRule{Code: "merge_private"}
+		return m, p, &terms.ErrRule{Code: "merge_private"}
 	}
 	p.BecomesShared = !fromShared && intoShared
-	err = tx.QueryRow(ctx, "SELECT count(*) FROM operation o WHERE o.space_id = "+curSpace+" AND o.payee_id = $1"+
-		s.readable("o"), from).Scan(&p.Operations)
+	err = tx.QueryRow(ctx, "SELECT count(*) FROM operation o WHERE o.space_id = "+base.CurSpace+" AND o.payee_id = $1"+
+		s.db.Readable("o"), from).Scan(&p.Operations)
 	return m, p, err
 }
 
@@ -100,29 +101,29 @@ func (s *Service) categoryMerge(ctx context.Context, tx pgx.Tx, from, into uuid.
 		return m, p, err
 	}
 	var children bool
-	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM category WHERE space_id = "+curSpace+" AND parent_id = $1 AND id <> $2)",
+	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM category WHERE space_id = "+base.CurSpace+" AND parent_id = $1 AND id <> $2)",
 		from, into).Scan(&children); err != nil {
 		return m, p, err
 	}
 	switch {
 	case from == into:
-		return m, p, invalid("into")
+		return m, p, base.Invalid("into")
 	case t.Sense != f.Sense && t.Sense != "both":
-		return m, p, &ErrRule{Code: "category_replacement"}
+		return m, p, &terms.ErrRule{Code: "category_replacement"}
 	case children && t.Parent != nil && *t.Parent != from:
-		return m, p, &ErrRule{Code: "category_depth"}
+		return m, p, &terms.ErrRule{Code: "category_depth"}
 	}
 	m = merged{Kind: "category", From: f.Name, Into: t.Name, id: from}
-	err = tx.QueryRow(ctx, "SELECT count(*) FROM operation o WHERE o.space_id = "+curSpace+
+	err = tx.QueryRow(ctx, "SELECT count(*) FROM operation o WHERE o.space_id = "+base.CurSpace+
 		" AND EXISTS (SELECT FROM split x WHERE x.space_id = o.space_id AND x.operation_id = o.id AND x.category_id = $1)"+
-		s.readable("o"), from).Scan(&p.Operations)
+		s.db.Readable("o"), from).Scan(&p.Operations)
 	return m, p, err
 }
 
 type mergeOfKind func(*Service, context.Context, pgx.Tx, uuid.UUID, uuid.UUID) (merged, MergePreview, error)
 
 func (s *Service) previewMerge(ctx context.Context, who store.Who, from, into uuid.UUID, of mergeOfKind) (p MergePreview, err error) {
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		_, p, err = of(s, ctx, tx, from, into)
 		return err
 	})
@@ -130,7 +131,7 @@ func (s *Service) previewMerge(ctx context.Context, who store.Who, from, into uu
 }
 
 func (s *Service) merge(ctx context.Context, who store.Who, from, into uuid.UUID, of mergeOfKind, sql string) error {
-	return s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	return s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		m, _, err := of(s, ctx, tx, from, into)
 		if err != nil {
 			return err
@@ -148,7 +149,7 @@ func (s *Service) merge(ctx context.Context, who store.Who, from, into uuid.UUID
 		if _, err := tx.Exec(ctx, sql, from, into); err != nil {
 			return err
 		}
-		return record(ctx, tx, seq, Change{Object: m.Kind, ID: from, Owner: who.User, Action: "merge", After: m})
+		return base.Record(ctx, tx, seq, base.Change{Object: m.Kind, ID: from, Owner: who.User, Action: "merge", After: m})
 	})
 }
 
@@ -165,7 +166,7 @@ func (s *Service) linesInSight(ctx context.Context, tx pgx.Tx, from, into uuid.U
 		coalesce((SELECT string_agg(a.from_on || ' ' || a.amount, ',' ORDER BY a.from_on) FROM budget_amount a
 		  WHERE a.space_id = l.space_id AND a.line_id = l.id), '')
 		FROM budget_line l JOIN budget b ON b.space_id = l.space_id AND b.id = l.budget_id
-		WHERE l.space_id = `+curSpace+` AND l.category_id IN ($1, $2)`+s.seenBudget("b")+`
+		WHERE l.space_id = `+base.CurSpace+` AND l.category_id IN ($1, $2)`+s.seenBudget("b")+`
 		ORDER BY b.name, b.id, l.side`, from, into)
 	if err != nil {
 		return nil, err
@@ -200,7 +201,7 @@ func (s *Service) PreviewCategoryMerge(ctx context.Context, who store.Who, from,
 		return p, err
 	}
 	var before []lineInSight
-	if err := s.read(ctx, who, func(tx pgx.Tx) error {
+	if err := s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		before, err = s.linesInSight(ctx, tx, from, into)
 		return err
 	}); err != nil {
@@ -210,7 +211,7 @@ func (s *Service) PreviewCategoryMerge(ctx context.Context, who store.Who, from,
 	if !slices.ContainsFunc(before, func(l lineInSight) bool { return l.Category == from }) {
 		return p, nil
 	}
-	err = s.write(ctx, who, func(tx pgx.Tx, _ int64) error {
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, _ int64) error {
 		// Read again under the lock of the space, so that both sides are of one moment.
 		before, err := s.linesInSight(ctx, tx, from, into)
 		if err != nil {
@@ -250,8 +251,8 @@ func (s *Service) MergePayee(ctx context.Context, who store.Who, from, into uuid
 // mergeOf is the merge that the action seq of the caller was, or nil.
 func mergeOf(ctx context.Context, tx pgx.Tx, seq int64) (*merged, error) {
 	var m merged
-	err := tx.QueryRow(ctx, "SELECT after, object_id, action_ref, author FROM change_log WHERE space_id = "+curSpace+
-		" AND seq = $1 AND author = "+curUser+" AND action = 'merge'", seq).Scan(&m, &m.id, &m.ref, &m.owner)
+	err := tx.QueryRow(ctx, "SELECT after, object_id, action_ref, author FROM change_log WHERE space_id = "+base.CurSpace+
+		" AND seq = $1 AND author = "+base.CurUser+" AND action = 'merge'", seq).Scan(&m, &m.id, &m.ref, &m.owner)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -275,10 +276,10 @@ func (s *Service) takeBackMerge(ctx context.Context, tx pgx.Tx, next, seq int64,
 		return err
 	}
 	if !done {
-		return conflict("undo_blocked")
+		return base.Conflict("undo_blocked")
 	}
 	if _, err := tx.Exec(ctx, "SELECT return_rules($1)", seq); err != nil {
 		return err
 	}
-	return record(ctx, tx, next, Change{Object: m.Kind, ID: m.id, Owner: m.owner, Action: "undo", Undoes: seq})
+	return base.Record(ctx, tx, next, base.Change{Object: m.Kind, ID: m.id, Owner: m.owner, Action: "undo", Undoes: seq})
 }

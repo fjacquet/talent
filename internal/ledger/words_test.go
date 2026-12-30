@@ -5,6 +5,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 )
 
 // written fails on what a language of the server lacks, and on the letter that Switzerland does not write.
@@ -23,12 +26,12 @@ func TestEveryWordIsInEveryLanguage(t *testing.T) {
 	// A name, in whatever language, is that of one category only.
 	owner := map[string]string{}
 	for _, c := range list {
-		for _, l := range Languages {
+		for _, l := range terms.Languages {
 			written(t, c.Name+" "+l, c.in(l))
-			if other, there := owner[labelKey(c.in(l))]; there && other != c.Name {
+			if other, there := owner[base.LabelKey(c.in(l))]; there && other != c.Name {
 				t.Errorf("%q is both %s and %s", c.in(l), other, c.Name)
 			}
-			owner[labelKey(c.in(l))] = c.Name
+			owner[base.LabelKey(c.in(l))] = c.Name
 		}
 	}
 	for _, c := range taxCodes {
@@ -37,7 +40,7 @@ func TestEveryWordIsInEveryLanguage(t *testing.T) {
 		}
 	}
 	for _, words := range []map[string]map[string]string{taxWords, exportWords} {
-		for _, l := range Languages {
+		for _, l := range terms.Languages {
 			if got, want := slices.Sorted(maps.Keys(words[l])), slices.Sorted(maps.Keys(words["fr"])); !slices.Equal(got, want) {
 				t.Errorf("%s: words %v, want %v", l, got, want)
 			}
@@ -49,7 +52,7 @@ func TestEveryWordIsInEveryLanguage(t *testing.T) {
 			}
 		}
 	}
-	for _, l := range Languages {
+	for _, l := range terms.Languages {
 		written(t, "notice "+l, readmes[l])
 	}
 }
@@ -60,7 +63,7 @@ func TestCategoriesOfAFileFallBackOnItsName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, l := range Languages {
+	for _, l := range terms.Languages {
 		if got := list[0].in(l); got != "Jardin" {
 			t.Errorf("%s: %q", l, got)
 		}

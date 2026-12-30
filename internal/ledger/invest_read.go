@@ -9,6 +9,8 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/invest"
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -30,11 +32,11 @@ type Position struct {
 	Withheld   *money.Money `json:"withheld_tax,omitempty"`
 	Rewards    *money.Money `json:"rewards,omitempty"`
 	Price      string       `json:"price,omitempty"`
-	PriceDay   Date         `json:"price_day,omitempty"`
+	PriceDay   terms.Date   `json:"price_day,omitempty"`
 	// Old: the price is older than five working days, three days for a crypto.
 	Old bool `json:"old_price,omitempty"`
 	// SplitDay is the last split that counts: the price above is that of one unit since.
-	SplitDay Date `json:"split_day,omitempty"`
+	SplitDay terms.Date `json:"split_day,omitempty"`
 	// UnpricedReward: a reward entered at no cost, for want of a price of its day.
 	UnpricedReward bool `json:"unpriced_reward,omitempty"`
 	// Quoted: the price is one of the source of quotes. PriceCurrency is set when it is not the
@@ -55,7 +57,7 @@ type Move struct {
 	Change money.Money `json:"change"`
 	Before money.Money `json:"before"`
 	Ratio  string      `json:"ratio"`
-	Day    Date        `json:"day"`
+	Day    terms.Date  `json:"day"`
 }
 
 // Portfolio is the positions of one account, or of all.
@@ -67,9 +69,9 @@ type Portfolio struct {
 
 // StoredPrice is one given by hand or by a file.
 type StoredPrice struct {
-	Day    Date   `json:"day"`
-	Price  string `json:"price"`
-	Source string `json:"source"`
+	Day    terms.Date `json:"day"`
+	Price  string     `json:"price"`
+	Source string     `json:"source"`
 }
 
 // priced is a stored price or a quote, with its currency.
@@ -92,8 +94,8 @@ type HoldingDetail struct {
 
 // CurvePoint is the price of a day.
 type CurvePoint struct {
-	Day   Date   `json:"day"`
-	Price string `json:"price"`
+	Day   terms.Date `json:"day"`
+	Price string     `json:"price"`
 }
 
 // rounded is r in currency, nil when no amount can hold it.
@@ -108,7 +110,7 @@ func rounded(r *big.Rat, currency string) *money.Money {
 // storedPrices reads those the caller reads that match condition, per holding, newest first: those given
 // by hand or by a file, and the quotes of the other days.
 func (s *Service) storedPrices(ctx context.Context, tx pgx.Tx, condition string, of any) (map[uuid.UUID][]priced, error) {
-	where := " p WHERE p.space_id = " + curSpace + s.readable("p") + " AND " + condition
+	where := " p WHERE p.space_id = " + base.CurSpace + s.db.Readable("p") + " AND " + condition
 	rows, err := tx.Query(ctx, "SELECT p.holding_id, p.day::text AS day, trim_scale(p.price)::text, p.source, p.currency FROM price"+where+
 		" UNION ALL SELECT p.holding_id, p.day::text, trim_scale(p.price)::text, 'quote', p.currency FROM quote"+where+
 		" AND NOT EXISTS (SELECT FROM price x WHERE x.space_id = p.space_id AND x.holding_id = p.holding_id AND x.day = p.day)"+
@@ -128,7 +130,7 @@ func (s *Service) storedPrices(ctx context.Context, tx pgx.Tx, condition string,
 
 // position computes one holding from its movements, in the order of entry, and its prices; day is the
 // last day that counts, today that of the space.
-func position(h Holding, trades []Trade, stored []priced, announced []splitFact, day, today Date) (out HoldingDetail, err error) {
+func position(h Holding, trades []Trade, stored []priced, announced []splitFact, day, today terms.Date) (out HoldingDetail, err error) {
 	out = HoldingDetail{Position: Position{Holding: h}, Trades: append([]Trade{}, trades...), Prices: []StoredPrice{}}
 	var prices []invest.Price
 	for _, p := range stored {
@@ -168,7 +170,7 @@ func position(h Holding, trades []Trade, stored []priced, announced []splitFact,
 	out.Announced = pending(list, announced, string(today))
 	price, ok := invest.Latest(said, prices, string(day))
 	if ok {
-		out.Price, out.PriceDay = invest.Text(price.Price), Date(price.Day)
+		out.Price, out.PriceDay = invest.Text(price.Price), terms.Date(price.Day)
 		out.Quoted, out.PriceCurrency = price.Quoted, price.Currency
 		out.Old = p.Quantity.Sign() != 0 && invest.Old(price.Day, string(today), h.Nature == "crypto")
 	}
@@ -177,7 +179,7 @@ func position(h Holding, trades []Trade, stored []priced, announced []splitFact,
 		if last, before, ok := invest.Moved(said, prices, string(day), string(today), h.Nature == "crypto"); ok {
 			change, was, ratio, ok := invest.Gain(p.Quantity, last.Price, before.Price, cmp.Or(last.Currency, h.Currency))
 			if ok {
-				out.Move = &Move{change, was, ratio, Date(last.Day)}
+				out.Move = &Move{change, was, ratio, terms.Date(last.Day)}
 			}
 		}
 	}
@@ -201,27 +203,27 @@ func mustRat(s string) *big.Rat {
 }
 
 // days are the last day that counts, tomorrow as for the operations, and today in the space.
-func (s *Service) valueDays(ctx context.Context, tx pgx.Tx) (day, today Date, err error) {
-	now, err := s.today(ctx, tx)
+func (s *Service) valueDays(ctx context.Context, tx pgx.Tx) (day, today terms.Date, err error) {
+	now, err := s.db.Today(ctx, tx)
 	if err != nil {
 		return "", "", err
 	}
 	day, err = s.latest(ctx, tx)
-	return day, Date(now.Format(time.DateOnly)), err
+	return day, terms.Date(now.Format(time.DateOnly)), err
 }
 
 // Portfolio is for who reads the account; without one, the positions still held in every open account
 // that the caller reads, in the total or not.
 func (s *Service) Portfolio(ctx context.Context, who store.Who, account *uuid.UUID) (out Portfolio, err error) {
 	out.Positions = []Position{}
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		var accounts []uuid.UUID
 		if account != nil {
-			if err := s.require(ctx, tx, *account, LevelRead); err != nil {
+			if err := s.db.Require(ctx, tx, *account, terms.LevelRead); err != nil {
 				return err
 			}
 			// The database answers whether the account is there at all.
-			if _, err := accountCurrency(ctx, tx, *account); err != nil {
+			if _, err := base.AccountCurrency(ctx, tx, *account); err != nil {
 				return err
 			}
 			accounts = []uuid.UUID{*account}
@@ -231,7 +233,7 @@ func (s *Service) Portfolio(ctx context.Context, who store.Who, account *uuid.UU
 			return err
 		}
 		if account == nil {
-			rows, err := tx.Query(ctx, "SELECT a.id, x.level"+counted+" WHERE a.space_id = "+curSpace+
+			rows, err := tx.Query(ctx, "SELECT a.id, x.level"+counted+" WHERE a.space_id = "+base.CurSpace+
 				" AND a.type = 'invest' AND a.closed_at IS NULL")
 			if err != nil {
 				return err
@@ -239,7 +241,7 @@ func (s *Service) Portfolio(ctx context.Context, who store.Who, account *uuid.UU
 			var id uuid.UUID
 			var level int
 			if _, err := pgx.ForEachRow(rows, []any{&id, &level}, func() error {
-				if level == LevelBalance && !s.SkipAccessChecks {
+				if level == terms.LevelBalance && !s.db.SkipAccessChecks() {
 					out.LeftOut++
 				} else {
 					accounts = append(accounts, id)
@@ -288,8 +290,8 @@ func (s *Service) Portfolio(ctx context.Context, who store.Who, account *uuid.UU
 
 // HoldingDetail is for who reads its account.
 func (s *Service) HoldingDetail(ctx context.Context, who store.Who, id uuid.UUID) (out HoldingDetail, err error) {
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
-		h, err := s.holding(ctx, tx, id, LevelRead)
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
+		h, err := s.holding(ctx, tx, id, terms.LevelRead)
 		if err != nil {
 			return err
 		}
@@ -313,7 +315,7 @@ func (s *Service) HoldingDetail(ctx context.Context, who store.Who, id uuid.UUID
 		out.QuotesOn = s.Quotes != nil
 		out.Curve = []CurvePoint{}
 		for _, p := range invest.Curve(out.said, out.priced, string(day)) {
-			out.Curve = append(out.Curve, CurvePoint{Date(p.Day), invest.Text(p.Price)})
+			out.Curve = append(out.Curve, CurvePoint{terms.Date(p.Day), invest.Text(p.Price)})
 		}
 		return err
 	})

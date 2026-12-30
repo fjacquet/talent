@@ -16,6 +16,8 @@ import (
 	"unicode"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/fjacquet/talent/statement"
@@ -249,12 +251,12 @@ type savedMapping struct {
 func importError(err error) error {
 	switch {
 	case errors.Is(err, statement.ErrTooLarge):
-		return &ErrRule{Code: "too_large", Field: "file"}
+		return &terms.ErrRule{Code: "too_large", Field: "file"}
 	case errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded):
 		return err
 	}
 	// The reader's message names a line, never what the file holds.
-	return &ErrRule{Code: "unreadable_file", Field: "file"}
+	return &terms.ErrRule{Code: "unreadable_file", Field: "file"}
 }
 
 // escapes finds what a NUL is written as in JSON, and passes over escaped backslashes.
@@ -458,9 +460,9 @@ func (s *Service) knownMapping(ctx context.Context, who store.Who, header []stri
 	if len(header) == 0 {
 		return nil, false, nil
 	}
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		var found savedMapping
-		err := tx.QueryRow(ctx, `SELECT mapping FROM import WHERE space_id = `+curSpace+` AND author = `+curUser+`
+		err := tx.QueryRow(ctx, `SELECT mapping FROM import WHERE space_id = `+base.CurSpace+` AND author = `+base.CurUser+`
 			AND (state = 'done' OR $2 AND state = 'preview') AND mapping->'header' = $1
 			ORDER BY state = 'preview' DESC, created_at DESC, id DESC LIMIT 1`, header, remap).Scan(&found)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -490,7 +492,7 @@ func (s *Service) knownMapping(ctx context.Context, who store.Who, header []stri
 func waitingAccounts(ctx context.Context, tx pgx.Tx, hash string, chosen map[[2]string]uuid.UUID) error {
 	rows, err := tx.Query(ctx, `SELECT a.key, a.currency, a.account_id
 		FROM import_account a JOIN import i ON i.space_id = a.space_id AND i.id = a.import_id
-		WHERE a.space_id = `+curSpace+` AND i.author = `+curUser+` AND i.state = 'preview' AND i.file_hash = $1
+		WHERE a.space_id = `+base.CurSpace+` AND i.author = `+base.CurUser+` AND i.state = 'preview' AND i.file_hash = $1
 		  AND a.account_id IS NOT NULL`, hash)
 	if err != nil {
 		return err
@@ -596,7 +598,7 @@ func (s *Service) csvColumns(ctx context.Context, who store.Who, file ImportFile
 // refusedFile is the error of a file that does not read: of the columns, when the caller gave them.
 func refusedFile(file ImportFile, err error) error {
 	if file.Mapping != nil && !errors.Is(err, statement.ErrTooLarge) {
-		return &ErrRule{Code: "unreadable_file", Field: "mapping"}
+		return &terms.ErrRule{Code: "unreadable_file", Field: "mapping"}
 	}
 	return importError(err)
 }
@@ -650,7 +652,7 @@ func (s *Service) PreviewImport(ctx context.Context, who store.Who, file ImportF
 		format, ok = "csv", true
 	}
 	if !ok {
-		return out, &ErrRule{Code: "import_format", Field: "file"}
+		return out, &terms.ErrRule{Code: "import_format", Field: "file"}
 	}
 	if file.Peek {
 		return s.peek(ctx, who, format, file)
@@ -677,7 +679,7 @@ func (s *Service) PreviewImport(ctx context.Context, who store.Who, file ImportF
 	}
 	sum := sha256.Sum256(file.Data)
 
-	err = s.write(ctx, who, func(tx pgx.Tx, _ int64) error {
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, _ int64) error {
 		id, chosen, err := s.replacePreview(ctx, tx, format, name, hex.EncodeToString(sum[:]), stored)
 		if err != nil {
 			return err
@@ -690,7 +692,7 @@ func (s *Service) PreviewImport(ctx context.Context, who store.Who, file ImportF
 			return err
 		}
 		if _, err := tx.Exec(ctx, `INSERT INTO import_row (space_id, import_id, position, data, decision, reason)
-			SELECT `+curSpace+`, $1, n, d::jsonb, 'new', '' FROM unnest($2::text[]) WITH ORDINALITY x(d, n)`, id, data); err != nil {
+			SELECT `+base.CurSpace+`, $1, n, d::jsonb, 'new', '' FROM unnest($2::text[]) WITH ORDINALITY x(d, n)`, id, data); err != nil {
 			return err
 		}
 		d, err := s.decide(ctx, tx)
@@ -719,7 +721,7 @@ func parseImport(ctx context.Context, format string, file ImportFile, layout csv
 		}
 		// A row left out without a word is worse than a file refused.
 		if linesRead(res) != lines {
-			return res, &ErrRule{Code: "unreadable_file", Field: "file"}
+			return res, &terms.ErrRule{Code: "unreadable_file", Field: "file"}
 		}
 		// Shown with their text, beside the rows: they neither vanish nor keep the file out.
 		res.Rejected = append(res.Rejected, above...)
@@ -743,12 +745,12 @@ func (s *Service) replacePreview(ctx context.Context, tx pgx.Tx, format, name, h
 	if err := waitingAccounts(ctx, tx, hash, chosen); err != nil {
 		return id, nil, err
 	}
-	if _, err := tx.Exec(ctx, "DELETE FROM import WHERE space_id = "+curSpace+" AND author = "+curUser+
+	if _, err := tx.Exec(ctx, "DELETE FROM import WHERE space_id = "+base.CurSpace+" AND author = "+base.CurUser+
 		" AND state = 'preview'"); err != nil {
 		return id, nil, err
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO import (space_id, id, author, state, format, file_name, file_hash, mapping)
-		VALUES (`+curSpace+`, $1, `+curUser+`, 'preview', $2, $3, $4, $5)`, id, format, name, hash, stored)
+		VALUES (`+base.CurSpace+`, $1, `+base.CurUser+`, 'preview', $2, $3, $4, $5)`, id, format, name, hash, stored)
 	return id, chosen, err
 }
 
@@ -762,7 +764,7 @@ func (s *Service) addPreviewAccounts(ctx context.Context, tx pgx.Tx, id uuid.UUI
 		account := matchAccount(editable, format, a.key, a.currency, chosen[[2]string{a.key, a.currency}])
 		if _, err := tx.Exec(ctx, `INSERT INTO import_account
 			(space_id, import_id, key, account_id, currency, opening, closing, from_on, to_on)
-			SELECT `+curSpace+`, $1, $2, $3, code, $5::text::numeric, $6::text::numeric,
+			SELECT `+base.CurSpace+`, $1, $2, $3, code, $5::text::numeric, $6::text::numeric,
 			  nullif($7, '')::date, nullif($8, '')::date FROM currency WHERE code = $4`,
 			id, a.key, account, a.currency, figure(a.opening), figure(a.closing), a.from, a.to); err != nil {
 			return err
@@ -773,7 +775,7 @@ func (s *Service) addPreviewAccounts(ctx context.Context, tx pgx.Tx, id uuid.UUI
 
 // CurrentPreview is the preview of the caller, decided anew.
 func (s *Service) CurrentPreview(ctx context.Context, who store.Who) (out Preview, err error) {
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		d, err := s.decide(ctx, tx)
 		if err != nil {
 			return err
@@ -786,7 +788,7 @@ func (s *Service) CurrentPreview(ctx context.Context, who store.Who) (out Previe
 
 // ChooseImport names or makes accounts, and answers rows.
 func (s *Service) ChooseImport(ctx context.Context, who store.Who, in ImportChoices) (out Preview, err error) {
-	err = s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		d, err := s.decide(ctx, tx)
 		if err != nil {
 			return err
@@ -824,7 +826,7 @@ func (s *Service) ChooseImport(ctx context.Context, who store.Who, in ImportChoi
 			return err
 		}
 		if d.refusesAnswers(given) {
-			return invalid("rows")
+			return base.Invalid("rows")
 		}
 		out = d.preview()
 		if err := s.previewLogos(ctx, tx, &out); err != nil {
@@ -847,7 +849,7 @@ func (s *Service) chooseAccounts(ctx context.Context, tx pgx.Tx, seq int64, d *i
 	for _, c := range choices {
 		i := slices.IndexFunc(d.accounts, func(a *importAccount) bool { return a.masked == c.Key && a.currency == c.Currency })
 		if i < 0 || (c.Account == nil) == (c.Create == nil) {
-			return invalid("accounts")
+			return base.Invalid("accounts")
 		}
 		a := d.accounts[i]
 		var id uuid.UUID
@@ -866,7 +868,7 @@ func (s *Service) chooseAccounts(ctx context.Context, tx pgx.Tx, seq int64, d *i
 			}
 			made[[2]string{a.key, a.currency}] = true
 		}
-		if _, err := tx.Exec(ctx, "UPDATE import_account SET account_id = $1 WHERE space_id = "+curSpace+
+		if _, err := tx.Exec(ctx, "UPDATE import_account SET account_id = $1 WHERE space_id = "+base.CurSpace+
 			" AND import_id = $2 AND key = $3 AND currency = $4", id, d.id, a.key, a.currency); err != nil {
 			return err
 		}
@@ -878,13 +880,13 @@ func (s *Service) chooseAccounts(ctx context.Context, tx pgx.Tx, seq int64, d *i
 func (d *importDraft) canTake(a *importAccount, id uuid.UUID) error {
 	to, ok := d.editable[id]
 	if !ok {
-		return ErrNotFound
+		return terms.ErrNotFound
 	}
 	if securitiesFormats[d.format] != "" && !to.invest {
-		return &ErrRule{Code: "not_invest", Field: "accounts"}
+		return &terms.ErrRule{Code: "not_invest", Field: "accounts"}
 	}
 	if to.currency != a.currency {
-		return &ErrRule{Code: "currency_mismatch", Field: "accounts"}
+		return &terms.ErrRule{Code: "currency_mismatch", Field: "accounts"}
 	}
 	return nil
 }
@@ -894,10 +896,10 @@ func (d *importDraft) canTake(a *importAccount, id uuid.UUID) error {
 func (d *importDraft) canMake(a *importAccount, made bool, accountType string) error {
 	// What the file itself names is not made again, nor a key sent twice.
 	if d.namedByFile(a) || made {
-		return invalid("accounts")
+		return base.Invalid("accounts")
 	}
 	if securitiesFormats[d.format] != "" && accountType != "invest" {
-		return &ErrRule{Code: "not_invest", Field: "accounts"}
+		return &terms.ErrRule{Code: "not_invest", Field: "accounts"}
 	}
 	return nil
 }
@@ -907,7 +909,7 @@ func (d *importDraft) answerRows(ctx context.Context, tx pgx.Tx, choices []RowCh
 	given := map[int]bool{}
 	for _, c := range choices {
 		if c.Position < 1 || c.Position > len(d.rows) || given[c.Position] {
-			return nil, invalid("rows")
+			return nil, base.Invalid("rows")
 		}
 		if p := c.Choice.Payee; p != nil {
 			clean, err := cleanPayee(*p)
@@ -918,11 +920,11 @@ func (d *importDraft) answerRows(ctx context.Context, tx pgx.Tx, choices []RowCh
 		}
 		if id := c.Choice.Category.Value; id != nil {
 			if _, err := category(ctx, tx, *id); err != nil {
-				return nil, invalid("category_id")
+				return nil, base.Invalid("category_id")
 			}
 		}
 		given[c.Position] = true
-		if _, err := tx.Exec(ctx, "UPDATE import_row SET choice = $1 WHERE space_id = "+curSpace+
+		if _, err := tx.Exec(ctx, "UPDATE import_row SET choice = $1 WHERE space_id = "+base.CurSpace+
 			" AND import_id = $2 AND position = $3", c.Choice, d.id, c.Position); err != nil {
 			return nil, err
 		}
@@ -977,7 +979,7 @@ func (s *Service) accountFor(ctx context.Context, tx pgx.Tx, seq int64, d *impor
 	in := AccountInput{ID: n.ID, Name: n.Name, Type: n.Type, Currency: a.currency, OpeningBalance: suggested.OpeningBalance,
 		OpeningDate: suggested.OpeningDate}
 	if in.OpeningDate == "" {
-		in.OpeningDate = s.now().Format(time.DateOnly)
+		in.OpeningDate = s.db.Now().Format(time.DateOnly)
 	}
 	if n.OpeningBalance != nil {
 		in.OpeningBalance = *n.OpeningBalance
@@ -998,8 +1000,8 @@ func (s *Service) accountFor(ctx context.Context, tx pgx.Tx, seq int64, d *impor
 
 // DropPreview forgets the preview of the caller; an account it made stays.
 func (s *Service) DropPreview(ctx context.Context, who store.Who) error {
-	return s.write(ctx, who, func(tx pgx.Tx, _ int64) error {
-		_, err := tx.Exec(ctx, "DELETE FROM import WHERE space_id = "+curSpace+" AND author = "+curUser+" AND state = 'preview'")
+	return s.db.Write(ctx, who, func(tx pgx.Tx, _ int64) error {
+		_, err := tx.Exec(ctx, "DELETE FROM import WHERE space_id = "+base.CurSpace+" AND author = "+base.CurUser+" AND state = 'preview'")
 		return err
 	})
 }
@@ -1019,13 +1021,13 @@ type ImportSummary struct {
 
 // Imports lists the caller's imports that still stand, the latest first, 50 at most.
 func (s *Service) Imports(ctx context.Context, who store.Who) (list []ImportSummary, err error) {
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT i.id, i.file_name, i.format, i.done_at,
 			count(*) FILTER (WHERE r.decision = 'new'), count(*) FILTER (WHERE r.decision = 'link'),
 			count(*) FILTER (WHERE r.decision = 'known'), count(*) FILTER (WHERE r.decision = 'ignored'),
 			count(*) FILTER (WHERE r.decision = 'rejected')
 			FROM import i LEFT JOIN import_row r ON r.space_id = i.space_id AND r.import_id = i.id
-			WHERE i.space_id = `+curSpace+` AND i.author = `+curUser+` AND i.state = 'done'
+			WHERE i.space_id = `+base.CurSpace+` AND i.author = `+base.CurUser+` AND i.state = 'done'
 			GROUP BY i.space_id, i.id ORDER BY i.done_at DESC, i.id DESC LIMIT 50`)
 		if err != nil {
 			return err

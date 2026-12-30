@@ -8,6 +8,8 @@ import (
 	"uuid"
 
 	"github.com/cockroachdb/apd/v3"
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 )
 
 func day(s string) time.Time {
@@ -144,7 +146,7 @@ func TestEveryLineIsCountedOnce(t *testing.T) {
 				shift: r.IntN(3) - 1, value: dec("0")}
 			e.value.SetFinite(int64(r.IntN(20000)-5000), -2)
 			entries = append(entries, e)
-			addTo(total, sideName(e.spent), &e.value)
+			base.AddTo(total, sideName(e.spent), &e.value)
 
 			// The rule, said another way than the code does: among the lines that take it.
 			best, rank := -1, 4
@@ -168,7 +170,7 @@ func TestEveryLineIsCountedOnce(t *testing.T) {
 			}
 			got, _ := assign(lines, parents, e)
 			if got < 0 {
-				addTo(counted, sideName(e.spent), &e.value)
+				base.AddTo(counted, sideName(e.spent), &e.value)
 			}
 			if got != best {
 				t.Fatalf("seed %d: assigned to %d, want %d", seed, got, best)
@@ -176,7 +178,7 @@ func TestEveryLineIsCountedOnce(t *testing.T) {
 		}
 		for i, periods := range spread(lines, parents, entries) {
 			for _, v := range periods {
-				addTo(counted, lines[i].Side, v)
+				base.AddTo(counted, lines[i].Side, v)
 			}
 		}
 		for side, want := range total {
@@ -189,18 +191,18 @@ func TestEveryLineIsCountedOnce(t *testing.T) {
 
 // The lines of one month add up over the period that most of them share, the later one on a tie.
 func TestMonthly(t *testing.T) {
-	line := func(n byte, from Date, change ...func(*LineStatus)) LineStatus {
+	line := func(n byte, from terms.Date, change ...func(*LineStatus)) LineStatus {
 		l := LineStatus{ID: uuid.UUID{n}, Side: "spent", Every: 1, Unit: "month", Active: true, From: from,
-			To: day2date(addMonths(day(string(from)), 1).AddDate(0, 0, -1))}
+			To: day2date(base.AddMonths(day(string(from)), 1).AddDate(0, 0, -1))}
 		for _, c := range change {
 			c(&l)
 		}
 		return l
 	}
-	const first, pay = Date("2026-12-01"), Date("2026-12-25")
+	const first, pay = terms.Date("2026-12-01"), terms.Date("2026-12-25")
 	for name, c := range map[string]struct {
 		lines []LineStatus
-		from  Date
+		from  terms.Date
 		in    []uuid.UUID
 	}{
 		"most frequent": {[]LineStatus{line(1, first), line(2, pay), line(3, first)}, first, []uuid.UUID{{1}, {3}}},

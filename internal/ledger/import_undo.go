@@ -7,6 +7,8 @@ import (
 	"strings"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
 )
@@ -21,7 +23,7 @@ const writtenPrefix = "written:"
 
 func recordWritten(ctx context.Context, tx pgx.Tx, id uuid.UUID, accounts []uuid.UUID) error {
 	_, err := tx.Exec(ctx, `INSERT INTO import_account (space_id, import_id, key, account_id, currency)
-		SELECT `+curSpace+`, $1, '`+writtenPrefix+`' || id, id, currency FROM account WHERE space_id = `+curSpace+` AND id = ANY($2)`,
+		SELECT `+base.CurSpace+`, $1, '`+writtenPrefix+`' || id, id, currency FROM account WHERE space_id = `+base.CurSpace+` AND id = ANY($2)`,
 		id, accounts)
 	return err
 }
@@ -32,7 +34,7 @@ func (s *Service) writable(ctx context.Context, tx pgx.Tx, id uuid.UUID) (bool, 
 	if err != nil {
 		return false, err
 	}
-	rows, err := tx.Query(ctx, "SELECT account_id FROM import_account WHERE space_id = "+curSpace+
+	rows, err := tx.Query(ctx, "SELECT account_id FROM import_account WHERE space_id = "+base.CurSpace+
 		" AND import_id = $1 AND starts_with(key, $2)", id, writtenPrefix)
 	if err != nil {
 		return false, err
@@ -54,7 +56,7 @@ func (s *Service) writable(ctx context.Context, tx pgx.Tx, id uuid.UUID) (bool, 
 // p holds what the preview says, steps what there is to take back.
 func (s *Service) checkImport(ctx context.Context, tx pgx.Tx, seq int64, id uuid.UUID) (p UndoPreview, steps []reversal, err error) {
 	p.Import = &UndoneImport{ID: id}
-	if err := tx.QueryRow(ctx, "SELECT file_name FROM import WHERE space_id = "+curSpace+" AND id = $1", id).
+	if err := tx.QueryRow(ctx, "SELECT file_name FROM import WHERE space_id = "+base.CurSpace+" AND id = $1", id).
 		Scan(&p.Import.FileName); err != nil {
 		return p, nil, err
 	}
@@ -69,7 +71,7 @@ func (s *Service) checkImport(ctx context.Context, tx pgx.Tx, seq int64, id uuid
 	}
 
 	rows, err := tx.Query(ctx, `SELECT object_id, action, version, before, after, action_ref FROM change_log
-		WHERE space_id = `+curSpace+` AND seq = $1 AND author = `+curUser+` AND object = 'operation'
+		WHERE space_id = `+base.CurSpace+` AND seq = $1 AND author = `+base.CurUser+` AND object = 'operation'
 		ORDER BY object_id`, seq)
 	if err != nil {
 		return p, nil, err
@@ -136,11 +138,11 @@ func (s *Service) checkImport(ctx context.Context, tx pgx.Tx, seq int64, id uuid
 		steps = append(steps, step)
 	}
 	var closed, moved bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM account WHERE space_id = `+curSpace+`
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM account WHERE space_id = `+base.CurSpace+`
 		  AND id = ANY($1) AND closed_at IS NOT NULL),
 		EXISTS (SELECT FROM jsonb_array_elements($2) o WHERE NOT EXISTS (
 		  SELECT FROM account a JOIN account_private x ON (x.space_id, x.account_id) = (a.space_id, a.id)
-		  WHERE a.space_id = `+curSpace+` AND a.id = (o->>'account_id')::uuid AND a.currency = o->'amount'->>'currency'
+		  WHERE a.space_id = `+base.CurSpace+` AND a.id = (o->>'account_id')::uuid AND a.currency = o->'amount'->>'currency'
 		    AND (o->>'booked_on' IS NULL OR x.opening_date <= (o->>'booked_on')::date)))`,
 		accounts, orEmpty(restoredTo)).Scan(&closed, &moved); err != nil {
 		return p, nil, err
@@ -187,10 +189,10 @@ func orEmpty(list []*Operation) []*Operation {
 // operations it made are removed together, those it changed come back one by one.
 func (s *Service) takeBackImport(ctx context.Context, tx pgx.Tx, next, seq int64, id uuid.UUID, moved []movedOpening, steps []reversal) error {
 	for _, sql := range []string{
-		"DELETE FROM allocation WHERE space_id = " + curSpace + " AND line_id IN (SELECT id FROM bank_line WHERE space_id = " +
-			curSpace + " AND import_id = $1)",
-		"DELETE FROM bank_line WHERE space_id = " + curSpace + " AND import_id = $1",
-		"DELETE FROM history_entry WHERE space_id = " + curSpace + " AND import_id = $1",
+		"DELETE FROM allocation WHERE space_id = " + base.CurSpace + " AND line_id IN (SELECT id FROM bank_line WHERE space_id = " +
+			base.CurSpace + " AND import_id = $1)",
+		"DELETE FROM bank_line WHERE space_id = " + base.CurSpace + " AND import_id = $1",
+		"DELETE FROM history_entry WHERE space_id = " + base.CurSpace + " AND import_id = $1",
 	} {
 		if _, err := tx.Exec(ctx, sql, id); err != nil {
 			return err
@@ -206,17 +208,17 @@ func (s *Service) takeBackImport(ctx context.Context, tx pgx.Tx, next, seq int64
 		}
 	}
 	if len(made) > 0 {
-		tag, err := tx.Exec(ctx, "DELETE FROM operation WHERE space_id = "+curSpace+" AND id = ANY($1)", ids)
+		tag, err := tx.Exec(ctx, "DELETE FROM operation WHERE space_id = "+base.CurSpace+" AND id = ANY($1)", ids)
 		if err != nil {
 			return err
 		}
 		if int(tag.RowsAffected()) != len(ids) {
-			return ErrNotFound
+			return terms.ErrNotFound
 		}
 		// What apply records for a deletion.
 		if _, err := tx.Exec(ctx, `INSERT INTO change_log
 			(space_id, seq, object, object_id, account_id, action, author, before, version, undoes)
-			SELECT `+curSpace+`, $2, 'operation', (o->>'id')::uuid, (o->>'account_id')::uuid, 'undo', `+curUser+`, o,
+			SELECT `+base.CurSpace+`, $2, 'operation', (o->>'id')::uuid, (o->>'account_id')::uuid, 'undo', `+base.CurUser+`, o,
 			  (o->>'version')::int + 1, $3 FROM jsonb_array_elements($1) o`, made, next, seq); err != nil {
 			return err
 		}
@@ -229,7 +231,7 @@ func (s *Service) takeBackImport(ctx context.Context, tx pgx.Tx, next, seq int64
 			return err
 		}
 	}
-	if _, err := tx.Exec(ctx, "UPDATE import SET state = 'undone' WHERE space_id = "+curSpace+" AND id = $1", id); err != nil {
+	if _, err := tx.Exec(ctx, "UPDATE import SET state = 'undone' WHERE space_id = "+base.CurSpace+" AND id = $1", id); err != nil {
 		return err
 	}
 	_, err := tx.Exec(ctx, "SET CONSTRAINTS ALL IMMEDIATE")
@@ -246,7 +248,7 @@ func patient(ctx context.Context, tx pgx.Tx) error {
 // nextImport is what « Défaire » would do when the next action is an import: read only, so that it
 // holds nothing while it looks. Nil for any other action.
 func (s *Service) nextImport(ctx context.Context, who store.Who) (out *UndoPreview, err error) {
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		seq, err := s.nextUndoable(ctx, tx, nil)
 		if err != nil || seq == nil {
 			return err
@@ -271,15 +273,15 @@ func (s *Service) nextImport(ctx context.Context, who store.Who) (out *UndoPrevi
 // UndoImport takes back a whole import of the caller: its lines, the operations it made, and what it
 // changed in those it linked. An account it made stays. All of it, or nothing.
 func (s *Service) UndoImport(ctx context.Context, who store.Who, id uuid.UUID) error {
-	return s.write(ctx, who, func(tx pgx.Tx, next int64) error {
+	return s.db.Write(ctx, who, func(tx pgx.Tx, next int64) error {
 		if err := patient(ctx, tx); err != nil {
 			return err
 		}
 		var seq int64
-		err := tx.QueryRow(ctx, "SELECT seq FROM import WHERE space_id = "+curSpace+" AND id = $1 AND author = "+curUser+
+		err := tx.QueryRow(ctx, "SELECT seq FROM import WHERE space_id = "+base.CurSpace+" AND id = $1 AND author = "+base.CurUser+
 			" AND state = 'done'", id).Scan(&seq)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNotFound
+			return terms.ErrNotFound
 		}
 		if err != nil {
 			return err
@@ -288,23 +290,23 @@ func (s *Service) UndoImport(ctx context.Context, who store.Who, id uuid.UUID) e
 		if ok, err := s.writable(ctx, tx, id); err != nil {
 			return err
 		} else if !ok {
-			return conflict("undo_blocked")
+			return base.Conflict("undo_blocked")
 		}
 		p, steps, err := s.checkImport(ctx, tx, seq, id)
 		if err != nil {
 			return err
 		}
 		if !p.Possible {
-			return conflict("undo_" + strings.ReplaceAll(p.Reason, "account_changed", "changed"))
+			return base.Conflict("undo_" + strings.ReplaceAll(p.Reason, "account_changed", "changed"))
 		}
 		_, moved, err := importOf(ctx, tx, seq)
 		if err != nil {
 			return err
 		}
-		err = translate(s.takeBackImport(ctx, tx, next, seq, id, moved, steps))
-		var rule *ErrRule
+		err = base.Translate(s.takeBackImport(ctx, tx, next, seq, id, moved, steps))
+		var rule *terms.ErrRule
 		if errors.As(err, &rule) {
-			return conflict("undo_changed")
+			return base.Conflict("undo_changed")
 		}
 		return err
 	})

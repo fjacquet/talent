@@ -3,6 +3,7 @@ package ledger
 import (
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 )
 
@@ -14,7 +15,7 @@ type UndoOperation struct {
 	Account uuid.UUID   `json:"account_id"`
 	Amount  money.Money `json:"amount"`
 	Payee   string      `json:"payee,omitempty"`
-	Date    Date        `json:"date"`
+	Date    terms.Date  `json:"date"`
 }
 
 // UndoPreview is the next action the caller can take back. Without ActionRef there is none. Reason says
@@ -65,8 +66,8 @@ type UndoneMerge struct {
 
 // UndoneTrade is the movement an undo acts on, in short.
 type UndoneTrade struct {
-	Name     string `json:"name"`
-	Kind     string `json:"kind"`
-	Day      Date   `json:"day"`
-	Quantity string `json:"quantity"`
+	Name     string     `json:"name"`
+	Kind     string     `json:"kind"`
+	Day      terms.Date `json:"day"`
+	Quantity string     `json:"quantity"`
 }

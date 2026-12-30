@@ -6,6 +6,8 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -44,13 +46,13 @@ func (s *Service) exportPeople(ctx context.Context, tx pgx.Tx, doc *Document) (e
 		return err
 		// No moment of recovery: the history says each of them.
 	}, `SELECT u.id, u.name, m.role, NULL::timestamptz FROM membership m JOIN app_user u ON u.id = m.user_id
-		WHERE m.space_id = `+curSpace+` ORDER BY u.name, u.id`)
+		WHERE m.space_id = `+base.CurSpace+` ORDER BY u.name, u.id`)
 	query(func(rows pgx.Rows) (err error) {
 		doc.Former, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ExportPerson])
 		return err
 	}, `SELECT u.id, u.name FROM app_user u
-		WHERE u.id IN (SELECT c.object_id FROM change_log c WHERE c.space_id = `+curSpace+` AND c.object = 'membership'`+s.visibleHistory()+`)
-		AND NOT EXISTS (SELECT FROM membership m WHERE m.space_id = `+curSpace+` AND m.user_id = u.id) ORDER BY u.name, u.id`)
+		WHERE u.id IN (SELECT c.object_id FROM change_log c WHERE c.space_id = `+base.CurSpace+` AND c.object = 'membership'`+s.visibleHistory()+`)
+		AND NOT EXISTS (SELECT FROM membership m WHERE m.space_id = `+base.CurSpace+` AND m.user_id = u.id) ORDER BY u.name, u.id`)
 	return err
 }
 
@@ -60,7 +62,7 @@ func (s *Service) exportNames(ctx context.Context, tx pgx.Tx, doc *Document) (er
 	query(func(rows pgx.Rows) (err error) {
 		doc.Categories, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ExportCategory])
 		return err
-	}, "SELECT id, name, sense, parent_id, icon, color, coalesce(tax, ''), fixed, shops, people FROM category WHERE space_id = "+curSpace+" ORDER BY name, id")
+	}, "SELECT id, name, sense, parent_id, icon, color, coalesce(tax, ''), fixed, shops, people FROM category WHERE space_id = "+base.CurSpace+" ORDER BY name, id")
 	query(func(rows pgx.Rows) error {
 		var p ExportProject
 		var amount, currency string
@@ -73,7 +75,7 @@ func (s *Service) exportNames(ctx context.Context, tx pgx.Tx, doc *Document) (er
 			return nil
 		})
 		return err
-	}, "SELECT id, name, amount::text, currency, closed_at FROM project WHERE space_id = "+curSpace+" ORDER BY name, id")
+	}, "SELECT id, name, amount::text, currency, closed_at FROM project WHERE space_id = "+base.CurSpace+" ORDER BY name, id")
 	if err == nil {
 		doc.Aliases, err = loadAliases(ctx, tx)
 	}
@@ -81,11 +83,11 @@ func (s *Service) exportNames(ctx context.Context, tx pgx.Tx, doc *Document) (er
 		doc.Sites, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ExportSite])
 		return err
 	}, `SELECT label, coalesce(site, ''), coalesce('sites/' || md5(image) || '.png', '') FROM known_site
-		WHERE space_id = `+curSpace+` ORDER BY label`)
+		WHERE space_id = `+base.CurSpace+` ORDER BY label`)
 	query(func(rows pgx.Rows) (err error) {
 		doc.Known, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ExportKnownRow])
 		return err
-	}, "SELECT kind, sense, written, category_id, position FROM known_label WHERE space_id = "+curSpace+" ORDER BY position, kind, sense, label")
+	}, "SELECT kind, sense, written, category_id, position FROM known_label WHERE space_id = "+base.CurSpace+" ORDER BY position, kind, sense, label")
 	return err
 }
 
@@ -97,8 +99,8 @@ func (s *Service) exportPayees(ctx context.Context, tx pgx.Tx, doc *Document, lo
 	// comes only to who made it, merged it or reads it in the history: a merge into a common payee makes
 	// the name common in the database, and the app still shows it to nobody else.
 	seen := ""
-	if !s.SkipAccessChecks {
-		seen = " AND (p.shared OR p.owner_id = " + curUser + ")"
+	if !s.db.SkipAccessChecks() {
+		seen = " AND (p.shared OR p.owner_id = " + base.CurUser + ")"
 	}
 	query(func(rows pgx.Rows) error {
 		var p ExportPayee
@@ -115,27 +117,27 @@ func (s *Service) exportPayees(ctx context.Context, tx pgx.Tx, doc *Document, lo
 		})
 		return err
 	}, `WITH used AS (
-		  SELECT o.payee_id AS id FROM operation o WHERE o.space_id = `+curSpace+s.readable("o")+`
+		  SELECT o.payee_id AS id FROM operation o WHERE o.space_id = `+base.CurSpace+s.db.Readable("o")+`
 		  UNION
 		  SELECT (side.data ->> 'payee_id')::uuid FROM change_log c CROSS JOIN LATERAL (VALUES (c.before), (c.after)) side (data)
-		  WHERE c.space_id = `+curSpace+` AND c.object = 'operation'`+s.visibleHistory()+`
+		  WHERE c.space_id = `+base.CurSpace+` AND c.object = 'operation'`+s.visibleHistory()+`
 		  UNION
-		  SELECT (s.template ->> 'payee_id')::uuid FROM schedule s WHERE s.space_id = `+curSpace+s.readableSeries("s")+`
+		  SELECT (s.template ->> 'payee_id')::uuid FROM schedule s WHERE s.space_id = `+base.CurSpace+s.readableSeries("s")+`
 		  UNION
 		  SELECT coalesce(f.merged_into, f.id) FROM claim c JOIN payee f ON f.space_id = c.space_id AND f.id = c.from_payee_id
-		  WHERE c.space_id = `+curSpace+s.readable("c")+`
+		  WHERE c.space_id = `+base.CurSpace+s.db.Readable("c")+`
 		  UNION
 		  SELECT coalesce(f.merged_into, f.id) FROM regular_ignored r JOIN payee f ON f.space_id = r.space_id AND f.id = r.payee_id
-		  WHERE r.space_id = `+curSpace+` AND r.user_id = `+curUser+s.readable("r")+`
+		  WHERE r.space_id = `+base.CurSpace+` AND r.user_id = `+base.CurUser+s.db.Readable("r")+`
 		  UNION
 		  SELECT c.object_id FROM change_log c
-		  WHERE c.space_id = `+curSpace+` AND c.object = 'payee' AND c.action = 'merge' AND c.owner_id = `+curUser+`),
+		  WHERE c.space_id = `+base.CurSpace+` AND c.object = 'payee' AND c.action = 'merge' AND c.owner_id = `+base.CurUser+`),
 		chosen AS (
-		  SELECT p.id, p.merged_into FROM payee p WHERE p.space_id = `+curSpace+seen+`
-		    AND (p.id IN (SELECT id FROM used) OR p.owner_id = `+curUser+` AND (NOT p.shared OR p.merged_into IS NOT NULL)))
+		  SELECT p.id, p.merged_into FROM payee p WHERE p.space_id = `+base.CurSpace+seen+`
+		    AND (p.id IN (SELECT id FROM used) OR p.owner_id = `+base.CurUser+` AND (NOT p.shared OR p.merged_into IS NOT NULL)))
 		SELECT p.id, p.name, p.shared, p.site_refused, p.merged_into, l.id, coalesce(l.site, '') FROM payee p
 		LEFT JOIN logo l ON l.space_id = p.space_id AND l.payee_id = p.id
-		WHERE p.space_id = `+curSpace+seen+`
+		WHERE p.space_id = `+base.CurSpace+seen+`
 		  AND p.id IN (SELECT id FROM chosen UNION SELECT merged_into FROM chosen)
 		ORDER BY p.name, p.id`)
 	return err
@@ -158,7 +160,7 @@ func (s *Service) exportAccounts(ctx context.Context, tx pgx.Tx, doc *Document, 
 	query(func(rows pgx.Rows) error {
 		_, err := pgx.ForEachRow(rows, []any{&account, &text}, func() error { iban[account] = text; return nil })
 		return err
-	}, "SELECT p.account_id, coalesce(p.iban, '') FROM account_private p WHERE p.space_id = "+curSpace+s.readable("p"))
+	}, "SELECT p.account_id, coalesce(p.iban, '') FROM account_private p WHERE p.space_id = "+base.CurSpace+s.db.Readable("p"))
 	query(func(rows pgx.Rows) error {
 		_, err := pgx.ForEachRow(rows, []any{&account, &at}, func() error {
 			if at != nil {
@@ -168,29 +170,29 @@ func (s *Service) exportAccounts(ctx context.Context, tx pgx.Tx, doc *Document, 
 			return nil
 		})
 		return err
-	}, "SELECT id, closed_at FROM account WHERE space_id = "+curSpace)
+	}, "SELECT id, closed_at FROM account WHERE space_id = "+base.CurSpace)
 	// One's own right, and all of them on the accounts one holds.
 	mine := ""
-	if !s.SkipAccessChecks {
-		mine = " AND (user_id = " + curUser + " OR account_id IN (SELECT account_id FROM account_access WHERE space_id = " + curSpace +
-			" AND user_id = " + curUser + " AND level = 4))"
+	if !s.db.SkipAccessChecks() {
+		mine = " AND (user_id = " + base.CurUser + " OR account_id IN (SELECT account_id FROM account_access WHERE space_id = " + base.CurSpace +
+			" AND user_id = " + base.CurUser + " AND level = 4))"
 	}
 	var user uuid.UUID
 	var level int
 	query(func(rows pgx.Rows) error {
 		_, err := pgx.ForEachRow(rows, []any{&account, &user, &level}, func() error {
-			rights[account] = append(rights[account], Right{user, levelNames[level]})
+			rights[account] = append(rights[account], Right{user, terms.LevelNames[level]})
 			return nil
 		})
 		return err
-	}, "SELECT account_id, user_id, level FROM account_access WHERE space_id = "+curSpace+mine+" ORDER BY account_id, level DESC, user_id")
+	}, "SELECT account_id, user_id, level FROM account_access WHERE space_id = "+base.CurSpace+mine+" ORDER BY account_id, level DESC, user_id")
 	doc.Accounts = []ExportAccount{}
 	for _, a := range accounts {
 		out := ExportAccount{ID: a.ID, Name: a.Name, Type: a.Type, Currency: a.Currency, Closed: a.Closed, Level: a.Level, Pension: a.Pension,
 			Balance: a.Balance, Note: a.Note, OpeningBalance: a.OpeningBalance, OpeningDate: a.OpeningDate, Group: a.Group,
 			Position: a.Position, Hidden: a.Hidden, InTotal: a.InTotal, Logo: logo(a.Logo, a.LogoSite), Rights: rights[a.ID], Minimum: a.Minimum,
 			Values: a.Values, Unpriced: a.Unpriced}
-		if a.Level != levelNames[LevelBalance] {
+		if a.Level != terms.LevelNames[terms.LevelBalance] {
 			out.IBAN, out.ClosedAt = iban[a.ID], closed[a.ID]
 		}
 		doc.Accounts = append(doc.Accounts, out)
@@ -237,17 +239,17 @@ func (s *Service) exportInvestments(ctx context.Context, tx pgx.Tx, doc *Documen
 		doc.Prices, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ExportPrice])
 		return err
 	}, "SELECT p.holding_id, p.account_id, p.day::text, trim_scale(p.price)::text, p.source FROM price p WHERE p.space_id = "+
-		curSpace+s.readable("p")+" ORDER BY p.holding_id, p.day")
+		base.CurSpace+s.db.Readable("p")+" ORDER BY p.holding_id, p.day")
 	query(func(rows pgx.Rows) (err error) {
 		doc.Splits, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ExportSplit])
 		return err
 	}, "SELECT p.holding_id, p.account_id, p.day::text, trim_scale(p.numerator)::text, trim_scale(p.denominator)::text, p.dismissed"+
-		" FROM quote_split p WHERE p.space_id = "+curSpace+s.readable("p")+" ORDER BY p.holding_id, p.day")
+		" FROM quote_split p WHERE p.space_id = "+base.CurSpace+s.db.Readable("p")+" ORDER BY p.holding_id, p.day")
 	query(func(rows pgx.Rows) (err error) {
 		doc.Quotes, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ExportQuote])
 		return err
 	}, "SELECT p.holding_id, p.account_id, p.day::text, trim_scale(p.price)::text, p.currency FROM quote p WHERE p.space_id = "+
-		curSpace+s.readable("p")+" ORDER BY p.holding_id, p.day")
+		base.CurSpace+s.db.Readable("p")+" ORDER BY p.holding_id, p.day")
 	return err
 }
 
@@ -278,7 +280,7 @@ func (s *Service) exportStatements(ctx context.Context, tx pgx.Tx, doc *Document
 		})
 		return err
 	}, `SELECT s.id, s.account_id, s.state, s.from_on::text, s.to_on::text, s.opening::text, s.closing::text, s.currency,
-		s.author, s.done_at, s.author_done FROM statement s WHERE s.space_id = `+curSpace+s.readable("s")+`
+		s.author, s.done_at, s.author_done FROM statement s WHERE s.space_id = `+base.CurSpace+s.db.Readable("s")+`
 		ORDER BY s.account_id, s.to_on, s.id`)
 	query(func(rows pgx.Rows) error {
 		var statement uuid.UUID
@@ -293,7 +295,7 @@ func (s *Service) exportStatements(ctx context.Context, tx pgx.Tx, doc *Document
 		// Only of operations still on the account: one that moved since may be out of sight.
 	}, `SELECT t.statement_id, t.operation_id, t.ticked FROM statement_tick t
 		JOIN operation o ON o.space_id = t.space_id AND o.id = t.operation_id AND o.account_id = t.account_id
-		WHERE t.space_id = `+curSpace+s.readable("t")+` ORDER BY t.statement_id, t.operation_id`)
+		WHERE t.space_id = `+base.CurSpace+s.db.Readable("t")+` ORDER BY t.statement_id, t.operation_id`)
 	return err
 }
 
@@ -320,7 +322,7 @@ func (s *Service) exportImports(ctx context.Context, tx pgx.Tx, doc *Document) (
 		(SELECT c.action_ref FROM change_log c WHERE c.space_id = i.space_id AND c.seq = i.seq LIMIT 1),
 		r.decision, count(r.decision)
 		FROM import i LEFT JOIN import_row r ON r.space_id = i.space_id AND r.import_id = i.id
-		WHERE i.space_id = `+curSpace+` AND i.author = `+curUser+` AND i.state = 'done'
+		WHERE i.space_id = `+base.CurSpace+` AND i.author = `+base.CurUser+` AND i.state = 'done'
 		GROUP BY i.space_id, i.id, r.decision ORDER BY i.done_at, i.id, r.decision`)
 	return err
 }
@@ -350,8 +352,8 @@ func (s *Service) exportChoices(ctx context.Context, tx pgx.Tx, doc *Document) (
 	query := asking(ctx, tx, &err)
 	// A payee that is not the exporter's to see is not in the file: nothing names it.
 	named := ""
-	if !s.SkipAccessChecks {
-		named = " AND (t.shared OR t.owner_id = " + curUser + ")"
+	if !s.db.SkipAccessChecks() {
+		named = " AND (t.shared OR t.owner_id = " + base.CurUser + ")"
 	}
 	query(func(rows pgx.Rows) (err error) {
 		doc.Ignored, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ExportIgnored])
@@ -359,7 +361,7 @@ func (s *Service) exportChoices(ctx context.Context, tx pgx.Tx, doc *Document) (
 	}, `SELECT DISTINCT i.account_id, t.id FROM regular_ignored i
 		JOIN payee p ON p.space_id = i.space_id AND p.id = i.payee_id
 		JOIN payee t ON t.space_id = p.space_id AND t.id = coalesce(p.merged_into, p.id)`+named+`
-		WHERE i.space_id = `+curSpace+` AND i.user_id = `+curUser+s.readable("i")+`
+		WHERE i.space_id = `+base.CurSpace+` AND i.user_id = `+base.CurUser+s.db.Readable("i")+`
 		ORDER BY i.account_id, t.id`)
 	if err == nil {
 		doc.Reports, err = s.savedReports(ctx, tx)
@@ -369,7 +371,7 @@ func (s *Service) exportChoices(ctx context.Context, tx pgx.Tx, doc *Document) (
 		// A rule may name an account that its author reads no longer: it is not in the export, and a
 		// family could not be made again with it.
 		doc.Rules = slices.DeleteFunc(doc.Rules, func(r ImportRule) bool {
-			return r.Account != nil && s.require(ctx, tx, *r.Account, LevelRead) != nil
+			return r.Account != nil && s.db.Require(ctx, tx, *r.Account, terms.LevelRead) != nil
 		})
 	}
 	return err

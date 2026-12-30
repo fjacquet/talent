@@ -6,6 +6,7 @@ import (
 	"uuid"
 
 	"github.com/cockroachdb/apd/v3"
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -65,8 +66,8 @@ var everyday = []string{"current", "savings", "cash", "card"}
 // Rhythm reads the average month of the everyday accounts that the caller reads and counts in their total.
 func (s *Service) Rhythm(ctx context.Context, who store.Who) (out RhythmReport, err error) {
 	out.Currencies = []Rhythm{}
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
-		today, err := s.today(ctx, tx)
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
+		today, err := s.db.Today(ctx, tx)
 		if err != nil {
 			return err
 		}
@@ -96,8 +97,8 @@ func (s *Service) Rhythm(ctx context.Context, who store.Who) (out RhythmReport, 
 // monthSums reads, per currency, the first whole month of the everyday accounts, and what each category and the
 // loans took from them in each of the last twelve before month. Closed accounts count: the money was spent.
 func (s *Service) monthSums(ctx context.Context, tx pgx.Tx, month time.Time) (first map[string]int, sums []monthSum, err error) {
-	among := ` FROM operation o WHERE o.space_id = ` + curSpace + s.readable("o") + ` AND o.state = 'posted' AND o.op_date < $1::date
-		AND o.account_id IN (SELECT a.id` + counted + ` WHERE a.space_id = ` + curSpace + s.atRead() + ` AND ` + inTotal + ` AND a.type = ANY($2))`
+	among := ` FROM operation o WHERE o.space_id = ` + base.CurSpace + s.db.Readable("o") + ` AND o.state = 'posted' AND o.op_date < $1::date
+		AND o.account_id IN (SELECT a.id` + counted + ` WHERE a.space_id = ` + base.CurSpace + s.db.AtRead() + ` AND ` + inTotal + ` AND a.type = ANY($2))`
 	rows, err := tx.Query(ctx, "SELECT o.currency, min(o.op_date)"+among+" GROUP BY o.currency", month, everyday)
 	if err != nil {
 		return nil, nil, err
@@ -133,8 +134,8 @@ func (s *Service) monthSums(ctx context.Context, tx pgx.Tx, month time.Time) (fi
 	var x monthSum
 	var total string
 	_, err = pgx.ForEachRow(rows, []any{&x.currency, &x.month, &x.category, &x.loan, &total}, func() error {
-		one := monthSum{currency: x.currency, month: x.month, category: clone(x.category), loan: x.loan}
-		if _, _, err := exact.SetString(&one.total, total); err != nil {
+		one := monthSum{currency: x.currency, month: x.month, category: base.Clone(x.category), loan: x.loan}
+		if _, _, err := base.Exact.SetString(&one.total, total); err != nil {
 			return err
 		}
 		sums = append(sums, one)

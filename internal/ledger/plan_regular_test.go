@@ -6,6 +6,7 @@ import (
 	"testing"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 )
 
@@ -17,13 +18,13 @@ func paidOn(t *testing.T, list ...string) (out []paid) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		out = append(out, paid{id: uuid.NewV7(), on: Date(list[i]), amount: m})
+		out = append(out, paid{id: uuid.NewV7(), on: terms.Date(list[i]), amount: m})
 	}
 	return out
 }
 
 // found says each regular as "every last before next missing yearly".
-func found(t *testing.T, today Date, list []paid) (out []string) {
+func found(t *testing.T, today terms.Date, list []paid) (out []string) {
 	t.Helper()
 	got, err := findRegular(list, today)
 	if err != nil {
@@ -49,7 +50,7 @@ func TestFindRegular(t *testing.T) {
 		}
 	}
 	for name, x := range map[string]struct {
-		today Date
+		today terms.Date
 		paid  []string
 		want  []string
 	}{

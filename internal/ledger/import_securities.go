@@ -13,6 +13,8 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/invest"
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/statement"
 	"github.com/jackc/pgx/v5"
@@ -74,7 +76,7 @@ func (r *importRow) trade(currency string) (t Trade, err error) {
 	if err != nil {
 		return t, err
 	}
-	t = Trade{Day: Date(row.OperatedOn), Kind: m.Kind, Quantity: invest.Text(q), Amount: zero, Fee: zero, Version: 1}
+	t = Trade{Day: terms.Date(row.OperatedOn), Kind: m.Kind, Quantity: invest.Text(q), Amount: zero, Fee: zero, Version: 1}
 	if m.Kind != "reward" {
 		// The money before its fee or tax: the price of a buy or a sale, the gross of a dividend.
 		t.Amount = *r.moved
@@ -175,7 +177,7 @@ func (s *Service) apartFromTrades(ctx context.Context, tx pgx.Tx, d *importDraft
 	if err != nil {
 		return err
 	}
-	rows, err := tx.Query(ctx, "SELECT operation_id FROM allocation WHERE space_id = "+curSpace+" AND account_id = ANY($1)", accounts)
+	rows, err := tx.Query(ctx, "SELECT operation_id FROM allocation WHERE space_id = "+base.CurSpace+" AND account_id = ANY($1)", accounts)
 	if err != nil {
 		return err
 	}
@@ -188,7 +190,7 @@ func (s *Service) apartFromTrades(ctx context.Context, tx pgx.Tx, d *importDraft
 		told[id] = true
 	}
 	rows, err = tx.Query(ctx, `SELECT c.object_id FROM change_log c JOIN import i ON i.space_id = c.space_id AND i.seq = c.seq
-		WHERE c.space_id = `+curSpace+` AND c.object = 'trade' AND c.action = 'create' AND i.author = `+curUser+`
+		WHERE c.space_id = `+base.CurSpace+` AND c.object = 'trade' AND c.action = 'create' AND i.author = `+base.CurUser+`
 		AND i.state = 'done' AND c.account_id = ANY($1)`, accounts)
 	if err != nil {
 		return err
@@ -210,7 +212,7 @@ func (s *Service) apartFromTrades(ctx context.Context, tx pgx.Tx, d *importDraft
 		}
 		for _, x := range trades {
 			if x.Holding == r.holding.ID && !taken[x.ID] && x.Kind == t.Kind && x.Quantity == t.Quantity &&
-				(x.Operation == nil || !told[*x.Operation]) && apart(dayNumber(string(x.Day)), r.day) <= 3 &&
+				(x.Operation == nil || !told[*x.Operation]) && base.Apart(dayNumber(string(x.Day)), r.day) <= 3 &&
 				// Rewards come regularly: one that a file wrote for another day is another one.
 				!(x.Kind == "reward" && imported[x.ID] && string(x.Day) != r.data.Row.OperatedOn) {
 				out = append(out, x)
@@ -219,7 +221,7 @@ func (s *Service) apartFromTrades(ctx context.Context, tx pgx.Tx, d *importDraft
 		return out
 	}
 	exact := func(r *importRow, x Trade) bool {
-		return string(x.Day) == r.data.Row.OperatedOn && (x.Money == nil && r.amount.Amount.IsZero() || x.Money != nil && sameMoney(x.Money, r.amount))
+		return string(x.Day) == r.data.Row.OperatedOn && (x.Money == nil && r.amount.Amount.IsZero() || x.Money != nil && base.SameMoney(x.Money, r.amount))
 	}
 	// The certain ones first: a doubt takes nothing from them.
 	var doubts []*importRow
@@ -252,7 +254,7 @@ func (s *Service) apartFromTrades(ctx context.Context, tx pgx.Tx, d *importDraft
 		for _, x := range same(r) {
 			if x.Money != nil {
 				kind := "same"
-				if sameMoney(x.Money, r.amount) {
+				if base.SameMoney(x.Money, r.amount) {
 					kind = "link"
 				}
 				targets = append(targets, tradeTarget(kind, x, r))
@@ -261,8 +263,8 @@ func (s *Service) apartFromTrades(ctx context.Context, tx pgx.Tx, d *importDraft
 		asked := len(same(r)) > 0
 		// The money alone may have been entered by hand.
 		for _, c := range list {
-			if !c.trade && c.account == r.account && !r.amount.Amount.IsZero() && sameMoney(&c.amount, r.amount) &&
-				len(c.fingerprints) == 0 && apart(c.day, r.day) <= 3 {
+			if !c.trade && c.account == r.account && !r.amount.Amount.IsZero() && base.SameMoney(&c.amount, r.amount) &&
+				len(c.fingerprints) == 0 && base.Apart(c.day, r.day) <= 3 {
 				targets, asked = append(targets, c.target("same")), true
 			}
 		}
@@ -319,7 +321,7 @@ func (s *Service) refuseAhead(ctx context.Context, tx pgx.Tx, d *importDraft) er
 			continue
 		}
 		switch day := r.data.Row.OperatedOn; {
-		case Date(day) > latest:
+		case terms.Date(day) > latest:
 			r.refuse("date")
 		}
 	}
@@ -343,25 +345,25 @@ func addPosition(ctx context.Context, tx pgx.Tx, seq int64, p *importPosition) e
 	}
 	p.new = false
 	if _, err := tx.Exec(ctx, `INSERT INTO holding (space_id, id, account_id, name, symbol, isin, nature, currency)
-		VALUES (`+curSpace+`, $1, $2, $3, $4, nullif($5, ''), $6, $7)`,
+		VALUES (`+base.CurSpace+`, $1, $2, $3, $4, nullif($5, ''), $6, $7)`,
 		p.ID, p.Account, p.Name, p.Symbol, p.ISIN, p.Nature, p.Currency); err != nil {
 		return err
 	}
-	return record(ctx, tx, seq, Change{Object: "holding", ID: p.ID, Account: p.Account, Action: "create", After: p.Holding})
+	return base.Record(ctx, tx, seq, base.Change{Object: "holding", ID: p.ID, Account: p.Account, Action: "create", After: p.Holding})
 }
 
 // nameHolding changes a name, with its history.
 func nameHolding(ctx context.Context, tx pgx.Tx, h Holding, name, action string, seq, undoes int64) error {
 	next := h
 	next.Name = name
-	tag, err := tx.Exec(ctx, "UPDATE holding SET name = $2 WHERE space_id = "+curSpace+" AND id = $1", h.ID, name)
+	tag, err := tx.Exec(ctx, "UPDATE holding SET name = $2 WHERE space_id = "+base.CurSpace+" AND id = $1", h.ID, name)
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() != 1 {
-		return ErrNotFound
+		return terms.ErrNotFound
 	}
-	return record(ctx, tx, seq, Change{Object: "holding", ID: h.ID, Account: h.Account, Action: action, Before: h, After: next,
+	return base.Record(ctx, tx, seq, base.Change{Object: "holding", ID: h.ID, Account: h.Account, Action: action, Before: h, After: next,
 		Undoes: undoes})
 }
 
@@ -443,7 +445,7 @@ type importedTrades struct {
 // sale rests on what they brought.
 func (s *Service) checkImportedTrades(ctx context.Context, tx pgx.Tx, seq int64) (u importedTrades, ok bool, err error) {
 	rows, err := tx.Query(ctx, `SELECT object, object_id, action, coalesce(version, 0), coalesce(before::text, ''), coalesce(after::text, '')
-		FROM change_log WHERE space_id = `+curSpace+" AND seq = $1 AND author = "+curUser+` AND object IN ('trade', 'holding')
+		FROM change_log WHERE space_id = `+base.CurSpace+" AND seq = $1 AND author = "+base.CurUser+` AND object IN ('trade', 'holding')
 		ORDER BY object_id`, seq)
 	if err != nil {
 		return u, false, err
@@ -489,7 +491,7 @@ func (s *Service) checkImportedTrades(ctx context.Context, tx pgx.Tx, seq int64)
 			return u, false, err
 		}
 		var closed bool
-		if err := notClosed(ctx, tx, t.Account); errors.As(err, new(*ErrConflict)) {
+		if err := notClosed(ctx, tx, t.Account); errors.As(err, new(*terms.ErrConflict)) {
 			closed = true
 		} else if err != nil {
 			return u, false, err
@@ -524,7 +526,7 @@ func (s *Service) takeBackTrades(ctx context.Context, tx pgx.Tx, next, seq int64
 		return err
 	}
 	if !ok {
-		return conflict("undo_changed")
+		return base.Conflict("undo_changed")
 	}
 	for i := range u.trades {
 		if err := deleteTrade(ctx, tx, u.trades[i].ID); err != nil {
@@ -544,14 +546,14 @@ func (s *Service) takeBackTrades(ctx context.Context, tx pgx.Tx, next, seq int64
 			}
 			continue
 		}
-		tag, err := tx.Exec(ctx, "DELETE FROM holding WHERE space_id = "+curSpace+" AND id = $1", id)
+		tag, err := tx.Exec(ctx, "DELETE FROM holding WHERE space_id = "+base.CurSpace+" AND id = $1", id)
 		if err != nil {
 			return err
 		}
 		if tag.RowsAffected() != 1 {
-			return ErrNotFound
+			return terms.ErrNotFound
 		}
-		if err := record(ctx, tx, next, Change{Object: "holding", ID: id, Account: list[0].Account, Action: "undo", Before: list[0],
+		if err := base.Record(ctx, tx, next, base.Change{Object: "holding", ID: id, Account: list[0].Account, Action: "undo", Before: list[0],
 			Undoes: seq}); err != nil {
 			return err
 		}
@@ -585,7 +587,7 @@ func (d *importDraft) previewTrade(r *importRow) *PreviewTrade {
 func pairByAmount(list []*importRow, have []string, amount func(string) money.Money) []string {
 	out, left := make([]string, min(len(list), len(have))), slices.Clone(have)
 	for i := range out {
-		j := slices.IndexFunc(left, func(f string) bool { held := amount(f); return sameMoney(&held, list[i].amount) })
+		j := slices.IndexFunc(left, func(f string) bool { held := amount(f); return base.SameMoney(&held, list[i].amount) })
 		if j >= 0 {
 			out[i] = left[j]
 			left = slices.Delete(left, j, j+1)
@@ -742,7 +744,7 @@ func chargesOf(list []statement.Charge, sum money.Money) []statement.Charge {
 				total = m
 			}
 		}
-		if sameMoney(&total, &sum) {
+		if base.SameMoney(&total, &sum) {
 			return out
 		}
 	}
@@ -802,7 +804,7 @@ func (d *importDraft) sayOpenings(ctx context.Context, tx pgx.Tx, choices []Open
 	for _, c := range choices {
 		i := slices.IndexFunc(d.accounts, func(a *importAccount) bool { return a.masked == c.Key && a.currency == c.Currency })
 		if i < 0 || d.accounts[i].earlier == nil {
-			return invalid("openings")
+			return base.Invalid("openings")
 		}
 		// The answer is that of the account, not of its place in the file.
 		account := d.accounts[i].account.String()
@@ -810,12 +812,12 @@ func (d *importDraft) sayOpenings(ctx context.Context, tx pgx.Tx, choices []Open
 		case c.Balance == nil:
 			delete(said, account)
 		case c.Balance.Currency != c.Currency:
-			return invalid("openings")
+			return base.Invalid("openings")
 		default:
 			said[account] = c.Balance.String()
 		}
 	}
-	_, err := tx.Exec(ctx, "UPDATE import SET mapping = $2 WHERE space_id = "+curSpace+" AND id = $1", d.id, savedMapping{Openings: said})
+	_, err := tx.Exec(ctx, "UPDATE import SET mapping = $2 WHERE space_id = "+base.CurSpace+" AND id = $1", d.id, savedMapping{Openings: said})
 	return err
 }
 
@@ -856,8 +858,8 @@ func (d *importDraft) missing() (out []money.Money) {
 func (s *Service) startStands(ctx context.Context, tx pgx.Tx, seq int64, moved []movedOpening) (bool, error) {
 	for _, m := range moved {
 		var early bool
-		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM trade WHERE space_id = "+curSpace+` AND account_id = $1
-			AND day < $2::text::date AND id NOT IN (SELECT object_id FROM change_log WHERE space_id = `+curSpace+`
+		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM trade WHERE space_id = "+base.CurSpace+` AND account_id = $1
+			AND day < $2::text::date AND id NOT IN (SELECT object_id FROM change_log WHERE space_id = `+base.CurSpace+`
 			AND seq = $3 AND object = 'trade'))`, m.account, m.before.Date, seq).Scan(&early); err != nil || early {
 			return false, err
 		}

@@ -8,10 +8,10 @@ import (
 	"unicode/utf8"
 	"uuid"
 
-	"github.com/jackc/pgx/v5"
-
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/fjacquet/talent/statement"
+	"github.com/jackc/pgx/v5"
 )
 
 // What is asked of an AI service to suggest categories: the names of merchants and the names of
@@ -51,8 +51,8 @@ func (s *Service) merchantName(shop, text string, members map[string]bool) strin
 		cut, _, _ = strings.Cut(cut, sep)
 	}
 	name := clean(cut)
-	key := labelKey(name)
-	all := strings.Fields(labelKey(whole))
+	key := base.LabelKey(name)
+	all := strings.Fields(base.LabelKey(whole))
 	if utf8.RuneCountInString(key) < 2 || utf8.RuneCountInString(name) > maxMerchant || len(all) > 5 ||
 		strings.ContainsFunc(whole, func(r rune) bool { return unicode.IsLetter(r) && !unicode.Is(unicode.Latin, r) }) {
 		return ""
@@ -69,7 +69,7 @@ func (s *Service) merchantName(shop, text string, members map[string]bool) strin
 	}
 	// Equality, never "contains": a brand may be a surname.
 	brand := slices.ContainsFunc(s.merchants, func(m merchant) bool { return m.name == key })
-	if !brand && !trades && own >= 2 || slices.ContainsFunc(strings.Fields(labelKey(text)), func(w string) bool { return movesInText[w] }) {
+	if !brand && !trades && own >= 2 || slices.ContainsFunc(strings.Fields(base.LabelKey(text)), func(w string) bool { return movesInText[w] }) {
 		return ""
 	}
 	return name
@@ -116,7 +116,7 @@ func (s *Service) askable(d *importDraft) (out []asked) {
 type Question struct {
 	Merchants, Categories []string
 	rows                  []asked
-	ids                   map[string]uuid.UUID // by labelKey of the name of the category
+	ids                   map[string]uuid.UUID // by base.LabelKey of the name of the category
 }
 
 // Suggestion is a category proposed for a payee of the preview, as the file writes it.
@@ -128,7 +128,7 @@ type Suggestion struct {
 
 // Question reads the preview of the caller. Without rows to ask about, Merchants is empty.
 func (s *Service) Question(ctx context.Context, who store.Who) (q Question, err error) {
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		d, err := s.decide(ctx, tx)
 		if err != nil {
 			return err
@@ -141,7 +141,7 @@ func (s *Service) Question(ctx context.Context, who store.Who) (q Question, err 
 		}
 		// The starting categories alone, as long as they bear a starting name: a name that the family typed
 		// may be that of a person. Those marked for persons stay here too.
-		rows, err := tx.Query(ctx, `SELECT c.id FROM category c WHERE c.space_id = `+curSpace+` AND c.sense <> 'income'
+		rows, err := tx.Query(ctx, `SELECT c.id FROM category c WHERE c.space_id = `+base.CurSpace+` AND c.sense <> 'income'
 			AND NOT c.people AND NOT EXISTS (SELECT FROM category m WHERE m.space_id = c.space_id AND m.id = c.parent_id AND m.people)`)
 		if err != nil {
 			return err
@@ -152,7 +152,7 @@ func (s *Service) Question(ctx context.Context, who store.Who) (q Question, err 
 		}
 		// Two of one name: the first counts.
 		for _, c := range d.ordered {
-			key := labelKey(c.Name)
+			key := base.LabelKey(c.Name)
 			if _, there := q.ids[key]; !there && key != "" && c.Names != nil && slices.Contains(offered, c.ID) {
 				q.Categories, q.ids[key] = append(q.Categories, c.Name), c.ID
 			}
@@ -167,7 +167,7 @@ func (s *Service) Question(ctx context.Context, who store.Who) (q Question, err 
 func (q Question) Answer(said map[int]string) []Suggestion {
 	out := []Suggestion{}
 	for _, r := range q.rows {
-		id, ok := q.ids[labelKey(said[slices.Index(q.Merchants, r.merchant)])]
+		id, ok := q.ids[base.LabelKey(said[slices.Index(q.Merchants, r.merchant)])]
 		if !ok {
 			continue
 		}
@@ -182,14 +182,14 @@ func (q Question) Answer(said map[int]string) []Suggestion {
 
 // memberWords are the words of the names of the family: none of them is sent as a merchant.
 func memberWords(ctx context.Context, tx pgx.Tx) (map[string]bool, error) {
-	rows, err := tx.Query(ctx, `SELECT u.name FROM membership m JOIN app_user u ON u.id = m.user_id WHERE m.space_id = `+curSpace)
+	rows, err := tx.Query(ctx, `SELECT u.name FROM membership m JOIN app_user u ON u.id = m.user_id WHERE m.space_id = `+base.CurSpace)
 	if err != nil {
 		return nil, err
 	}
 	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	out := map[string]bool{}
 	for _, name := range names {
-		for _, w := range strings.Fields(labelKey(name)) {
+		for _, w := range strings.Fields(base.LabelKey(name)) {
 			if len(w) >= 3 {
 				out[w] = true
 			}

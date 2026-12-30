@@ -7,6 +7,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 )
 
@@ -30,10 +31,10 @@ func TestLeeway(t *testing.T) {
 		return a
 	}
 	bank := []leewayAccount{account(current, "1000")}
-	at := func(on Date, amount, name string) dueEntry {
+	at := func(on terms.Date, amount, name string) dueEntry {
 		return dueEntry{account: current, on: on, amount: chf(amount), name: name}
 	}
-	move := func(from, to uuid.UUID, on Date, amount string) []dueEntry {
+	move := func(from, to uuid.UUID, on terms.Date, amount string) []dueEntry {
 		return []dueEntry{
 			{account: from, other: to, transfer: true, on: on, amount: chf("-" + amount)},
 			{account: to, other: from, transfer: true, on: on, amount: chf(amount)},
@@ -54,7 +55,7 @@ func TestLeeway(t *testing.T) {
 	salary := at("2027-03-25", "4000", "Salary")
 	two := []leewayAccount{account(current, "1000"), account(card, "200")}
 	pair := uuid.NewV7()
-	half := func(on, other uuid.UUID, day Date, amount string) []dueEntry {
+	half := func(on, other uuid.UUID, day terms.Date, amount string) []dueEntry {
 		return []dueEntry{{account: on, other: other, transfer: true, done: true, on: day, amount: chf(amount)}}
 	}
 	raised := func(g Goal, by string) Goal {
@@ -162,7 +163,7 @@ func TestLeeway(t *testing.T) {
 // missing, in another currency or on an account that does not count, is not.
 func TestLeewayUnscheduled(t *testing.T) {
 	here := uuid.NewV7()
-	regular := func(account uuid.UUID, currency, amount string, next Date, missing bool) Regular {
+	regular := func(account uuid.UUID, currency, amount string, next terms.Date, missing bool) Regular {
 		m, err := money.Parse(amount, currency)
 		if err != nil {
 			t.Fatal(err)

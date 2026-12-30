@@ -6,12 +6,14 @@ import (
 	"testing"
 	"time"
 	"uuid"
+
+	"github.com/fjacquet/talent/internal/ledger/terms"
 )
 
 // What needs no book: the code or the field refused, empty when accepted.
 func TestCheckRepeat(t *testing.T) {
 	ok := Rule{Every: 1, Unit: "month", Start: "2027-01-01"}
-	before := Date("2026-01-01")
+	before := terms.Date("2026-01-01")
 	for name, c := range map[string]struct {
 		t      Template
 		r      Rule
@@ -28,7 +30,7 @@ func TestCheckRepeat(t *testing.T) {
 		"end too early": {Template{}, Rule{Every: 1, Unit: "day", Start: ok.Start, Until: &before}, 0, "invalid_request until"},
 	} {
 		got := ""
-		var rule *ErrRule
+		var rule *terms.ErrRule
 		if err := checkRepeat(c.t, c.r, c.remind); errors.As(err, &rule) {
 			got = rule.Code + " " + rule.Field
 		} else if err != nil {
@@ -65,7 +67,7 @@ func TestTemplateFrom(t *testing.T) {
 		"adjustment_repeated": {op("-5", line("adjustment", "-5"))},
 		"transfer_lines":      {op("-5", line("transfer", "-5")), op("5", line("transfer", "5"), line("category", "0"))},
 	} {
-		var rule *ErrRule
+		var rule *terms.ErrRule
 		if _, err := templateFrom(ops); !errors.As(err, &rule) || rule.Code != name {
 			t.Error(name, err)
 		}

@@ -13,10 +13,11 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/jackc/pgx/v5"
-
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/statement"
+	"github.com/jackc/pgx/v5"
 )
 
 // What becomes of each row of a preview, in the order of allocations.md: rejected, ignored, known,
@@ -35,7 +36,7 @@ type editableAccount struct {
 // editableAccounts are those the caller may edit, the only ones an import knows of.
 func (s *Service) editableAccounts(ctx context.Context, tx pgx.Tx) (map[uuid.UUID]editableAccount, error) {
 	level := " AND x.level >= 3"
-	if s.SkipAccessChecks {
+	if s.db.SkipAccessChecks() {
 		level = ""
 	}
 	rows, err := tx.Query(ctx, `SELECT a.id, a.currency, coalesce(p.iban, ''), p.opening_balance::text, p.opening_date::text,
@@ -43,9 +44,9 @@ func (s *Service) editableAccounts(ctx context.Context, tx pgx.Tx) (map[uuid.UUI
 		coalesce((SELECT min(s.from_on)::text FROM statement s WHERE s.space_id = a.space_id AND s.account_id = a.id AND s.state = 'done'), ''),
 		coalesce((SELECT max(s.to_on)::text FROM statement s WHERE s.space_id = a.space_id AND s.account_id = a.id AND s.state = 'done'), '')
 		FROM account a
-		JOIN account_access x ON x.space_id = a.space_id AND x.account_id = a.id AND x.user_id = `+curUser+level+`
+		JOIN account_access x ON x.space_id = a.space_id AND x.account_id = a.id AND x.user_id = `+base.CurUser+level+`
 		JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id
-		WHERE a.space_id = `+curSpace)
+		WHERE a.space_id = `+base.CurSpace)
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +68,7 @@ func (s *Service) editableAccounts(ctx context.Context, tx pgx.Tx) (map[uuid.UUI
 func (s *Service) lastChosen(ctx context.Context, tx pgx.Tx, format, source string) (map[[2]string]uuid.UUID, error) {
 	rows, err := tx.Query(ctx, `SELECT a.key, a.currency, a.account_id, i.mapping
 		FROM import_account a JOIN import i ON i.space_id = a.space_id AND i.id = a.import_id
-		WHERE a.space_id = `+curSpace+` AND i.author = `+curUser+` AND a.account_id IS NOT NULL AND i.state <> 'undone'
+		WHERE a.space_id = `+base.CurSpace+` AND i.author = `+base.CurUser+` AND a.account_id IS NOT NULL AND i.state <> 'undone'
 		  -- A Revolut pocket has the same name in its own export and through camt-csv.
 		  AND (i.format = $1 OR a.key LIKE 'revolut:%' AND i.format IN ('revolut', 'camt-csv') AND $1 IN ('revolut', 'camt-csv'))
 		ORDER BY i.created_at DESC, i.id DESC`, format)
@@ -244,10 +245,10 @@ func sourceOf(format string, mapping []byte) string {
 func (s *Service) load(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 	d := &importDraft{categories: map[uuid.UUID]Category{}}
 	var mapping []byte
-	err := tx.QueryRow(ctx, "SELECT id, format, file_name, mapping FROM import WHERE space_id = "+curSpace+
-		" AND author = "+curUser+" AND state = 'preview'").Scan(&d.id, &d.format, &d.fileName, &mapping)
+	err := tx.QueryRow(ctx, "SELECT id, format, file_name, mapping FROM import WHERE space_id = "+base.CurSpace+
+		" AND author = "+base.CurUser+" AND state = 'preview'").Scan(&d.id, &d.format, &d.fileName, &mapping)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrNotFound
+		return nil, terms.ErrNotFound
 	}
 	if err != nil {
 		return nil, err
@@ -260,7 +261,7 @@ func (s *Service) load(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 		}
 		d.earlier = saved.Openings
 	}
-	d.today = s.now().Format(time.DateOnly)
+	d.today = s.db.Now().Format(time.DateOnly)
 	if err := d.loadCategories(ctx, tx, mapping); err != nil {
 		return nil, err
 	}
@@ -304,7 +305,7 @@ func (s *Service) loadAccounts(ctx context.Context, tx pgx.Tx, d *importDraft) e
 	}
 	rows, err := tx.Query(ctx, `SELECT key, currency, account_id, coalesce(opening::text, ''), coalesce(closing::text, ''),
 		coalesce(from_on::text, ''), coalesce(to_on::text, '') FROM import_account
-		WHERE space_id = `+curSpace+` AND import_id = $1 ORDER BY key, currency`, d.id)
+		WHERE space_id = `+base.CurSpace+` AND import_id = $1 ORDER BY key, currency`, d.id)
 	if err != nil {
 		return err
 	}
@@ -341,7 +342,7 @@ func (d *importDraft) addAccount(x importAccount, opening, closing string, used 
 }
 
 func (d *importDraft) loadRows(ctx context.Context, tx pgx.Tx) error {
-	rows, err := tx.Query(ctx, "SELECT position, data, choice FROM import_row WHERE space_id = "+curSpace+
+	rows, err := tx.Query(ctx, "SELECT position, data, choice FROM import_row WHERE space_id = "+base.CurSpace+
 		" AND import_id = $1 ORDER BY position", d.id)
 	if err != nil {
 		return err
@@ -464,11 +465,11 @@ func (s *Service) heldLines(ctx context.Context, tx pgx.Tx, d *importDraft) ([]h
 	query := `SELECT l.account_id, l.fingerprint, l.amount::text, l.currency,
 		  coalesce(l.booked_on, l.operated_on, l.value_on)::text, EXISTS (SELECT FROM allocation a
 		  WHERE a.space_id = l.space_id AND a.line_id = l.id), l.source, NULL::uuid
-		FROM bank_line l WHERE l.space_id = ` + curSpace + ` AND l.account_id = ANY($1)`
+		FROM bank_line l WHERE l.space_id = ` + base.CurSpace + ` AND l.account_id = ANY($1)`
 	if d.history {
 		query = `SELECT h.account_id, h.fingerprint, o.amount::text, o.currency, o.op_date::text, true, '', o.id
 			FROM history_entry h JOIN operation o ON o.space_id = h.space_id AND o.id = h.operation_id
-			WHERE h.space_id = ` + curSpace + ` AND h.account_id = ANY($1)` + s.readable("o")
+			WHERE h.space_id = ` + base.CurSpace + ` AND h.account_id = ANY($1)` + s.db.Readable("o")
 	}
 	rows, err := tx.Query(ctx, query, accounts)
 	if err != nil {
@@ -547,7 +548,7 @@ func rowPrint(format string, row *statement.Row, amount money.Money) string {
 	case row.Key != "" && format != "csv":
 		return "row:1:" + row.Key
 	}
-	sum := sha256.Sum256([]byte(rowDate(row) + "\x1f" + amount.String() + "\x1f" + labelKey(row.Text)))
+	sum := sha256.Sum256([]byte(rowDate(row) + "\x1f" + amount.String() + "\x1f" + base.LabelKey(row.Text)))
 	return "row:1:" + hex.EncodeToString(sum[:])
 }
 
@@ -665,7 +666,7 @@ func (d *importDraft) pairByRef(g *printGroup, books bookPrints) (fresh []*impor
 	for _, r := range g.rows {
 		i := slices.IndexFunc(have, func(f string) bool {
 			amount := books.amounts[printKey{g.account, f}]
-			return sameMoney(&amount, r.amount) && books.dates[printKey{g.account, f}] == bookDate(r.data.Row)
+			return base.SameMoney(&amount, r.amount) && books.dates[printKey{g.account, f}] == bookDate(r.data.Row)
 		})
 		if i < 0 {
 			fresh = append(fresh, r)
@@ -793,7 +794,7 @@ func (d *importDraft) openings() {
 		if securitiesFormats[d.format] != "" && d.moveBack(first, a, id, before) {
 			continue
 		}
-		if acct.holder && proof && a.from != "" && a.from < acct.openingDate && sameMoney(sum, &acct.opening) {
+		if acct.holder && proof && a.from != "" && a.from < acct.openingDate && base.SameMoney(sum, &acct.opening) {
 			d.moves = append(d.moves, openingMove{id, *a.opening, a.from, acct.openingDate})
 			continue
 		}
@@ -901,14 +902,14 @@ func (s *Service) candidates(ctx context.Context, tx pgx.Tx, d *importDraft) (li
 		    array_agg(to_char(l.at, 'YYYY-MM-DD"T"HH24:MI:SS')) FILTER (WHERE l.at IS NOT NULL) AS seconds,
 		    array_agg(coalesce(l.booked_on, l.operated_on, l.value_on)::text ORDER BY l.id) AS dates,
 		    array_agg(CASE WHEN EXISTS (SELECT FROM import i WHERE i.space_id = l.space_id AND i.id = l.import_id
-		      AND i.author = `+curUser+`) THEN l.text ELSE '' END ORDER BY l.id) AS texts
+		      AND i.author = `+base.CurUser+`) THEN l.text ELSE '' END ORDER BY l.id) AS texts
 		  FROM allocation a JOIN bank_line l ON (l.space_id, l.id) = (a.space_id, a.line_id)
 		  WHERE a.space_id = o.space_id AND a.operation_id = o.id) b ON true
 		LEFT JOIN LATERAL (SELECT c.tolerance FROM schedule_occurrence m
 		  JOIN schedule c ON c.space_id = m.space_id AND c.id = m.schedule_id
 		    AND c.template->'amount'->>'currency' = o.currency
 		  WHERE m.space_id = o.space_id AND m.operation_id = o.id LIMIT 1) t ON true
-		WHERE o.space_id = `+curSpace+` AND o.account_id = ANY($1) AND o.state <> 'cancelled'
+		WHERE o.space_id = `+base.CurSpace+` AND o.account_id = ANY($1) AND o.state <> 'cancelled'
 		  AND o.op_date BETWEEN $2::text::date - 3 AND $3::text::date + 3
 		  AND (abs(o.amount) = ANY($4::text[]::numeric[]) OR t.tolerance > 0 AND EXISTS (
 		    SELECT FROM unnest($4::text[]::numeric[]) f WHERE abs(abs(o.amount) - f) <= t.tolerance) OR s.transfer IS NOT NULL
@@ -993,7 +994,7 @@ func inLots(same map[amountKey][]*candidate) map[amountKey][]*candidate {
 // near reports an operation of the amount of r that may be its movement by its day.
 func (d *importDraft) near(r *importRow, c *candidate) bool {
 	// The money of a movement is not a deposit or a fee.
-	return apart(c.day, r.day) <= 3 && !(c.trade && securitiesFormats[d.format] != "")
+	return base.Apart(c.day, r.day) <= 3 && !(c.trade && securitiesFormats[d.format] != "")
 }
 
 // otherSource reports that the books hold a line for the amount and day of r, from another kind of
@@ -1012,7 +1013,7 @@ func (d *importDraft) otherSource(r *importRow, same []*candidate, held map[stri
 	}
 	// A line that was detached is the same question: its operation is free again.
 	return slices.ContainsFunc(d.loose, func(l looseLine) bool {
-		return l.account == r.account && l.amount == r.amount.String() && apart(l.day, r.day) <= 3 &&
+		return l.account == r.account && l.amount == r.amount.String() && base.Apart(l.day, r.day) <= 3 &&
 			!held[l.fingerprint] && l.source != d.source
 	})
 }
@@ -1034,7 +1035,7 @@ func link(d *importDraft, list []*candidate, held map[uuid.UUID]map[string]bool)
 		}
 		k := amountKey{account: r.account, amount: r.amount.String()}
 		// One of the entries may be this row: decided with the others of its amount.
-		lot := slices.ContainsFunc(entries[k], func(c *candidate) bool { return apart(c.day, r.day) <= 3 })
+		lot := slices.ContainsFunc(entries[k], func(c *candidate) bool { return base.Apart(c.day, r.day) <= 3 })
 		if !lot {
 			for _, c := range same[k] {
 				if d.near(r, c) && len(c.fingerprints) == 0 && !c.locked {
@@ -1085,7 +1086,7 @@ func about(d *importDraft, list []*candidate, claimed map[uuid.UUID]bool) {
 		}
 		for _, c := range list {
 			if c.account != r.account || exact[c.id] || c.tolerance.Amount.IsZero() || !c.simple || c.locked || len(c.fingerprints) > 0 ||
-				c.amount.Currency != r.amount.Currency || c.amount.Amount.Sign() != r.amount.Amount.Sign() || apart(c.day, r.day) > 3 {
+				c.amount.Currency != r.amount.Currency || c.amount.Amount.Sign() != r.amount.Amount.Sign() || base.Apart(c.day, r.day) > 3 {
 				continue
 			}
 			gap, err := minus(*r.amount, c.amount)
@@ -1130,7 +1131,7 @@ func nearHistory(d *importDraft, list []*candidate) {
 		var found *candidate
 		for _, amount := range []string{r.amount.String(), r.moved.String()} {
 			for _, c := range entries[amountKey{account: r.account, amount: amount}] {
-				if apart(c.day, r.day) <= 3 && (found == nil || apart(c.day, r.day) < apart(found.day, r.day)) {
+				if base.Apart(c.day, r.day) <= 3 && (found == nil || base.Apart(c.day, r.day) < base.Apart(found.day, r.day)) {
 					found = c
 				}
 			}
@@ -1186,7 +1187,7 @@ func halvesInBooks(d *importDraft, list []*candidate, claimed map[uuid.UUID]bool
 		opposite := r.moved.Neg()
 		near := func(from []*candidate, fits func(*candidate) bool) (out []*candidate) {
 			for _, c := range from {
-				if c.account != r.account && apart(c.day, r.day) <= 3 && fits(c) {
+				if c.account != r.account && base.Apart(c.day, r.day) <= 3 && fits(c) {
 					out = append(out, c)
 				}
 			}
@@ -1254,7 +1255,7 @@ func halvesInFile(d *importDraft) {
 			if x.Kind == "exchange" {
 				fits = fits && x.At != "" && a.moved.Currency != b.moved.Currency
 			} else {
-				fits = fits && apart(a.day, b.day) <= 3
+				fits = fits && base.Apart(a.day, b.day) <= 3
 			}
 			if fits {
 				if found != nil {
@@ -1313,9 +1314,9 @@ func (d *importDraft) propose(r *importRow, used map[string]uuid.UUID) {
 		r.category = &id
 	}
 	if row.Category != "" {
-		want := labelKey(row.Category)
+		want := base.LabelKey(row.Category)
 		for _, c := range d.ordered {
-			if labelKey(c.Name) == want {
+			if base.LabelKey(c.Name) == want {
 				r.category = &c.ID
 				break
 			}
@@ -1350,7 +1351,7 @@ func (d *importDraft) ruleFor(r *importRow) {
 		if x.Category != nil && x.Sense == "expense" && d.categories[*x.Category].Sense == "income" {
 			continue
 		}
-		if r.account != uuid.Nil() && x.matches(labelKey(x.Text), r.account, *r.amount, r.data.Row.Text, r.data.Row.Payee, r.data.Row.Named) {
+		if r.account != uuid.Nil() && x.matches(base.LabelKey(x.Text), r.account, *r.amount, r.data.Row.Text, r.data.Row.Payee, r.data.Row.Named) {
 			r.rule = &d.own[i]
 			return
 		}
@@ -1387,10 +1388,10 @@ func (s *Service) usedFor(ctx context.Context, tx pgx.Tx, payees []string) (map[
 	rows, err := tx.Query(ctx, `SELECT u.key, l.category_id
 		FROM (SELECT lower(p.name) AS key, (array_agg(o.id ORDER BY o.op_date DESC, o.id DESC))[1] AS last
 		  FROM payee p JOIN operation o ON o.space_id = p.space_id AND o.payee_id = coalesce(p.merged_into, p.id)
-		  WHERE p.space_id = `+curSpace+` AND o.state <> 'cancelled' AND lower(p.name) = ANY($1)`+s.readable("o")+`
+		  WHERE p.space_id = `+base.CurSpace+` AND o.state <> 'cancelled' AND lower(p.name) = ANY($1)`+s.db.Readable("o")+`
 		  GROUP BY lower(p.name)) u
 		CROSS JOIN LATERAL (SELECT count(*) AS n, (array_agg(category_id))[1] AS category_id
-		  FROM split WHERE space_id = `+curSpace+` AND operation_id = u.last) l
+		  FROM split WHERE space_id = `+base.CurSpace+` AND operation_id = u.last) l
 		WHERE l.n = 1 AND l.category_id IS NOT NULL`, payees)
 	if err != nil {
 		return nil, err
@@ -1745,11 +1746,11 @@ func (d *importDraft) save(ctx context.Context, tx pgx.Tx, only map[int]bool) er
 	if _, err := tx.Exec(ctx, `UPDATE import_row r SET account_id = x.account_id, decision = x.decision, reason = x.reason,
 		  targets = x.targets
 		FROM jsonb_to_recordset($2) x(position int, account_id uuid, decision text, reason text, targets uuid[])
-		WHERE r.space_id = `+curSpace+` AND r.import_id = $1 AND r.position = x.position`, d.id, list); err != nil {
+		WHERE r.space_id = `+base.CurSpace+` AND r.import_id = $1 AND r.position = x.position`, d.id, list); err != nil {
 		return err
 	}
 	for _, a := range d.accounts {
-		if _, err := tx.Exec(ctx, "UPDATE import_account SET account_id = $1 WHERE space_id = "+curSpace+
+		if _, err := tx.Exec(ctx, "UPDATE import_account SET account_id = $1 WHERE space_id = "+base.CurSpace+
 			" AND import_id = $2 AND key = $3 AND currency = $4", a.account, d.id, a.key, a.currency); err != nil {
 			return err
 		}

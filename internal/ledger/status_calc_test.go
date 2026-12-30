@@ -6,13 +6,15 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 )
 
 // code is the refusal that err holds, "" for none.
 func code(err error) string {
-	var rule *ErrRule
-	var clash *ErrConflict
+	var rule *terms.ErrRule
+	var clash *terms.ErrConflict
 	switch {
 	case errors.As(err, &rule):
 		return rule.Code
@@ -34,7 +36,7 @@ func francs(t *testing.T, amount string) money.Money {
 }
 
 func TestStepped(t *testing.T) {
-	by, due, later := uuid.NewV7(), Date("2026-03-01"), Date("2026-05-01")
+	by, due, later := uuid.NewV7(), terms.Date("2026-03-01"), terms.Date("2026-05-01")
 	for _, c := range []struct {
 		name, action, before string
 		cur                  Operation
@@ -92,10 +94,10 @@ func TestReamountSides(t *testing.T) {
 			wantBoth = "12"
 		}
 		a, b := francs(t, c.paid), francs(t, wantBoth)
-		if !sameMoney(&next.Amount, &a) || !sameMoney(&next.Splits[0].Amount, &a) || !sameMoney(&both.Amount, &b) {
+		if !base.SameMoney(&next.Amount, &a) || !base.SameMoney(&next.Splits[0].Amount, &a) || !base.SameMoney(&both.Amount, &b) {
 			t.Errorf("%s: %s and %s", c.name, next.Amount, both.Amount)
 		}
-		if old := francs(t, "-10"); !sameMoney(&cur.Splits[0].Amount, &old) {
+		if old := francs(t, "-10"); !base.SameMoney(&cur.Splits[0].Amount, &old) {
 			t.Errorf("%s: the lines of the current operation changed", c.name)
 		}
 	}

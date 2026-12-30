@@ -6,6 +6,8 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -19,11 +21,11 @@ type Right struct {
 
 // Access lists who has which right on an account, for its holders.
 func (s *Service) Access(ctx context.Context, who store.Who, account uuid.UUID) (list []Right, err error) {
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
-		if err := s.require(ctx, tx, account, LevelHolder); err != nil {
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
+		if err := s.db.Require(ctx, tx, account, terms.LevelHolder); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, "SELECT user_id, level FROM account_access WHERE space_id = "+curSpace+
+		rows, err := tx.Query(ctx, "SELECT user_id, level FROM account_access WHERE space_id = "+base.CurSpace+
 			" AND account_id = $1 ORDER BY level DESC, user_id", account)
 		if err != nil {
 			return err
@@ -31,12 +33,12 @@ func (s *Service) Access(ctx context.Context, who store.Who, account uuid.UUID) 
 		list, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (r Right, err error) {
 			var level int
 			err = row.Scan(&r.User, &level)
-			r.Level = levelNames[level]
+			r.Level = terms.LevelNames[level]
 			return r, err
 		})
 		// An account has a holder: nothing to show means there is nothing to see.
 		if err == nil && len(list) == 0 {
-			return ErrNotFound
+			return terms.ErrNotFound
 		}
 		return err
 	})
@@ -45,8 +47,8 @@ func (s *Service) Access(ctx context.Context, who store.Who, account uuid.UUID) 
 
 // SharePreview counts the caller's private payees that sharing the account would make common.
 func (s *Service) SharePreview(ctx context.Context, who store.Who, account uuid.UUID) (payees int, err error) {
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
-		if err := s.require(ctx, tx, account, LevelHolder); err != nil {
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
+		if err := s.db.Require(ctx, tx, account, terms.LevelHolder); err != nil {
 			return err
 		}
 		// A name and the one it was merged into are one payee. A series names one too.
@@ -54,10 +56,10 @@ func (s *Service) SharePreview(ctx context.Context, who store.Who, account uuid.
 			LEFT JOIN (SELECT space_id, account_id, payee_id FROM operation UNION ALL
 			  SELECT space_id, account_id, (template ->> 'payee_id')::uuid FROM schedule) o
 			  ON o.space_id = a.space_id AND o.account_id = a.id
-			LEFT JOIN payee p ON p.space_id = o.space_id AND p.id = o.payee_id AND NOT p.shared AND p.owner_id = `+curUser+`
-			WHERE a.space_id = `+curSpace+` AND a.id = $1 GROUP BY a.id`, account).Scan(&payees)
+			LEFT JOIN payee p ON p.space_id = o.space_id AND p.id = o.payee_id AND NOT p.shared AND p.owner_id = `+base.CurUser+`
+			WHERE a.space_id = `+base.CurSpace+` AND a.id = $1 GROUP BY a.id`, account).Scan(&payees)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNotFound
+			return terms.ErrNotFound
 		}
 		return err
 	})
@@ -67,44 +69,44 @@ func (s *Service) SharePreview(ctx context.Context, who store.Who, account uuid.
 // SetAccess gives a member of the space the level on an account, or removes it with LevelNone.
 // The API asks for a recent verification first.
 func (s *Service) SetAccess(ctx context.Context, who store.Who, account, user uuid.UUID, level int) error {
-	if level < LevelNone || level > LevelHolder {
-		return invalid("level")
+	if level < terms.LevelNone || level > terms.LevelHolder {
+		return base.Invalid("level")
 	}
-	return s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
-		if err := s.require(ctx, tx, account, LevelHolder); err != nil {
+	return s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
+		if err := s.db.Require(ctx, tx, account, terms.LevelHolder); err != nil {
 			return err
 		}
 		var member bool
 		var old int
-		err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM membership WHERE space_id = `+curSpace+` AND user_id = $2),
-			coalesce((SELECT level FROM account_access WHERE space_id = `+curSpace+` AND account_id = $1 AND user_id = $2), 0)`,
+		err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT FROM membership WHERE space_id = `+base.CurSpace+` AND user_id = $2),
+			coalesce((SELECT level FROM account_access WHERE space_id = `+base.CurSpace+` AND account_id = $1 AND user_id = $2), 0)`,
 			account, user).Scan(&member, &old)
 		if err != nil {
 			return err
 		}
 		if !member {
-			return ErrNotFound
+			return terms.ErrNotFound
 		}
 		if old == level {
 			return nil
 		}
 		// Recorded first: a holder who steps down may not write about the account afterwards.
-		action := map[bool]string{true: "delete", false: "update"}[level == LevelNone]
-		err = record(ctx, tx, seq, Change{Object: "access", ID: user, Account: account, Action: action,
-			Before: Right{user, levelNames[old]}, After: Right{user, levelNames[level]}})
+		action := map[bool]string{true: "delete", false: "update"}[level == terms.LevelNone]
+		err = base.Record(ctx, tx, seq, base.Change{Object: "access", ID: user, Account: account, Action: action,
+			Before: Right{user, terms.LevelNames[old]}, After: Right{user, terms.LevelNames[level]}})
 		if err != nil {
 			return err
 		}
-		if level == LevelNone {
-			tag, err := tx.Exec(ctx, "DELETE FROM account_access WHERE space_id = "+curSpace+
+		if level == terms.LevelNone {
+			tag, err := tx.Exec(ctx, "DELETE FROM account_access WHERE space_id = "+base.CurSpace+
 				" AND account_id = $1 AND user_id = $2", account, user)
 			if err == nil && tag.RowsAffected() != 1 {
-				return ErrNotFound
+				return terms.ErrNotFound
 			}
 			return err
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO account_access (space_id, account_id, user_id, level)
-			VALUES (`+curSpace+`, $1, $2, $3)
+			VALUES (`+base.CurSpace+`, $1, $2, $3)
 			ON CONFLICT (space_id, account_id, user_id) DO UPDATE SET level = excluded.level`, account, user, level)
 		return err
 	})
@@ -124,31 +126,31 @@ func (s *Service) SetView(ctx context.Context, who store.Who, views []View) erro
 	seen := map[uuid.UUID]bool{}
 	for i, v := range views {
 		if seen[v.Account] {
-			return invalid("account_id")
+			return base.Invalid("account_id")
 		}
 		seen[v.Account] = true
 		if v.Group != "" {
 			var err error
-			if views[i].Group, err = cleanName(v.Group, "group"); err != nil {
+			if views[i].Group, err = base.CleanName(v.Group, "group"); err != nil {
 				return err
 			}
 		}
 	}
-	return s.write(ctx, who, func(tx pgx.Tx, _ int64) error {
+	return s.db.Write(ctx, who, func(tx pgx.Tx, _ int64) error {
 		// Reset rather than removed: a row also holds the minimum of its account.
 		_, err := tx.Exec(ctx, "UPDATE account_view SET group_name = NULL, position = 0, hidden = false, in_total = NULL"+
-			" WHERE space_id = "+curSpace+" AND user_id = "+curUser)
+			" WHERE space_id = "+base.CurSpace+" AND user_id = "+base.CurUser)
 		if err != nil {
 			return err
 		}
 		for _, v := range views {
-			if err := s.require(ctx, tx, v.Account, LevelBalance); err != nil {
+			if err := s.db.Require(ctx, tx, v.Account, terms.LevelBalance); err != nil {
 				return err
 			}
 			_, err = tx.Exec(ctx, `INSERT INTO account_view (space_id, user_id, account_id, group_name, position, hidden, in_total)
-				VALUES (`+curSpace+`, `+curUser+`, $1, nullif($2, ''), $3, $4,
+				VALUES (`+base.CurSpace+`, `+base.CurUser+`, $1, nullif($2, ''), $3, $4,
 				  -- What the mark says anyway is not a choice: it must follow a mark set later.
-				  nullif($5::boolean, (SELECT pension IS NULL FROM account WHERE space_id = `+curSpace+` AND id = $1)))
+				  nullif($5::boolean, (SELECT pension IS NULL FROM account WHERE space_id = `+base.CurSpace+` AND id = $1)))
 				ON CONFLICT (space_id, user_id, account_id) DO UPDATE SET group_name = excluded.group_name,
 				  position = excluded.position, hidden = excluded.hidden, in_total = excluded.in_total`,
 				v.Account, v.Group, v.Position, v.Hidden, v.InTotal)
@@ -163,24 +165,24 @@ func (s *Service) SetView(ctx context.Context, who store.Who, views []View) erro
 // SetMinimum sets the balance of an account under which who wants to be warned, or removes it with
 // nil (CPT-4). It is personal and leaves no history.
 func (s *Service) SetMinimum(ctx context.Context, who store.Who, account uuid.UUID, minimum *money.Money) error {
-	return s.write(ctx, who, func(tx pgx.Tx, _ int64) error {
-		if err := s.require(ctx, tx, account, LevelBalance); err != nil {
+	return s.db.Write(ctx, who, func(tx pgx.Tx, _ int64) error {
+		if err := s.db.Require(ctx, tx, account, terms.LevelBalance); err != nil {
 			return err
 		}
-		currency, err := accountCurrency(ctx, tx, account)
+		currency, err := base.AccountCurrency(ctx, tx, account)
 		if err != nil {
 			return err
 		}
 		var amount, code *string
 		if minimum != nil {
 			if minimum.Currency != currency {
-				return &ErrRule{Code: "currency_mismatch"}
+				return &terms.ErrRule{Code: "currency_mismatch"}
 			}
 			text := minimum.String()
 			amount, code = &text, &minimum.Currency
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO account_view (space_id, user_id, account_id, minimum, minimum_currency)
-			VALUES (`+curSpace+`, `+curUser+`, $1, $2::text::numeric, $3)
+			VALUES (`+base.CurSpace+`, `+base.CurUser+`, $1, $2::text::numeric, $3)
 			ON CONFLICT (space_id, user_id, account_id) DO UPDATE SET minimum = excluded.minimum,
 			  minimum_currency = excluded.minimum_currency`, account, amount, code)
 		return err
@@ -198,11 +200,11 @@ type Member struct {
 
 // Members lists the people of the space of who.
 func (s *Service) Members(ctx context.Context, who store.Who) (list []Member, err error) {
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT u.id, u.name, m.role, (SELECT max(c.at) FROM change_log c
 			WHERE c.space_id = m.space_id AND c.object = 'recovery' AND c.object_id = m.user_id)
 			FROM membership m JOIN app_user u ON u.id = m.user_id
-			WHERE m.space_id = `+curSpace+` ORDER BY u.name, u.id`)
+			WHERE m.space_id = `+base.CurSpace+` ORDER BY u.name, u.id`)
 		if err != nil {
 			return err
 		}

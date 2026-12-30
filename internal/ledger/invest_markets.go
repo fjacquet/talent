@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/fjacquet/talent/internal/invest"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/quotes"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -157,13 +158,13 @@ func marketViews(list []index, closes map[string][]quotes.Close, today string) [
 // never waits for the source.
 func (s *Service) Markets(ctx context.Context, who store.Who) (Markets, error) {
 	out := Markets{Markets: []Market{}}
-	err := s.read(ctx, who, func(tx pgx.Tx) error {
+	err := s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		var member bool
 		if err := tx.QueryRow(ctx, "SELECT is_member()").Scan(&member); err != nil {
 			return err
 		}
 		if !member {
-			return ErrNotFound
+			return terms.ErrNotFound
 		}
 		return nil
 	})
@@ -193,11 +194,11 @@ func (s *Service) RefreshMarkets() {
 		defer cancel()
 		// A refusal of the securities holds for the indices; theirs does not stop the securities.
 		var stopped bool
-		err := s.db.Read(ctx, store.Who{}, func(tx pgx.Tx) error {
+		err := s.db.ReadUntranslated(ctx, store.Who{}, func(tx pgx.Tx) error {
 			return tx.QueryRow(ctx, "SELECT quote_stopped($1::text::date)", day).Scan(&stopped)
 		})
 		if err == nil && !stopped {
-			got, err = askIndices(ctx, s.Quotes, s.indices, s.now())
+			got, err = askIndices(ctx, s.Quotes, s.indices, s.db.Now())
 		}
 		if err != nil && s.Log != nil {
 			s.Log.Warn("markets", "error", err)

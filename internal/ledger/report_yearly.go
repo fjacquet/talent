@@ -7,6 +7,8 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
 )
@@ -18,9 +20,9 @@ const yearPayees = 5
 
 // YearAccount is an account that the year names.
 type YearAccount struct {
-	ID     uuid.UUID `json:"id"`
-	Name   string    `json:"name"`
-	Opened Date      `json:"opened_on"`
+	ID     uuid.UUID  `json:"id"`
+	Name   string     `json:"name"`
+	Opened terms.Date `json:"opened_on"`
 }
 
 // YearPension is a pension account left out of the total, at both ends of the year.
@@ -35,10 +37,10 @@ type YearPension struct {
 type YearReport struct {
 	Year int `json:"year"`
 	// Provisional: the year is not over, and Day is today.
-	Provisional bool    `json:"provisional"`
-	Day         Date    `json:"day"`
-	Years       []int   `json:"years"`
-	Flows       Summary `json:"flows"`
+	Provisional bool       `json:"provisional"`
+	Day         terms.Date `json:"day"`
+	Years       []int      `json:"years"`
+	Flows       Summary    `json:"flows"`
 	// Categories is the year by category; Before, the year before, absent when the books do not hold the
 	// whole of it.
 	Categories SpendingReport  `json:"categories"`
@@ -81,7 +83,7 @@ func chooseYear(accounts []yearAccount, asked int, today time.Time) (year int, y
 		}
 	}
 	if year < first || year > today.Year() {
-		return 0, nil, invalid("year")
+		return 0, nil, base.Invalid("year")
 	}
 	for y := first; y <= today.Year(); y++ {
 		years = append(years, y)
@@ -93,7 +95,7 @@ func chooseYear(accounts []yearAccount, asked int, today time.Time) (year int, y
 // when that one is whole, and the pensions left out of the total. None is an empty list.
 func named(accounts []yearAccount, year int, today time.Time, complete bool) (started, before []YearAccount, pensions []YearPension) {
 	started, before, pensions = []YearAccount{}, []YearAccount{}, []YearPension{}
-	prefix, firstDay := strconv.Itoa(year), Date(strconv.Itoa(year-1)+"-01-01")
+	prefix, firstDay := strconv.Itoa(year), terms.Date(strconv.Itoa(year-1)+"-01-01")
 	for _, a := range accounts {
 		if (a.total || a.retirement) && string(a.Opened)[:4] == prefix && string(a.Opened) <= today.Format(time.DateOnly) {
 			started = append(started, a.YearAccount)
@@ -126,14 +128,14 @@ func (s *Service) Year(ctx context.Context, who store.Who, year int) (out YearRe
 	var today time.Time
 	complete := false
 	out.Pension, out.Started, out.BeforeStarted = []YearPension{}, []YearAccount{}, []YearAccount{}
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
-		if today, err = s.today(ctx, tx); err != nil {
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
+		if today, err = s.db.Today(ctx, tx); err != nil {
 			return err
 		}
 		// The opening day answers only to who reads the account.
 		rows, err := tx.Query(ctx, "SELECT a.id, a.name, p.opening_date::text, "+inTotal+", a.pension IS NOT NULL"+counted+
-			" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id WHERE a.space_id = "+curSpace+
-			s.atRead()+" ORDER BY a.name, a.id")
+			" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id WHERE a.space_id = "+base.CurSpace+
+			s.db.AtRead()+" ORDER BY a.name, a.id")
 		if err != nil {
 			return err
 		}
@@ -149,10 +151,10 @@ func (s *Service) Year(ctx context.Context, who store.Who, year int) (out YearRe
 			return err
 		}
 		// The year before is whole when an account was open on its first day.
-		firstDay := Date(strconv.Itoa(year-1) + "-01-01")
+		firstDay := terms.Date(strconv.Itoa(year-1) + "-01-01")
 		rows, err = tx.Query(ctx, "SELECT EXISTS (SELECT"+counted+
-			" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id WHERE a.space_id = "+curSpace+
-			s.atRead()+" AND p.opening_date <= $1::text::date)", string(firstDay))
+			" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id WHERE a.space_id = "+base.CurSpace+
+			s.db.AtRead()+" AND p.opening_date <= $1::text::date)", string(firstDay))
 		if err != nil {
 			return err
 		}
@@ -167,11 +169,11 @@ func (s *Service) Year(ctx context.Context, who store.Who, year int) (out YearRe
 	}
 
 	out.Year, out.Provisional = year, year == today.Year()
-	span := func(y int) (Date, Date) {
-		return Date(strconv.Itoa(y) + "-01-01"), Date(strconv.Itoa(y) + "-12-31")
+	span := func(y int) (terms.Date, terms.Date) {
+		return terms.Date(strconv.Itoa(y) + "-01-01"), terms.Date(strconv.Itoa(y) + "-12-31")
 	}
 	from, to := span(year)
-	eve := Date(strconv.Itoa(year-1) + "-12-31")
+	eve := terms.Date(strconv.Itoa(year-1) + "-12-31")
 	out.Day = to
 	// As the net worth page asks them: with no day asked for, what is dated up to tomorrow counts.
 	end := NetWorthQuery{From: to, To: to, Step: "day"}

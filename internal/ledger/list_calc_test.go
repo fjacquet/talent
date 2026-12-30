@@ -4,10 +4,14 @@ import (
 	"strings"
 	"testing"
 	"uuid"
+
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 )
 
 func TestListQuery(t *testing.T) {
-	s := &Service{SkipAccessChecks: true}
+	set := &base.Settings{SkipAccessChecks: true}
+	s := &Service{Settings: set, db: base.New(nil, nil, set)}
 	category, budget := uuid.NewV7(), uuid.NewV7()
 
 	f := ListFilter{From: "2026-01-01", Category: &category, Budget: &budget, State: "planned", Text: "a", OrAmount: "5"}
@@ -35,7 +39,7 @@ func TestListQuery(t *testing.T) {
 		{ListFilter{Cursor: "x"}, "cursor"},
 	} {
 		_, err := s.listQuery(c.f)
-		rule, ok := err.(*ErrRule)
+		rule, ok := err.(*terms.ErrRule)
 		if !ok || rule.Field != c.field {
 			t.Errorf("%+v: %v, want %s", c.f, err, c.field)
 		}

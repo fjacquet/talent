@@ -11,6 +11,8 @@ import (
 
 	"github.com/cockroachdb/apd/v3"
 	"github.com/fjacquet/talent/internal/invest"
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -21,7 +23,7 @@ import (
 
 // Situation is that change, over the accounts of the net worth.
 type Situation struct {
-	Since      Date            `json:"since"`
+	Since      terms.Date      `json:"since"`
 	Currencies []SituationLine `json:"currencies"`
 	// LeftOut counts the accounts of the total seen at the balance level only.
 	LeftOut int `json:"left_out"`
@@ -99,7 +101,7 @@ func changes(then, now []part) []SituationLine {
 	// A holding left aside takes the money it moved with it.
 	leave := func(p part) {
 		if p.money != nil {
-			add(p.paidIn, p.money, sum.Sub)
+			add(p.paidIn, p.money, base.Sum.Sub)
 		}
 	}
 	// why says what left a holding aside: an entry by hand, or the want of a price. A swap passes value
@@ -144,12 +146,12 @@ func changes(then, now []part) []SituationLine {
 			leave(p)
 			of(p.currency).unpriced++
 		default:
-			add(p.currency, p.amount, sum.Add)
+			add(p.currency, p.amount, base.Sum.Add)
 			if there {
-				add(old.currency, old.amount, sum.Sub)
+				add(old.currency, old.amount, base.Sum.Sub)
 			} else if p.opening != nil {
 				// An account opened since: its opening balance is no gain.
-				add(p.currency, p.opening, sum.Sub)
+				add(p.currency, p.opening, base.Sum.Sub)
 				of(p.currency).accounts++
 			}
 		}
@@ -185,7 +187,7 @@ type movement struct {
 // situationSince is the same day of the month before today, or first, the day the first account was open,
 // when that is later, and today at most.
 func situationSince(today, first time.Time) time.Time {
-	since := addMonths(today, -1)
+	since := base.AddMonths(today, -1)
 	if first.After(since) {
 		since = first
 	}
@@ -209,7 +211,7 @@ func (s *Service) paid(ctx context.Context, tx pgx.Tx, open map[uuid.UUID][2]str
 	rows, err := tx.Query(ctx, `SELECT t.id::text, coalesce(t.swap_id::text, ''), o.amount::text FROM trade t
 		LEFT JOIN operation o ON o.space_id = t.space_id AND o.id = t.operation_id AND t.kind IN ('buy', 'sell')
 		  AND o.state = 'posted' AND o.op_date <= $2::date AND (o.op_date > $3::date OR t.account_id = ANY($4))
-		WHERE t.space_id = `+curSpace+s.readable("t")+` AND t.account_id = ANY($1) AND NOT t.cancelled
+		WHERE t.space_id = `+base.CurSpace+s.db.Readable("t")+` AND t.account_id = ANY($1) AND NOT t.cancelled
 		AND (o.id IS NOT NULL OR t.swap_id IS NOT NULL)`, all, upTo, since, added)
 	if err != nil {
 		return nil, err
@@ -264,7 +266,7 @@ func holdingParts(open map[uuid.UUID][2]string, of map[uuid.UUID][]*held, curren
 					if p.money == nil {
 						p.money = new(apd.Decimal)
 					}
-					_, _ = sum.Add(p.money, p.money, m.money)
+					_, _ = base.Sum.Add(p.money, p.money, m.money)
 				}
 			}
 			now = append(now, p)
@@ -281,20 +283,20 @@ func holdingParts(open map[uuid.UUID][2]string, of map[uuid.UUID][]*held, curren
 // of the net worth; an account closed before is on neither side.
 func (s *Service) Situation(ctx context.Context, who store.Who) (out Situation, err error) {
 	out.Currencies = []SituationLine{}
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
-		today, err := s.today(ctx, tx)
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
+		today, err := s.db.Today(ctx, tx)
 		if err != nil {
 			return err
 		}
 		var first time.Time
 		err = tx.QueryRow(ctx, "SELECT coalesce(min(p.opening_date), $1::date)"+counted+
-			" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id"+scope(2)+s.atRead()+
-			" AND (a.closed_at IS NULL OR "+closedOn+" > $3::date)", today, nil, addMonths(today, -1)).Scan(&first)
+			" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id"+scope(2)+s.db.AtRead()+
+			" AND (a.closed_at IS NULL OR "+closedOn+" > $3::date)", today, nil, base.AddMonths(today, -1)).Scan(&first)
 		if err != nil {
 			return err
 		}
 		since := situationSince(today, first)
-		out.Since = Date(since.Format(time.DateOnly))
+		out.Since = terms.Date(since.Format(time.DateOnly))
 		if out.LeftOut, err = leftOut(ctx, tx, since, NetWorthQuery{}); err != nil {
 			return err
 		}

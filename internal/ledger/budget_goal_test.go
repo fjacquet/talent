@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/cockroachdb/apd/v3"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 )
 
@@ -20,7 +21,7 @@ func TestShareOut(t *testing.T) {
 		return m
 	}
 	// A goal of 1000 due in three months, with what is set aside ("" for none).
-	goal := func(aside string, due Date) Goal {
+	goal := func(aside string, due terms.Date) Goal {
 		g := Goal{Target: chf("1000")}
 		if aside != "" {
 			m := chf(aside)
@@ -49,7 +50,7 @@ func TestShareOut(t *testing.T) {
 		}
 		return out
 	}
-	due := Date("2026-07-15")
+	due := terms.Date("2026-07-15")
 	for _, c := range []struct {
 		name, balance, past string
 		goals               []Goal
@@ -109,7 +110,7 @@ func TestShareOut(t *testing.T) {
 // is found again after a short month.
 func TestProvisionReckoning(t *testing.T) {
 	today := time.Date(2026, 4, 15, 0, 0, 0, 0, time.UTC)
-	due := Date("2026-07-15")
+	due := terms.Date("2026-07-15")
 	for currency, want := range map[string]string{"JPY": "334", "KWD": "333.334"} {
 		target, err := money.Parse("1000", currency)
 		if err != nil {

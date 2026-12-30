@@ -6,6 +6,8 @@ import (
 	"slices"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -25,8 +27,8 @@ type tradeUndo struct {
 
 // isTradeAction reports that the action seq wrote a movement.
 func isTradeAction(ctx context.Context, tx pgx.Tx, seq int64) (yes bool, err error) {
-	err = tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM change_log WHERE space_id = "+curSpace+
-		" AND seq = $1 AND author = "+curUser+" AND object = 'trade')", seq).Scan(&yes)
+	err = tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM change_log WHERE space_id = "+base.CurSpace+
+		" AND seq = $1 AND author = "+base.CurUser+" AND object = 'trade')", seq).Scan(&yes)
 	return yes, err
 }
 
@@ -44,7 +46,7 @@ type loggedObjects struct {
 func readLogged(ctx context.Context, tx pgx.Tx, seq int64, object string) (out loggedObjects, err error) {
 	out = loggedObjects{before: map[uuid.UUID][]byte{}, after: map[uuid.UUID][]byte{}, versions: map[uuid.UUID]int{}}
 	rows, err := tx.Query(ctx, `SELECT object_id, account_id, action, version, before::text, after::text, action_ref
-		FROM change_log WHERE space_id = `+curSpace+` AND seq = $1 AND author = `+curUser+` AND object = $2
+		FROM change_log WHERE space_id = `+base.CurSpace+` AND seq = $1 AND author = `+base.CurUser+` AND object = $2
 		ORDER BY object_id`, seq, object)
 	if err != nil {
 		return out, err
@@ -92,7 +94,7 @@ func stillLeft(ctx context.Context, tx pgx.Tx, object string, id uuid.UUID, curr
 	there, left bool) (latest int, same bool, err error) {
 	switch {
 	case !left && !there:
-		err = tx.QueryRow(ctx, "SELECT max(version) FROM change_log WHERE space_id = "+curSpace+
+		err = tx.QueryRow(ctx, "SELECT max(version) FROM change_log WHERE space_id = "+base.CurSpace+
 			" AND object = $1 AND object_id = $2", object, id).Scan(&current)
 	case !left || !there:
 		return 0, false, err
@@ -214,7 +216,7 @@ func (s *Service) checkTrade(ctx context.Context, tx pgx.Tx, seq int64) (p UndoP
 	}
 	// last_undoable answers only what the caller may still edit: this says it again.
 	for _, account := range moves.accounts {
-		if err := s.require(ctx, tx, account, LevelEdit); err != nil {
+		if err := s.db.Require(ctx, tx, account, terms.LevelEdit); err != nil {
 			return p, u, err
 		}
 	}
@@ -253,7 +255,7 @@ func (s *Service) checkTrade(ctx context.Context, tx pgx.Tx, seq int64) (p UndoP
 		u.operations = append(u.operations, step)
 	}
 	var closed bool
-	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM account WHERE space_id = "+curSpace+
+	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM account WHERE space_id = "+base.CurSpace+
 		" AND id = ANY($1) AND closed_at IS NOT NULL)", slices.Concat(moves.accounts, ops.accounts)).Scan(&closed); err != nil {
 		return p, u, err
 	}

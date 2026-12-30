@@ -6,6 +6,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 )
 
@@ -19,8 +20,8 @@ func chf(t *testing.T, amount string) money.Money {
 }
 
 func TestTaxYears(t *testing.T) {
-	accounts := []taxAccountRow{{Opened: "2028-06-01", Private: true, Level: LevelRead},
-		{Opened: "2000-01-01", Private: false, Level: LevelBalance}}
+	accounts := []taxAccountRow{{Opened: "2028-06-01", Private: true, Level: terms.LevelRead},
+		{Opened: "2000-01-01", Private: false, Level: terms.LevelBalance}}
 	for _, c := range []struct {
 		today     string
 		asked     int
@@ -47,10 +48,10 @@ func TestTaxYears(t *testing.T) {
 
 func TestTaxAccountsOfTheYear(t *testing.T) {
 	row := func(name string, level int, opened, closed string) taxAccountRow {
-		return taxAccountRow{ID: uuid.NewV7(), Name: name, Level: level, Opened: opened, Closed: closed, Private: level > LevelBalance}
+		return taxAccountRow{ID: uuid.NewV7(), Name: name, Level: level, Opened: opened, Closed: closed, Private: level > terms.LevelBalance}
 	}
-	accounts := []taxAccountRow{row("whole", LevelRead, "2029-01-01", ""), row("late", LevelRead, "2030-03-01", ""),
-		row("gone", LevelRead, "2028-01-01", "2029-12-31"), row("balance", LevelBalance, "", "")}
+	accounts := []taxAccountRow{row("whole", terms.LevelRead, "2029-01-01", ""), row("late", terms.LevelRead, "2030-03-01", ""),
+		row("gone", terms.LevelRead, "2028-01-01", "2029-12-31"), row("balance", terms.LevelBalance, "", "")}
 	ids, open, m := taxScope(accounts, false, "2030-01-01", "2030-12-31")
 	if len(ids) != 3 || len(open) != 2 || len(m.Late) != 1 || m.Late[0].Name != "late" || len(m.BalanceOnly) != 1 {
 		t.Errorf("ids %d, open %d, %+v", len(ids), len(open), m)
@@ -113,7 +114,7 @@ func TestTaxSecurities(t *testing.T) {
 	account := uuid.NewV7()
 	h := Holding{ID: uuid.NewV7(), Account: account, Name: "Fund", Nature: "security", Currency: "CHF"}
 	old := Holding{ID: uuid.NewV7(), Account: account, Name: "Sold before", Nature: "security", Currency: "CHF"}
-	trade := func(h Holding, day Date, kind, quantity, amount string) Trade {
+	trade := func(h Holding, day terms.Date, kind, quantity, amount string) Trade {
 		return Trade{ID: uuid.NewV7(), Holding: h.ID, Day: day, Kind: kind, Quantity: quantity, Amount: chf(t, amount), Fee: chf(t, "0")}
 	}
 	trades := []Trade{trade(old, "2028-01-10", "buy", "1", "10"), trade(old, "2028-02-10", "sell", "1", "11"),

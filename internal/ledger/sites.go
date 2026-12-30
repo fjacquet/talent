@@ -12,11 +12,12 @@ import (
 	"unicode"
 	"uuid"
 
-	"github.com/jackc/pgx/v5"
-	"go.yaml.in/yaml/v3"
-
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/logo"
 	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5"
+	"go.yaml.in/yaml/v3"
 )
 
 // The sites and logos of merchants. A name can be that of a person: it is turned into an address here
@@ -36,7 +37,7 @@ func (s *Service) UseMerchants(file []byte) error {
 			continue
 		}
 		name, site, _ := strings.Cut(line, ";")
-		key := labelKey(name)
+		key := base.LabelKey(name)
 		clean, err := logo.Site(site)
 		if key == "" || err != nil || seen[key] {
 			return fmt.Errorf("line %d: want a name, once, and a site: \"name;www.example.org\"", i+1)
@@ -89,7 +90,7 @@ func personLike(name string) bool {
 	capitals := strings.ContainsFunc(name, unicode.IsUpper)
 	n := 0
 	for _, w := range strings.FieldsFunc(name, func(r rune) bool { return unicode.IsSpace(r) || r == ',' }) {
-		parts := strings.Fields(labelKey(w))
+		parts := strings.Fields(base.LabelKey(w))
 		switch {
 		case slices.ContainsFunc(parts, func(p string) bool { return trade[p] }):
 			return false
@@ -132,7 +133,7 @@ func sitesFor(merchants []merchant, name string, seen []seenIn, transfer bool) (
 	if m := address.FindStringSubmatch(name); m != nil && !mail {
 		add(strings.TrimRight(m[2], "."))
 	}
-	key := labelKey(name)
+	key := base.LabelKey(name)
 	for _, m := range merchants {
 		if strings.Contains(" "+key+" ", " "+m.name+" ") {
 			add(m.site)
@@ -169,7 +170,7 @@ func sitesFor(merchants []merchant, name string, seen []seenIn, transfer bool) (
 
 // Titled says whether the titles of a page hold all the words.
 func Titled(titles, words []string) bool {
-	all := " " + labelKey(strings.Join(titles, " ")) + " "
+	all := " " + base.LabelKey(strings.Join(titles, " ")) + " "
 	return !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(all, " "+w+" ") })
 }
 
@@ -233,7 +234,7 @@ func seenAs(categories map[uuid.UUID]markedCategory, id uuid.UUID) (seenIn, bool
 func merchantNames(categories map[uuid.UUID]markedCategory, payees []payeeUse, known []knownName) map[string]logoName {
 	names := map[string]logoName{}
 	for _, p := range payees {
-		key := labelKey(p.name)
+		key := base.LabelKey(p.name)
 		n, there := names[key]
 		if !there {
 			n.w = Wanted{Key: key, Name: p.name}
@@ -314,13 +315,13 @@ func (s *Service) LogoWanted(ctx context.Context, who store.Who) (out []Wanted, 
 	var payees []payeeUse
 	var known []knownName
 	var kept map[string]keptSite
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		var member bool
 		if err := tx.QueryRow(ctx, "SELECT is_member()").Scan(&member); err != nil {
 			return err
 		}
 		if !member {
-			return ErrNotFound
+			return terms.ErrNotFound
 		}
 		var err error
 		if categories, err = markedCategories(ctx, tx); err != nil {
@@ -342,7 +343,7 @@ func (s *Service) LogoWanted(ctx context.Context, who store.Who) (out []Wanted, 
 }
 
 func markedCategories(ctx context.Context, tx pgx.Tx) (map[uuid.UUID]markedCategory, error) {
-	rows, err := tx.Query(ctx, "SELECT id, parent_id, shops, people FROM category WHERE space_id = "+curSpace)
+	rows, err := tx.Query(ctx, "SELECT id, parent_id, shops, people FROM category WHERE space_id = "+base.CurSpace)
 	if err != nil {
 		return nil, err
 	}
@@ -366,9 +367,9 @@ func (s *Service) payeeUses(ctx context.Context, tx pgx.Tx) ([]payeeUse, error) 
 		  coalesce(bool_or(l.kind = 'transfer'), false),
 		  coalesce(bool_or(l.kind = 'category' AND l.category_id IS NULL), false)
 		FROM payee p
-		JOIN operation o ON o.space_id = p.space_id AND o.payee_id = p.id AND o.state <> 'cancelled' `+s.readable("o")+`
+		JOIN operation o ON o.space_id = p.space_id AND o.payee_id = p.id AND o.state <> 'cancelled' `+s.db.Readable("o")+`
 		LEFT JOIN split l ON l.space_id = o.space_id AND l.operation_id = o.id
-		WHERE p.space_id = `+curSpace+` AND (p.shared OR p.owner_id = `+curUser+`)
+		WHERE p.space_id = `+base.CurSpace+` AND (p.shared OR p.owner_id = `+base.CurUser+`)
 		GROUP BY p.space_id, p.id ORDER BY count(DISTINCT o.id) DESC, p.name, p.id`)
 	if err != nil {
 		return nil, err
@@ -380,7 +381,7 @@ func (s *Service) payeeUses(ctx context.Context, tx pgx.Tx) ([]payeeUse, error) 
 }
 
 func knownNamesOf(ctx context.Context, tx pgx.Tx) ([]knownName, error) {
-	rows, err := tx.Query(ctx, "SELECT label, written, sense, category_id FROM known_label WHERE space_id = "+curSpace+
+	rows, err := tx.Query(ctx, "SELECT label, written, sense, category_id FROM known_label WHERE space_id = "+base.CurSpace+
 		" AND kind = 'name' ORDER BY position, label")
 	if err != nil {
 		return nil, err
@@ -392,7 +393,7 @@ func knownNamesOf(ctx context.Context, tx pgx.Tx) ([]knownName, error) {
 }
 
 func keptSites(ctx context.Context, tx pgx.Tx) (map[string]keptSite, error) {
-	rows, err := tx.Query(ctx, "SELECT label, coalesce(site, ''), image IS NOT NULL FROM known_site WHERE space_id = "+curSpace)
+	rows, err := tx.Query(ctx, "SELECT label, coalesce(site, ''), image IS NOT NULL FROM known_site WHERE space_id = "+base.CurSpace)
 	if err != nil {
 		return nil, err
 	}
@@ -418,25 +419,25 @@ type LogoChoice struct {
 // ChooseLogos gives the payees their logo, and keeps for the family what is the family's: nothing of a
 // payee that only the caller sees is written where others read.
 func (s *Service) ChooseLogos(ctx context.Context, who store.Who, choices []LogoChoice) error {
-	return translate(s.db.Write(ctx, who, func(tx pgx.Tx) error {
+	return base.Translate(s.db.WriteUnnumbered(ctx, who, func(tx pgx.Tx) error {
 		var member bool
 		if err := tx.QueryRow(ctx, "SELECT is_member()").Scan(&member); err != nil {
 			return err
 		}
 		if !member {
-			return ErrNotFound
+			return terms.ErrNotFound
 		}
 		batch := &pgx.Batch{}
 		for _, c := range choices {
 			if c.Site == "" {
-				batch.Queue("UPDATE payee SET site_refused = true WHERE space_id = "+curSpace+" AND id IN ("+seenPayee+ownName+
+				batch.Queue("UPDATE payee SET site_refused = true WHERE space_id = "+base.CurSpace+" AND id IN ("+seenPayee+ownName+
 					" AND id = ANY($1))", c.Payees)
 			} else {
-				batch.Queue("INSERT INTO logo (space_id, id, payee_id, site, image) SELECT "+curSpace+", uuidv7(), id, $2, $3 FROM ("+
+				batch.Queue("INSERT INTO logo (space_id, id, payee_id, site, image) SELECT "+base.CurSpace+", uuidv7(), id, $2, $3 FROM ("+
 					seenPayee+ownName+" AND id = ANY($1)) p ON CONFLICT (space_id, payee_id) DO NOTHING", c.Payees, c.Site, c.Image)
 			}
 			if c.Family {
-				batch.Queue("INSERT INTO known_site (space_id, label, site, image) VALUES ("+curSpace+
+				batch.Queue("INSERT INTO known_site (space_id, label, site, image) VALUES ("+base.CurSpace+
 					", $1, nullif($2, ''), $3) ON CONFLICT (space_id, label) DO UPDATE SET site = excluded.site, image = excluded.image",
 					c.Key, c.Site, c.Image)
 			}
@@ -449,11 +450,11 @@ func (s *Service) ChooseLogos(ctx context.Context, who store.Who, choices []Logo
 func takeKnownLogos(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, names []string) error {
 	keys, chains := make([]string, len(names)), make([]string, len(names))
 	for i, name := range names {
-		keys[i], chains[i] = labelKey(name), cleanKey(name)
+		keys[i], chains[i] = base.LabelKey(name), cleanKey(name)
 	}
 	_, err := tx.Exec(ctx, `INSERT INTO logo (space_id, id, payee_id, site, image)
 		SELECT k.space_id, uuidv7(), x.id, k.site, k.image FROM unnest($1::uuid[], $2::text[], $3::text[]) x(id, label, chain)
-		JOIN LATERAL (SELECT * FROM known_site WHERE space_id = `+curSpace+` AND label IN (x.label, x.chain)
+		JOIN LATERAL (SELECT * FROM known_site WHERE space_id = `+base.CurSpace+` AND label IN (x.label, x.chain)
 		  ORDER BY label <> x.label LIMIT 1) k ON k.image IS NOT NULL`, ids, keys, chains)
 	return err
 }
@@ -463,8 +464,8 @@ const sitesFile = "sites.yaml"
 
 func (s *Service) exportSites(ctx context.Context, who store.Who) (text []byte, err error) {
 	sites := map[string]string{}
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, "SELECT label, site FROM known_site WHERE space_id = "+curSpace+" AND site IS NOT NULL")
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, "SELECT label, site FROM known_site WHERE space_id = "+base.CurSpace+" AND site IS NOT NULL")
 		if err != nil {
 			return err
 		}
@@ -485,13 +486,13 @@ func (s *Service) exportSites(ctx context.Context, who store.Who) (text []byte, 
 func readSites(text string) (labels, sites []string, err error) {
 	m := map[string]string{}
 	if yaml.Unmarshal([]byte(text), &m) != nil {
-		return nil, nil, invalid("sites")
+		return nil, nil, base.Invalid("sites")
 	}
 	seen := map[string]bool{}
 	for _, name := range slices.Sorted(maps.Keys(m)) {
-		key, site := labelKey(name), ""
-		if site, err = logo.Site(m[name]); err != nil || key == "" || len([]rune(key)) > maxLabel {
-			return nil, nil, invalid("sites")
+		key, site := base.LabelKey(name), ""
+		if site, err = logo.Site(m[name]); err != nil || key == "" || len([]rune(key)) > base.MaxLabel {
+			return nil, nil, base.Invalid("sites")
 		}
 		if !seen[key] {
 			seen[key] = true
@@ -504,7 +505,7 @@ func readSites(text string) (labels, sites []string, err error) {
 // importSites keeps the picture of a name whose site does not change; a search fetches the others.
 func importSites(ctx context.Context, tx pgx.Tx, labels, sites []string) error {
 	_, err := tx.Exec(ctx, `INSERT INTO known_site (space_id, label, site)
-		SELECT `+curSpace+`, l, s FROM unnest($1::text[], $2::text[]) x(l, s)
+		SELECT `+base.CurSpace+`, l, s FROM unnest($1::text[], $2::text[]) x(l, s)
 		ON CONFLICT (space_id, label) DO UPDATE SET site = excluded.site,
 		  image = CASE WHEN known_site.site = excluded.site THEN known_site.image END`, labels, sites)
 	return err

@@ -10,10 +10,11 @@ import (
 	"strings"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
+	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
 	"go.yaml.in/yaml/v3"
-
-	"github.com/fjacquet/talent/internal/store"
 )
 
 //go:embed categories.yaml
@@ -51,7 +52,7 @@ func (c startingCategory) in(language string) string {
 
 // called tells whether name is that of the category, in any language.
 func (c startingCategory) called(name string) bool {
-	return slices.ContainsFunc(Languages, func(l string) bool { return c.in(l) == name })
+	return slices.ContainsFunc(terms.Languages, func(l string) bool { return c.in(l) == name })
 }
 
 // UseCategories replaces the starting categories by those of a file.
@@ -103,7 +104,7 @@ func completeCategories(file []byte) ([]startingCategory, error) {
 			c.Withholding = d.Withholding
 		}
 		for _, name := range []*string{&c.Name, &c.EN, &c.DE, &c.IT} {
-			if *name, err = cleanName(*name, "name"); err != nil {
+			if *name, err = base.CleanName(*name, "name"); err != nil {
 				return nil, fmt.Errorf("category %d: name: %w", i+1, err)
 			}
 		}
@@ -140,11 +141,11 @@ func readCategories(file []byte) ([]startingCategory, error) {
 // namesOf gives the names of the starting category called name, by language; nil for any other name.
 func (s *Service) namesOf(name string) map[string]string {
 	// One language after the other: a French name wins over the same word elsewhere.
-	for _, language := range Languages {
+	for _, language := range terms.Languages {
 		for _, x := range s.starting {
 			if x.in(language) == name {
 				names := map[string]string{}
-				for _, l := range Languages {
+				for _, l := range terms.Languages {
 					names[l] = x.in(l)
 				}
 				return names
@@ -194,7 +195,7 @@ func (s *Service) fixed(categories []Category) map[uuid.UUID]bool {
 func (s *Service) marked(mark func(startingCategory) *bool) (names []string) {
 	for _, c := range s.starting {
 		if m := mark(c); m != nil && *m {
-			for _, l := range Languages {
+			for _, l := range terms.Languages {
 				names = append(names, strings.ToLower(c.in(l)))
 			}
 		}
@@ -204,12 +205,12 @@ func (s *Service) marked(mark func(startingCategory) *bool) (names []string) {
 
 // SeedCategories gives a space without any category the starting ones, in one of Languages.
 func (s *Service) SeedCategories(ctx context.Context, who store.Who, language string) error {
-	if !slices.Contains(Languages, language) {
-		return invalid("language")
+	if !slices.Contains(terms.Languages, language) {
+		return base.Invalid("language")
 	}
-	return s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	return s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		var some bool
-		err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM category WHERE space_id = "+curSpace+")").Scan(&some)
+		err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM category WHERE space_id = "+base.CurSpace+")").Scan(&some)
 		if err != nil || some {
 			return err
 		}
@@ -229,7 +230,7 @@ func (s *Service) SeedCategories(ctx context.Context, who store.Who, language st
 // markCategory sets on a category made from a file what the search for logos asks of it. The marks stay
 // with the category when it is renamed; one that a person makes has none.
 func markCategory(ctx context.Context, tx pgx.Tx, id uuid.UUID, from startingCategory) error {
-	_, err := tx.Exec(ctx, "UPDATE category SET shops = $2, people = $3 WHERE space_id = "+curSpace+" AND id = $1",
+	_, err := tx.Exec(ctx, "UPDATE category SET shops = $2, people = $3 WHERE space_id = "+base.CurSpace+" AND id = $1",
 		id, from.Shops != nil && *from.Shops, from.People != nil && *from.People)
 	return err
 }

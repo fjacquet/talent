@@ -13,6 +13,8 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/invest"
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/quotes"
 	"github.com/fjacquet/talent/internal/store"
@@ -23,7 +25,7 @@ import (
 // the books: the server writes them for nobody, without next_seq, and they leave no history.
 
 // ErrQuotesRefused: the source refused or is down, and nothing is asked of it until tomorrow.
-var ErrQuotesRefused = conflict("quotes_refused")
+var ErrQuotesRefused = base.Conflict("quotes_refused")
 
 // QuoteChoices bounds the listings that one person makes the server ask for: chosen or searched in an
 // hour, or brought by an export.
@@ -36,7 +38,7 @@ var quoteSymbol = regexp.MustCompile(`^[A-Z0-9^][A-Z0-9.=^-]{0,30}$`)
 func cleanQuoteSymbol(s string) (string, error) {
 	s = strings.ToUpper(strings.TrimSpace(s))
 	if s != "" && s != "-" && !quoteSymbol.MatchString(s) {
-		return "", invalid("quote_symbol")
+		return "", base.Invalid("quote_symbol")
 	}
 	return s, nil
 }
@@ -44,8 +46,8 @@ func cleanQuoteSymbol(s string) (string, error) {
 // changeQuotes drops what the former listing of a holding gave, save what was dismissed, and lets the
 // new one be asked even if the position was today.
 func changeQuotes(ctx context.Context, tx pgx.Tx, holding uuid.UUID) error {
-	for _, sql := range []string{"DELETE FROM quote WHERE space_id = " + curSpace + " AND holding_id = $1",
-		"DELETE FROM quote_split WHERE space_id = " + curSpace + " AND holding_id = $1 AND NOT dismissed",
+	for _, sql := range []string{"DELETE FROM quote WHERE space_id = " + base.CurSpace + " AND holding_id = $1",
+		"DELETE FROM quote_split WHERE space_id = " + base.CurSpace + " AND holding_id = $1 AND NOT dismissed",
 		"SELECT quote_forget($1)"} {
 		if _, err := tx.Exec(ctx, sql, holding); err != nil {
 			return err
@@ -56,12 +58,12 @@ func changeQuotes(ctx context.Context, tx pgx.Tx, holding uuid.UUID) error {
 
 // AnnouncedSplit turns Denominator units into Numerator new ones from Day on, as the source says.
 type AnnouncedSplit struct {
-	Day         Date   `json:"day"`
-	Numerator   string `json:"numerator"`
-	Denominator string `json:"denominator"`
+	Day         terms.Date `json:"day"`
+	Numerator   string     `json:"numerator"`
+	Denominator string     `json:"denominator"`
 	// Entered is the day of the movement that says it, when another movement of the position lies between
 	// the two days: that day then counts, and Trade is the movement to correct.
-	Entered Date       `json:"entered_day,omitempty"`
+	Entered terms.Date `json:"entered_day,omitempty"`
 	Trade   *uuid.UUID `json:"trade_id,omitempty"`
 }
 
@@ -71,7 +73,7 @@ type splitFact struct {
 	AnnouncedSplit
 	dismissed     bool
 	trade         *uuid.UUID
-	entered, from *Date
+	entered, from *terms.Date
 }
 
 // splitFacts reads those the caller reads that match condition, per holding, oldest first.
@@ -79,7 +81,7 @@ func (s *Service) splitFacts(ctx context.Context, tx pgx.Tx, condition string, o
 	rows, err := tx.Query(ctx, "SELECT p.holding_id, p.day::text, trim_scale(p.numerator)::text, trim_scale(p.denominator)::text,"+
 		" p.dismissed, m.trade, m.entered_day::text, m.counts::text FROM quote_split p"+
 		" LEFT JOIN LATERAL split_matches(p.space_id, p.holding_id) m ON m.announced = p.day"+
-		" WHERE p.space_id = "+curSpace+s.readable("p")+" AND "+condition+" ORDER BY p.day", of)
+		" WHERE p.space_id = "+base.CurSpace+s.db.Readable("p")+" AND "+condition+" ORDER BY p.day", of)
 	if err != nil {
 		return nil, err
 	}
@@ -129,23 +131,23 @@ func pending(trades []invest.Trade, announced []splitFact, today string) *Announ
 }
 
 // dismissSplit hides for good the split announced for day. The caller edits the account.
-func dismissSplit(ctx context.Context, tx pgx.Tx, seq int64, h Holding, day Date) error {
-	tag, err := tx.Exec(ctx, "UPDATE quote_split SET dismissed = true WHERE space_id = "+curSpace+
+func dismissSplit(ctx context.Context, tx pgx.Tx, seq int64, h Holding, day terms.Date) error {
+	tag, err := tx.Exec(ctx, "UPDATE quote_split SET dismissed = true WHERE space_id = "+base.CurSpace+
 		" AND holding_id = $1 AND day::text = $2", h.ID, string(day))
 	if err != nil {
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		return invalid("dismiss_split")
+		return base.Invalid("dismiss_split")
 	}
-	return record(ctx, tx, seq, Change{Object: "holding", ID: h.ID, Account: h.Account, Action: "update", Before: h, After: struct {
+	return base.Record(ctx, tx, seq, base.Change{Object: "holding", ID: h.ID, Account: h.Account, Action: "update", Before: h, After: struct {
 		Holding
-		DismissedSplit Date `json:"dismissed_split"`
+		DismissedSplit terms.Date `json:"dismissed_split"`
 	}{h, day}})
 }
 
 // quoteDay is the day of the server, by which a symbol is asked once.
-func (s *Service) quoteDay() string { return s.now().UTC().Format(time.DateOnly) }
+func (s *Service) quoteDay() string { return s.db.Now().UTC().Format(time.DateOnly) }
 
 // RefreshQuotes asks for the closes of the held positions that were not asked today, in the background: it
 // returns at once. One run at a time.
@@ -174,7 +176,7 @@ func (s *Service) WaitQuotes() { s.asking.Wait() }
 
 func (s *Service) refreshQuotes(ctx context.Context) error {
 	day := s.quoteDay()
-	latest := s.now().UTC().AddDate(0, 0, 1).Format(time.DateOnly)
+	latest := s.db.Now().UTC().AddDate(0, 0, 1).Format(time.DateOnly)
 	var failed error
 	for {
 		// Out of time: what was not asked is left for another run.
@@ -184,7 +186,7 @@ func (s *Service) refreshQuotes(ctx context.Context) error {
 		var claim uuid.UUID
 		var symbol string
 		var since time.Time
-		err := s.db.Write(ctx, store.Who{}, func(tx pgx.Tx) error {
+		err := s.db.WriteUnnumbered(ctx, store.Who{}, func(tx pgx.Tx) error {
 			return tx.QueryRow(ctx, "SELECT claim, symbol, since FROM quote_claim($1::text::date)", day).Scan(&claim, &symbol, &since)
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -242,7 +244,7 @@ func (s *Service) storeQuotes(ctx context.Context, claim uuid.UUID, history quot
 			splitDays, numerators, denominators = append(splitDays, x.Day), append(numerators, x.Numerator), append(denominators, x.Denominator)
 		}
 	}
-	return s.db.Write(ctx, store.Who{}, func(tx pgx.Tx) error {
+	return s.db.WriteUnnumbered(ctx, store.Who{}, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, "SELECT quote_store($1, $2, $3::text[]::date[], $4::text[]::numeric[], $5::text[]::date[],"+
 			" $6::text[]::numeric[], $7::text[]::numeric[])", claim, history.Currency, days, prices, splitDays, numerators, denominators)
 		return err
@@ -250,7 +252,7 @@ func (s *Service) storeQuotes(ctx context.Context, claim uuid.UUID, history quot
 }
 
 func (s *Service) quotesRefused(ctx context.Context) error {
-	return s.db.Write(ctx, store.Who{}, func(tx pgx.Tx) error {
+	return s.db.WriteUnnumbered(ctx, store.Who{}, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, "SELECT quote_refused($1::text::date)", s.quoteDay())
 		return err
 	})
@@ -275,7 +277,7 @@ type QuoteCandidate struct {
 type QuoteSuggestions struct {
 	Candidates []QuoteCandidate `json:"candidates"`
 	TradePrice string           `json:"trade_price,omitempty"`
-	TradeDay   Date             `json:"trade_day,omitempty"`
+	TradeDay   terms.Date       `json:"trade_day,omitempty"`
 }
 
 // maxCandidates bounds what one search shows, and the requests for each list of symbols. It leaves room for
@@ -287,19 +289,19 @@ const maxCandidates = 12
 func (s *Service) SuggestQuotes(ctx context.Context, who store.Who, id uuid.UUID, typed string) (out QuoteSuggestions, err error) {
 	out.Candidates = []QuoteCandidate{}
 	if typed, err = cleanQuoteSymbol(typed); err != nil || typed == "-" {
-		return out, invalid("symbol")
+		return out, base.Invalid("symbol")
 	}
 	var h Holding
 	var currency string
 	var stopped bool
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
-		if h, err = s.holding(ctx, tx, id, LevelEdit); err != nil {
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
+		if h, err = s.holding(ctx, tx, id, terms.LevelEdit); err != nil {
 			return err
 		}
 		if err := mayEdit(ctx, tx, h.Account); err != nil {
 			return err
 		}
-		if currency, err = accountCurrency(ctx, tx, h.Account); err != nil {
+		if currency, err = base.AccountCurrency(ctx, tx, h.Account); err != nil {
 			return err
 		}
 		trades, err := s.trades(ctx, tx, "t.holding_id = $1", id)
@@ -335,30 +337,30 @@ func (s *Service) SuggestQuotes(ctx context.Context, who store.Who, id uuid.UUID
 // FindListings asks the source for the listings of a symbol or an ISIN typed in an account that holds
 // nothing of it yet, for who may edit it. With a day, query is one of those listings, and its price is
 // that of the day.
-func (s *Service) FindListings(ctx context.Context, who store.Who, account uuid.UUID, query string, day Date) (out QuoteSuggestions, err error) {
+func (s *Service) FindListings(ctx context.Context, who store.Who, account uuid.UUID, query string, day terms.Date) (out QuoteSuggestions, err error) {
 	out.Candidates = []QuoteCandidate{}
 	// "" for what is no ISIN, refused or not: it is then read as a symbol.
 	isin, _ := cleanISIN(query)
 	if isin == "" {
 		if query, err = cleanQuoteSymbol(query); err != nil || query == "" || query == "-" {
-			return out, invalid("symbol")
+			return out, base.Invalid("symbol")
 		}
 	}
 	if day != "" {
 		if err := checkDate(string(day), "day"); err != nil {
 			return out, err
 		}
-		if string(day) > s.now().UTC().AddDate(0, 0, 1).Format(time.DateOnly) {
-			return out, invalid("day")
+		if string(day) > s.db.Now().UTC().AddDate(0, 0, 1).Format(time.DateOnly) {
+			return out, base.Invalid("day")
 		}
 	}
 	var currency string
 	var stopped bool
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
-		if err := s.require(ctx, tx, account, LevelEdit); err != nil {
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
+		if err := s.db.Require(ctx, tx, account, terms.LevelEdit); err != nil {
 			return err
 		}
-		if currency, err = accountCurrency(ctx, tx, account); err != nil {
+		if currency, err = base.AccountCurrency(ctx, tx, account); err != nil {
 			return err
 		}
 		if err := mayEdit(ctx, tx, account); err != nil {
@@ -393,7 +395,7 @@ func (s *Service) FindListings(ctx context.Context, who store.Who, account uuid.
 }
 
 // tradePrice is the price of one unit at the last purchase or sale entered, and its day; "" without one.
-func tradePrice(trades []Trade) (string, Date) {
+func tradePrice(trades []Trade) (string, terms.Date) {
 	for _, t := range slices.Backward(trades) {
 		m := t.movement()
 		if (t.Kind == "buy" || t.Kind == "sell") && !t.Cancelled && m.Quantity.Sign() > 0 {
@@ -411,7 +413,7 @@ func mayEdit(ctx context.Context, tx pgx.Tx, account uuid.UUID) error {
 		return err
 	}
 	if !edits {
-		return ErrForbidden
+		return terms.ErrForbidden
 	}
 	return nil
 }
@@ -422,7 +424,7 @@ func (s *Service) mayAsk(err error, stopped bool) error {
 	case err != nil:
 		return err
 	case s.Quotes == nil:
-		return ErrNotFound
+		return terms.ErrNotFound
 	case stopped:
 		return ErrQuotesRefused
 	}
@@ -445,11 +447,11 @@ type asker struct {
 	s    *Service
 	ctx  context.Context
 	out  *QuoteSuggestions
-	day  Date
+	day  terms.Date
 	seen map[string]bool
 }
 
-func (s *Service) asker(ctx context.Context, out *QuoteSuggestions, day Date) asker {
+func (s *Service) asker(ctx context.Context, out *QuoteSuggestions, day terms.Date) asker {
 	return asker{s, ctx, out, day, map[string]bool{}}
 }
 
@@ -481,7 +483,7 @@ func (a asker) swiss(currency string) error {
 
 // listings asks for each symbol not asked yet: its last close, or that of the day of the search.
 func (a asker) listings(symbols ...string) error {
-	from, first := a.s.now().AddDate(0, 0, -14), ""
+	from, first := a.s.db.Now().AddDate(0, 0, -14), ""
 	if day, err := time.Parse(time.DateOnly, string(a.day)); err == nil {
 		// The close may be seven days old; a day more for the exchanges ahead of UTC.
 		from, first = day.AddDate(0, 0, -8), day.AddDate(0, 0, -7).Format(time.DateOnly)

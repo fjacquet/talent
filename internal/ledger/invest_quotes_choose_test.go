@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/quotes"
 )
 
@@ -27,7 +28,7 @@ func (exchanges) History(_ context.Context, symbol string, _ time.Time) (quotes.
 // The listing in the currency of the holding is asked too, even the last of all.
 func TestEveryExchangeOfAnISINIsAsked(t *testing.T) {
 	var found QuoteSuggestions
-	s := &Service{Quotes: exchanges{}, now: time.Now}
+	s := &Service{Quotes: exchanges{}, db: base.New(nil, time.Now, &base.Settings{})}
 	if err := s.asker(context.Background(), &found, "2026-02-02").search("CH0000000001"); err != nil {
 		t.Fatal(err)
 	}

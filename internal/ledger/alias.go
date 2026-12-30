@@ -8,12 +8,13 @@ import (
 	"unicode/utf8"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
+	"github.com/fjacquet/talent/internal/store"
+	"github.com/fjacquet/talent/statement"
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
-
-	"github.com/fjacquet/talent/internal/store"
-	"github.com/fjacquet/talent/statement"
 )
 
 // An alias is a name above payees: it takes those whose name begins with one of its starts, in whole
@@ -53,15 +54,15 @@ const (
 )
 
 // moveAliases gives the aliases of a category $1 that goes the one $2 that replaces it, or none.
-const moveAliases = "UPDATE payee_alias SET category_id = $2 WHERE space_id = " + curSpace + " AND category_id = $1" +
-	" AND ($2::uuid IS NULL OR EXISTS (SELECT FROM category WHERE space_id = " + curSpace + " AND id = $2))"
+const moveAliases = "UPDATE payee_alias SET category_id = $2 WHERE space_id = " + base.CurSpace + " AND category_id = $1" +
+	" AND ($2::uuid IS NULL OR EXISTS (SELECT FROM category WHERE space_id = " + base.CurSpace + " AND id = $2))"
 
 // aliases finds the alias by its starts.
 type aliases map[string]*PayeeAlias
 
 // of is the alias that takes a name, the longest start deciding, or nil.
 func (a aliases) of(name string) *PayeeAlias {
-	words := strings.Fields(labelKey(name))
+	words := strings.Fields(base.LabelKey(name))
 	for n := len(words); n > 0; n-- {
 		if x := a[strings.Join(words[:n], " ")]; x != nil {
 			return x
@@ -83,7 +84,7 @@ func byStart(list []PayeeAlias) aliases {
 func loadAliases(ctx context.Context, tx pgx.Tx) ([]PayeeAlias, error) {
 	rows, err := tx.Query(ctx, `SELECT a.id, a.name, a.starts, a.category_id, coalesce(c.sense, '')
 		FROM payee_alias a LEFT JOIN category c ON c.space_id = a.space_id AND c.id = a.category_id
-		WHERE a.space_id = `+curSpace+` ORDER BY lower(a.name), a.id`)
+		WHERE a.space_id = `+base.CurSpace+` ORDER BY lower(a.name), a.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +100,7 @@ func payeesOf(ctx context.Context, tx pgx.Tx, id uuid.UUID) ([]uuid.UUID, error)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(ctx, "SELECT id, name FROM payee WHERE space_id = "+curSpace)
+	rows, err := tx.Query(ctx, "SELECT id, name FROM payee WHERE space_id = "+base.CurSpace)
 	if err != nil {
 		return nil, err
 	}
@@ -117,21 +118,21 @@ func payeesOf(ctx context.Context, tx pgx.Tx, id uuid.UUID) ([]uuid.UUID, error)
 
 // check cleans what a person gives, the starts being compared as names are.
 func (in *AliasInput) check() (err error) {
-	if in.Name, err = cleanName(in.Name, "name"); err != nil {
+	if in.Name, err = base.CleanName(in.Name, "name"); err != nil {
 		return err
 	}
 	starts := []string{}
 	for _, s := range in.Starts {
-		key := labelKey(s)
-		if !searchable(s) || key == "" || utf8.RuneCountInString(key) > maxLabel {
-			return invalid("starts")
+		key := base.LabelKey(s)
+		if !base.Searchable(s) || key == "" || utf8.RuneCountInString(key) > base.MaxLabel {
+			return base.Invalid("starts")
 		}
 		if !slices.Contains(starts, key) {
 			starts = append(starts, key)
 		}
 	}
 	if len(starts) == 0 || len(starts) > maxStarts {
-		return invalid("starts")
+		return base.Invalid("starts")
 	}
 	in.Starts = starts
 	return nil
@@ -146,7 +147,7 @@ func (in *AliasInput) free(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
 	index := byStart(list)
 	for _, s := range in.Starts {
 		if a := index[s]; a != nil && a.ID != id {
-			return &ErrRule{Code: "alias_start_taken", Field: "starts"}
+			return &terms.ErrRule{Code: "alias_start_taken", Field: "starts"}
 		}
 	}
 	if in.Category != nil {
@@ -161,19 +162,19 @@ func (s *Service) CreateAlias(ctx context.Context, who store.Who, in AliasInput)
 		return id, err
 	}
 	id = uuid.NewV7()
-	return id, s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	return id, s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		if err := in.free(ctx, tx, id); err != nil {
 			return err
 		}
 		if err := insertAlias(ctx, tx, id, in); err != nil {
 			return err
 		}
-		return record(ctx, tx, seq, Change{Object: "payee_alias", ID: id, Action: "create", After: in})
+		return base.Record(ctx, tx, seq, base.Change{Object: "payee_alias", ID: id, Action: "create", After: in})
 	})
 }
 
 func insertAlias(ctx context.Context, tx pgx.Tx, id uuid.UUID, in AliasInput) error {
-	_, err := tx.Exec(ctx, "INSERT INTO payee_alias (space_id, id, name, starts, category_id) VALUES ("+curSpace+", $1, $2, $3, $4)",
+	_, err := tx.Exec(ctx, "INSERT INTO payee_alias (space_id, id, name, starts, category_id) VALUES ("+base.CurSpace+", $1, $2, $3, $4)",
 		id, in.Name, in.Starts, in.Category)
 	return err
 }
@@ -188,7 +189,7 @@ func aliasBefore(ctx context.Context, tx pgx.Tx, id uuid.UUID) (AliasInput, erro
 			return AliasInput{a.Name, a.Starts, a.Category}, nil
 		}
 	}
-	return AliasInput{}, ErrNotFound
+	return AliasInput{}, terms.ErrNotFound
 }
 
 // UpdateAlias replaces what an alias says.
@@ -196,7 +197,7 @@ func (s *Service) UpdateAlias(ctx context.Context, who store.Who, id uuid.UUID, 
 	if err := in.check(); err != nil {
 		return err
 	}
-	return s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	return s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		before, err := aliasBefore(ctx, tx, id)
 		if err != nil {
 			return err
@@ -204,36 +205,36 @@ func (s *Service) UpdateAlias(ctx context.Context, who store.Who, id uuid.UUID, 
 		if err := in.free(ctx, tx, id); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, "UPDATE payee_alias SET name = $2, starts = $3, category_id = $4 WHERE space_id = "+curSpace+" AND id = $1",
+		if _, err := tx.Exec(ctx, "UPDATE payee_alias SET name = $2, starts = $3, category_id = $4 WHERE space_id = "+base.CurSpace+" AND id = $1",
 			id, in.Name, in.Starts, in.Category); err != nil {
 			return err
 		}
-		return record(ctx, tx, seq, Change{Object: "payee_alias", ID: id, Action: "update", Before: before, After: in})
+		return base.Record(ctx, tx, seq, base.Change{Object: "payee_alias", ID: id, Action: "update", Before: before, After: in})
 	})
 }
 
 // DeleteAlias forgets an alias. The payees and their operations are as they were before it.
 func (s *Service) DeleteAlias(ctx context.Context, who store.Who, id uuid.UUID) error {
-	return s.write(ctx, who, func(tx pgx.Tx, seq int64) error {
+	return s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		before, err := aliasBefore(ctx, tx, id)
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, "DELETE FROM payee_alias WHERE space_id = "+curSpace+" AND id = $1", id); err != nil {
+		if _, err := tx.Exec(ctx, "DELETE FROM payee_alias WHERE space_id = "+base.CurSpace+" AND id = $1", id); err != nil {
 			return err
 		}
-		return record(ctx, tx, seq, Change{Object: "payee_alias", ID: id, Action: "delete", Before: before})
+		return base.Record(ctx, tx, seq, base.Change{Object: "payee_alias", ID: id, Action: "delete", Before: before})
 	})
 }
 
 // RefuseAlias keeps a start from being proposed to the caller again.
 func (s *Service) RefuseAlias(ctx context.Context, who store.Who, start string) error {
-	key := labelKey(start)
-	if !searchable(start) || key == "" || utf8.RuneCountInString(key) > maxLabel {
-		return invalid("start")
+	key := base.LabelKey(start)
+	if !base.Searchable(start) || key == "" || utf8.RuneCountInString(key) > base.MaxLabel {
+		return base.Invalid("start")
 	}
-	return s.write(ctx, who, func(tx pgx.Tx, _ int64) error {
-		_, err := tx.Exec(ctx, "INSERT INTO payee_alias_refused (space_id, owner_id, start) VALUES ("+curSpace+", "+curUser+
+	return s.db.Write(ctx, who, func(tx pgx.Tx, _ int64) error {
+		_, err := tx.Exec(ctx, "INSERT INTO payee_alias_refused (space_id, owner_id, start) VALUES ("+base.CurSpace+", "+base.CurUser+
 			", $1) ON CONFLICT DO NOTHING", key)
 		return err
 	})
@@ -245,7 +246,7 @@ func (s *Service) Aliases(ctx context.Context, who store.Who) (list []PayeeAlias
 	if err != nil {
 		return nil, nil, err
 	}
-	err = s.read(ctx, who, func(tx pgx.Tx) error {
+	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		if list, err = loadAliases(ctx, tx); err != nil {
 			return err
 		}
@@ -253,7 +254,7 @@ func (s *Service) Aliases(ctx context.Context, who store.Who) (list []PayeeAlias
 		for _, p := range payees {
 			names = append(names, namedCategory{p.Name, p.Category})
 		}
-		rows, err := tx.Query(ctx, "SELECT written, category_id FROM known_label WHERE space_id = "+curSpace+" AND kind = 'name'")
+		rows, err := tx.Query(ctx, "SELECT written, category_id FROM known_label WHERE space_id = "+base.CurSpace+" AND kind = 'name'")
 		if err != nil {
 			return err
 		}
@@ -261,7 +262,7 @@ func (s *Service) Aliases(ctx context.Context, who store.Who) (list []PayeeAlias
 		if err != nil {
 			return err
 		}
-		rows, err = tx.Query(ctx, "SELECT start FROM payee_alias_refused WHERE space_id = "+curSpace)
+		rows, err = tx.Query(ctx, "SELECT start FROM payee_alias_refused WHERE space_id = "+base.CurSpace)
 		if err != nil {
 			return err
 		}
@@ -312,7 +313,7 @@ func proposeAliases(names []namedCategory, have aliases, refused []string, brand
 			f = &family{keys: map[string]bool{}, votes: votes{}, start: words}
 			families[words[0]] = f
 		}
-		if key := labelKey(n.Name); !f.keys[key] {
+		if key := base.LabelKey(n.Name); !f.keys[key] {
 			f.keys[key] = true
 			f.names = append(f.names, n.Name)
 			if n.Category != nil {

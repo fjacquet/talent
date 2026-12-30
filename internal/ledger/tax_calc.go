@@ -8,13 +8,15 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 )
 
 // What the tax file computes from what was read: nothing here asks the database or the clock.
 
 // read reports that the caller reads the account; skip is Service.SkipAccessChecks.
-func (a taxAccountRow) read(skip bool) bool { return a.Private && (skip || a.Level >= LevelRead) }
+func (a taxAccountRow) read(skip bool) bool { return a.Private && (skip || a.Level >= terms.LevelRead) }
 
 // taxYears are the years from that of the first account read to today, and the one asked for: 0 is the
 // current year, and in January and February the one before. A year outside them is refused.
@@ -40,7 +42,7 @@ func taxYears(accounts []taxAccountRow, skip bool, today time.Time, year int) ([
 		}
 	}
 	if year < first || year > today.Year() {
-		return years, 0, invalid("year")
+		return years, 0, base.Invalid("year")
 	}
 	return years, year, nil
 }
@@ -60,12 +62,12 @@ func (m TaxMissing) plus(more TaxMissing) TaxMissing {
 
 // taxScope sorts the accounts for the year from start: ids are all that the caller reads, open those
 // that were there during it, up to upTo. It says what they lack.
-func taxScope(accounts []taxAccountRow, skip bool, start, upTo Date) (ids []uuid.UUID, open []taxAccountRow, lacks TaxMissing) {
+func taxScope(accounts []taxAccountRow, skip bool, start, upTo terms.Date) (ids []uuid.UUID, open []taxAccountRow, lacks TaxMissing) {
 	ids, open = []uuid.UUID{}, []taxAccountRow{}
 	for _, a := range accounts {
 		there := a.Closed == "" || a.Closed >= string(start)
 		switch {
-		case a.Level == LevelBalance && there:
+		case a.Level == terms.LevelBalance && there:
 			lacks.BalanceOnly = append(lacks.BalanceOnly, TaxNamed{ID: a.ID, Name: a.Name})
 		case !a.read(skip):
 		default:
@@ -74,7 +76,7 @@ func taxScope(accounts []taxAccountRow, skip bool, start, upTo Date) (ids []uuid
 				continue
 			}
 			if a.Opened > string(start) {
-				lacks.Late = append(lacks.Late, TaxNamed{ID: a.ID, Name: a.Name, Day: Date(a.Opened)})
+				lacks.Late = append(lacks.Late, TaxNamed{ID: a.ID, Name: a.Name, Day: terms.Date(a.Opened)})
 			}
 			if a.Opened <= string(upTo) {
 				open = append(open, a)
@@ -85,10 +87,12 @@ func taxScope(accounts []taxAccountRow, skip bool, start, upTo Date) (ids []uuid
 }
 
 // closed reports that the account was closed by upTo.
-func (a taxAccountRow) closed(upTo Date) bool { return a.Closed != "" && a.Closed <= string(upTo) }
+func (a taxAccountRow) closed(upTo terms.Date) bool {
+	return a.Closed != "" && a.Closed <= string(upTo)
+}
 
 // closedAtZero is balances, with what the closed accounts have left, which have none read.
-func closedAtZero(open []taxAccountRow, balances map[uuid.UUID]money.Money, upTo Date) (map[uuid.UUID]money.Money, error) {
+func closedAtZero(open []taxAccountRow, balances map[uuid.UUID]money.Money, upTo terms.Date) (map[uuid.UUID]money.Money, error) {
 	out := maps.Clone(balances)
 	for _, a := range open {
 		if _, known := out[a.ID]; known || !a.closed(upTo) {
@@ -124,7 +128,7 @@ type taxWealth struct {
 // with the holdings. It comes last: what it cannot add up is named with the rest.
 func wealthOf(open []taxAccountRow, marked map[uuid.UUID]bool, interest map[uuid.UUID]*money.Money,
 	balances map[uuid.UUID]money.Money, values map[uuid.UUID][]money.Money, loans map[uuid.UUID]taxLoan,
-	holdings []TaxHolding, upTo Date) taxWealth {
+	holdings []TaxHolding, upTo terms.Date) taxWealth {
 	out := taxWealth{accounts: []TaxAccount{}, pension: []TaxAccount{}, debts: []TaxDebt{}, totals: []TaxTotal{}}
 	sums := map[string]*taxSums{}
 	for _, key := range []string{"securities", "cash", "other", "debts"} {
@@ -203,7 +207,7 @@ func loanDebt(a taxAccountRow, l taxLoan) (debt TaxDebt, listed, unknown bool) {
 // taxSecurities are the holdings of the file, and the values of those of the pension accounts, which
 // are not among them. names are those of the accounts.
 func taxSecurities(list []Holding, trades []Trade, prices map[uuid.UUID][]priced, splits map[uuid.UUID][]splitFact,
-	names map[uuid.UUID]string, marked map[uuid.UUID]bool, start, day, upTo Date) (
+	names map[uuid.UUID]string, marked map[uuid.UUID]bool, start, day, upTo terms.Date) (
 	holdings []TaxHolding, pension map[uuid.UUID][]money.Money, lacks TaxMissing, err error) {
 	of := map[uuid.UUID][]Trade{}
 	for _, t := range trades {
@@ -244,7 +248,7 @@ func taxSecurities(list []Holding, trades []Trade, prices map[uuid.UUID][]priced
 // if it is held then, was moved or brought something in; what its price lacks is then said. Of one of
 // the pension only the value is used: its rewards are not asked.
 func taxSecurity(h Holding, trades []Trade, prices []priced, splits []splitFact, pension bool,
-	start, day, upTo Date) (line TaxHolding, now HoldingDetail, listed bool, lacks TaxMissing, err error) {
+	start, day, upTo terms.Date) (line TaxHolding, now HoldingDetail, listed bool, lacks TaxMissing, err error) {
 	// position computes from every movement given to it: those after the day are kept from it.
 	var during, before []Trade
 	for _, t := range trades {
@@ -320,7 +324,7 @@ func priceLacks(h Holding, now HoldingDetail) (lacks TaxMissing) {
 }
 
 // taxMoves are what came in or went out since start.
-func taxMoves(trades []Trade, start Date) []TaxMove {
+func taxMoves(trades []Trade, start terms.Date) []TaxMove {
 	out := []TaxMove{}
 	for _, t := range trades {
 		if t.Day >= start && !t.Cancelled && slices.Contains([]string{"buy", "sell", "in", "out"}, t.Kind) {

@@ -8,6 +8,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/invest"
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
 )
 
 func TestGrouped(t *testing.T) {
@@ -40,10 +41,10 @@ func TestValuationsAndPoints(t *testing.T) {
 
 	value, cash := francs(t, "3"), dec("10")
 	p := netPointsOf([]cashSum{{"CHF", "2026-01-03", &cash}}, []valuation{{currency: "CHF", day: "2026-01-03", value: &value}}, false)["CHF"]["2026-01-03"]
-	total, _ := p.sum.money("CHF")
-	part, _ := p.securities.money("CHF")
+	total, _ := p.sum.Money("CHF")
+	part, _ := p.securities.Money("CHF")
 	thirteen := francs(t, "13")
-	if !p.known || !p.valued || !sameMoney(&total, &thirteen) || !sameMoney(&part, &value) {
+	if !p.known || !p.valued || !base.SameMoney(&total, &thirteen) || !base.SameMoney(&part, &value) {
 		t.Errorf("%s of which %s", total, part)
 	}
 }

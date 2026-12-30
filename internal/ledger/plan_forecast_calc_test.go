@@ -8,6 +8,8 @@ import (
 
 	"github.com/cockroachdb/apd/v3"
 
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 )
 
@@ -20,7 +22,7 @@ func calcMoney(t *testing.T, amount, currency string) money.Money {
 	return m
 }
 
-func calcDay(t *testing.T, d Date) time.Time {
+func calcDay(t *testing.T, d terms.Date) time.Time {
 	t.Helper()
 	day, err := time.Parse(time.DateOnly, string(d))
 	if err != nil {
@@ -32,12 +34,12 @@ func calcDay(t *testing.T, d Date) time.Time {
 // Each line said as "currency name today planned end lowest below".
 func TestForecastLines(t *testing.T) {
 	account := func(name, currency, balance string, total bool, planned ...string) *flow {
-		f := &flow{id: uuid.NewV7(), name: name, currency: currency, inTotal: total, planned: map[Date]*apdSum{}}
-		if _, _, err := exact.SetString(&f.today, balance); err != nil {
+		f := &flow{id: uuid.NewV7(), name: name, currency: currency, inTotal: total, planned: map[terms.Date]*base.ApdSum{}}
+		if _, _, err := base.Exact.SetString(&f.today, balance); err != nil {
 			t.Fatal(err)
 		}
 		for i := 0; i < len(planned); i += 2 {
-			f.plan(Date(planned[i]), calcMoney(t, planned[i+1], currency))
+			f.plan(terms.Date(planned[i]), calcMoney(t, planned[i+1], currency))
 		}
 		return f
 	}
@@ -86,7 +88,7 @@ func TestForecastLines(t *testing.T) {
 func TestHabitsOf(t *testing.T) {
 	end := calcDay(t, "2027-04-01")
 	number := func(s string) (d apd.Decimal) {
-		if _, _, err := exact.SetString(&d, s); err != nil {
+		if _, _, err := base.Exact.SetString(&d, s); err != nil {
 			t.Fatal(err)
 		}
 		return d
@@ -99,7 +101,7 @@ func TestHabitsOf(t *testing.T) {
 	// Paid three times, so that it is no one-off.
 	rent := past{amount: number("-90"), sum: number("90"), spent: true}
 	for name, c := range map[string]struct {
-		begun   Date
+		begun   terms.Date
 		running []payment
 		want    string
 	}{
