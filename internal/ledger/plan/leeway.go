@@ -1,4 +1,4 @@
-package ledger
+package plan
 
 import (
 	"context"
@@ -170,7 +170,7 @@ func (s *Service) Leeway(ctx context.Context, who store.Who) (out LeewayReport, 
 		if err != nil {
 			return err
 		}
-		book, err := s.GoalsTx(ctx, tx)
+		book, err := s.budgets.GoalsTx(ctx, tx)
 		if err != nil {
 			return err
 		}

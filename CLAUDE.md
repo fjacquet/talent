@@ -65,11 +65,11 @@ The design documents are in French, in `private/docs/`. That folder is ignored b
 
 **Bank files** (`statement/`): an importable package, taken from camt-csv, that reads CAMT.053, Viseca, Revolut (accounts, Invest, Crypto), Selma, the standard CSV of camt-csv and mapped CSV. It never guesses a value: what it cannot read is a `Rejection`. Set `STATEMENT_REAL` to a folder to count real files, which are never printed or committed.
 
-**Schedules** (`internal/ledger/plan_schedule.go`): a near occurrence is an ordinary planned operation; `schedule_occurrence` remembers each day written, even once deleted, so that it is never written twice. After a change of step, `StepFrom` says which of them still count.
+**Schedules** (`internal/ledger/plan/schedule.go`): a near occurrence is an ordinary planned operation; `schedule_occurrence` remembers each day written, even once deleted, so that it is never written twice. After a change of step, `StepFrom` says which of them still count.
 
 **Loans** (`internal/loan` pure, `internal/ledger/loans`): an account of type `loan`, whose balance is minus what is due. Only the terms are stored; the table is computed on reading.
 
-**Computed on reading, never stored**, from what the caller reads, so two people may see two figures: what is left to spend until the next income (`internal/ledger/plan_leeway.go`, ADR-026), payments that come back (`plan_regular.go`, ADR-025; only what a person no longer wants proposed is kept), expected refunds (`claims/claim.go`, ADR-023), the 3a payments of a year (`tax_pension.go`, ADR-022), the tax file (`tax.go`, codes in `tax_codes.csv`, ADR-024) and the summary of a year (`reports/yearly.go`). "What if" amounts stay in the browser (`web/src/reports/whatIf.ts`). A figure that is not known is absent, never zero.
+**Computed on reading, never stored**, from what the caller reads, so two people may see two figures: what is left to spend until the next income (`internal/ledger/plan/leeway.go`, ADR-026), payments that come back (`plan/regular.go`, ADR-025; only what a person no longer wants proposed is kept), expected refunds (`claims/claim.go`, ADR-023), the 3a payments of a year (`tax_pension.go`, ADR-022), the tax file (`tax.go`, codes in `tax_codes.csv`, ADR-024) and the summary of a year (`reports/yearly.go`). "What if" amounts stay in the browser (`web/src/reports/whatIf.ts`). A figure that is not known is absent, never zero.
 
 **Sums and small helpers** (`internal/ledger/internal/base/sums.go`): one accumulator for amounts and its two decimal contexts; make no other.
 
@@ -81,7 +81,7 @@ The design documents are in French, in `private/docs/`. That folder is ignored b
 
 **QR-bills** (`web/src/bills`): `readFile.ts`, loaded on use and kept by the service worker, reads every code of a picture or a PDF on the device; `bill.ts`, pure, keeps the Swiss bills. Real bills never enter Git: the tests draw their codes.
 
-**Projects** (`internal/ledger/entries/project.go`, ADR-029): the family's, as a category is; `operation.project_id` keeps an operation out of the budgets, the habits and `plan_rhythm.go` (the average month), never out of reports or balances. A new average leaves projects out too. `FileOperations` changes many operations as one action.
+**Projects** (`internal/ledger/entries/project.go`, ADR-029): the family's, as a category is; `operation.project_id` keeps an operation out of the budgets, the habits and `plan/rhythm.go` (the average month), never out of reports or balances. A new average leaves projects out too. `FileOperations` changes many operations as one action.
 
 **Names of payees** (`statement.CleanPayee`, `statement.Alike`): the first gives the name shown and keeps the shop and its town; the second, shorter, only compares names, and is never shown nor stored. `internal/ledger/names/known_guess.go` says the category of a text, for the import and the entry alike. An alias (`internal/ledger/names/alias.go`, ADR-030) groups payees by the beginning of their name, on reading, among those the caller sees: nothing is written on a payee.
 

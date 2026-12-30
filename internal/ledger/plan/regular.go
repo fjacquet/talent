@@ -1,4 +1,4 @@
-package ledger
+package plan
 
 // Payments that come back are found in the history, so that they can be proposed as schedules
 // (ADR-025). Computed on reading from what the caller reads; only what they no longer want proposed

@@ -1,4 +1,4 @@
-package ledger
+package plan
 
 import (
 	"maps"
@@ -6,11 +6,12 @@ import (
 	"uuid"
 
 	"github.com/cockroachdb/apd/v3"
+	"github.com/fjacquet/talent/internal/ledger/names"
 )
 
 func TestRhythm(t *testing.T) {
 	rent, food, fun, treats := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
-	categories := []Category{{ID: rent}, {ID: food}, {ID: fun}, {ID: treats, Parent: &food}}
+	categories := []names.Category{{ID: rent}, {ID: food}, {ID: fun}, {ID: treats, Parent: &food}}
 	fixed := map[uuid.UUID]bool{rent: true}
 	const end = 100
 	var sums []monthSum
@@ -53,11 +54,14 @@ func TestRhythm(t *testing.T) {
 }
 
 func TestFixed(t *testing.T) {
-	s := New(nil, nil)
+	s, err := names.New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	yes, no := true, false
 	id := func() uuid.UUID { return uuid.NewV7() }
 	housing, heating, refused, garden, food, club := id(), id(), id(), id(), id(), id()
-	got := s.Fixed([]Category{
+	got := s.Fixed([]names.Category{
 		{ID: housing, Name: "Housing"}, {ID: heating, Name: "Heating", Parent: &housing},
 		{ID: refused, Name: "Impôts", Fixed: &no}, {ID: garden, Name: "Garden", Parent: &refused},
 		{ID: food, Name: "Courses"}, {ID: club, Name: "Club", Parent: &food, Fixed: &yes},

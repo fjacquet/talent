@@ -1,4 +1,4 @@
-package ledger_test
+package plan_test
 
 // What happens to a series when something around it changes.
 
@@ -10,12 +10,13 @@ import (
 
 	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/plan"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
 )
 
 // served is the series as the API gives it, and one.
-func served(b ledgertest.Book, who store.Who) ledger.Schedule {
+func served(b ledgertest.Book, who store.Who) plan.Schedule {
 	b.T.Helper()
 	list, err := b.Schedules(ctx, who, "")
 	b.Must(err)
@@ -26,9 +27,9 @@ func served(b ledgertest.Book, who store.Who) ledger.Schedule {
 }
 
 // again sends a series back as it was served, which the dialog and « Reprendre » do.
-func again(b ledgertest.Book, who store.Who, s ledger.Schedule, change func(*ledger.ScheduleInput)) ledger.Schedule {
+func again(b ledgertest.Book, who store.Who, s plan.Schedule, change func(*plan.ScheduleInput)) plan.Schedule {
 	b.T.Helper()
-	in := ledger.ScheduleInput{Account: s.Account, To: s.To, Template: s.Template, Rule: s.Rule, AutoConfirm: s.AutoConfirm,
+	in := plan.ScheduleInput{Account: s.Account, To: s.To, Template: s.Template, Rule: s.Rule, AutoConfirm: s.AutoConfirm,
 		Remind: s.Remind}
 	// As the dialog does: none where there is none.
 	if !s.Tolerance.Amount.IsZero() {
@@ -44,8 +45,8 @@ func again(b ledgertest.Book, who store.Who, s ledger.Schedule, change func(*led
 	return out
 }
 
-func price(a string) func(*ledger.ScheduleInput) {
-	return func(in *ledger.ScheduleInput) {
+func price(a string) func(*plan.ScheduleInput) {
+	return func(in *plan.ScheduleInput) {
 		in.Amount = ledgertest.Amount("CHF", a)
 		in.Splits = slices.Clone(in.Splits)
 		in.Splits[0].Amount = in.Amount
@@ -176,10 +177,10 @@ func TestSeriesHistoryAfterTheRightIsLost(t *testing.T) {
 		single := b.Rent(b.Savings, "2027-01-01")
 		single.Payee = "Single-payee"
 		s := b.Series(b.Bruno, single)
-		transfer := b.Series(b.Bruno, ledger.ScheduleInput{ID: uuid.NewV7(), Account: b.Joint, To: &b.Savings,
-			Template: ledger.Template{Amount: ledgertest.Amount("CHF", "17.31"), Received: ledgertest.Ptr(ledgertest.Amount("CHF", "17.31")),
+		transfer := b.Series(b.Bruno, plan.ScheduleInput{ID: uuid.NewV7(), Account: b.Joint, To: &b.Savings,
+			Template: plan.Template{Amount: ledgertest.Amount("CHF", "17.31"), Received: ledgertest.Ptr(ledgertest.Amount("CHF", "17.31")),
 				ReceivedNote: "Transfer-note"},
-			Rule: ledger.Rule{Every: 1, Unit: "month", Start: "2027-01-05"}})
+			Rule: plan.Rule{Every: 1, Unit: "month", Start: "2027-01-05"}})
 		at("2027-02-20")
 		run(b, b.Bruno, s.ID)
 		run(b, b.Bruno, transfer.ID)
@@ -222,7 +223,7 @@ func TestSeriesNewDayOfTheMonth(t *testing.T) {
 			at(day)
 		}
 		s = served(b, b.Alice)
-		again(b, b.Alice, s, func(in *ledger.ScheduleInput) { in.Start = ledger.Date(c.to) })
+		again(b, b.Alice, s, func(in *plan.ScheduleInput) { in.Start = ledger.Date(c.to) })
 		wantWritten(b, b.Joint, c.want...)
 		// And the next month comes on its new day.
 		at("2027-02-01")
@@ -240,7 +241,7 @@ func TestSeriesTakenUpAfterItsEnd(t *testing.T) {
 		"end removed": func(b ledgertest.Book, at func(string)) {
 			b.Must(b.DeleteSchedule(ctx, b.Alice, served(b, b.Alice).ID, 1, "2027-02-01"))
 			at("2027-09-10")
-			again(b, b.Alice, served(b, b.Alice), func(in *ledger.ScheduleInput) { in.Until = nil })
+			again(b, b.Alice, served(b, b.Alice), func(in *plan.ScheduleInput) { in.Until = nil })
 		},
 		"end undone": func(b ledgertest.Book, at func(string)) {
 			b.Must(b.DeleteSchedule(ctx, b.Alice, served(b, b.Alice).ID, 1, "2027-02-01"))
@@ -248,9 +249,9 @@ func TestSeriesTakenUpAfterItsEnd(t *testing.T) {
 			b.MustUndo(b.Alice)
 		},
 		"count raised": func(b ledgertest.Book, at func(string)) {
-			again(b, b.Alice, served(b, b.Alice), func(in *ledger.ScheduleInput) { in.Count = 1 })
+			again(b, b.Alice, served(b, b.Alice), func(in *plan.ScheduleInput) { in.Count = 1 })
 			at("2027-09-10")
-			again(b, b.Alice, served(b, b.Alice), func(in *ledger.ScheduleInput) { in.Count = 24 })
+			again(b, b.Alice, served(b, b.Alice), func(in *plan.ScheduleInput) { in.Count = 24 })
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -293,9 +294,9 @@ func TestSeriesWithAnOccurrenceOutOfReach(t *testing.T) {
 // An amount of the other sign would turn a transfer round.
 func TestConfirmWithTheOtherSign(t *testing.T) {
 	b, _ := ledgertest.Clocked(t, "2027-01-05")
-	b.Series(b.Alice, ledger.ScheduleInput{ID: uuid.NewV7(), Account: b.Private, To: &b.Joint,
-		Template: ledger.Template{Amount: ledgertest.Amount("CHF", "50.00"), Received: ledgertest.Ptr(ledgertest.Amount("CHF", "50.00"))},
-		Rule:     ledger.Rule{Every: 1, Unit: "month", Start: "2027-01-05"}})
+	b.Series(b.Alice, plan.ScheduleInput{ID: uuid.NewV7(), Account: b.Private, To: &b.Joint,
+		Template: plan.Template{Amount: ledgertest.Amount("CHF", "50.00"), Received: ledgertest.Ptr(ledgertest.Amount("CHF", "50.00"))},
+		Rule:     plan.Rule{Every: 1, Unit: "month", Start: "2027-01-05"}})
 	list, _ := b.Occurrences(b.Alice, b.Private)
 	wrong := ledgertest.Amount("CHF", "60.00")
 	_, err := b.Confirm(ctx, b.Alice, list[0].ID, 1, &wrong)

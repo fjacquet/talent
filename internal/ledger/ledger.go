@@ -13,6 +13,7 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/loans"
 	"github.com/fjacquet/talent/internal/ledger/names"
+	"github.com/fjacquet/talent/internal/ledger/plan"
 	"github.com/fjacquet/talent/internal/ledger/reports"
 	"github.com/fjacquet/talent/internal/ledger/securities"
 	"github.com/fjacquet/talent/internal/ledger/terms"
@@ -30,6 +31,7 @@ type (
 	budgetsService    = budgets.Service
 	securitiesService = securities.Service
 	reportsService    = reports.Service
+	planService       = plan.Service
 )
 
 // Service writes and reads on the talent_app pool, always on behalf of someone.
@@ -43,6 +45,7 @@ type Service struct {
 	*budgetsService
 	*securitiesService
 	*reportsService
+	*planService
 	// CopyLimit is the most operations in a copy; 0 means 20 000. Smaller in tests.
 	CopyLimit int
 	db        *base.DB
@@ -68,6 +71,7 @@ func New(db *store.Store, now func() time.Time) *Service {
 		panic(err) // the same
 	}
 	s.reportsService = reports.New(books, s.entriesService, s.securitiesService)
+	s.planService = plan.New(books, s.namesService, s.entriesService, s.budgetsService)
 	return s
 }
 
@@ -93,7 +97,8 @@ func (b budgetLines) CountedSplits(ctx context.Context, tx pgx.Tx, budget uuid.U
 	return b.s.CountedSplitsTx(ctx, tx, budget, line, date, state)
 }
 
-// occurrences gives the entries what the series know, until those have a package of their own.
+// occurrences gives the entries what the series know: the series are built after the entries, which they
+// write through, so the entries cannot be given them at construction.
 type occurrences struct{ s *Service }
 
 func (o occurrences) DecorateSeries(ctx context.Context, tx pgx.Tx, ops []*entries.Operation) error {

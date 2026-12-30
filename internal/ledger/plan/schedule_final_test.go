@@ -1,4 +1,4 @@
-package ledger_test
+package plan_test
 
 // The findings of the review of the whole lot.
 
@@ -9,12 +9,13 @@ import (
 
 	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/plan"
 	"github.com/fjacquet/talent/internal/money"
 )
 
 // next is the first day from day on that the series still asks to be paid: written and planned, else
 // only computed.
-func nextDue(b ledgertest.Book, who ledger.Schedule, day string) ledger.Date {
+func nextDue(b ledgertest.Book, who plan.Schedule, day string) ledger.Date {
 	b.T.Helper()
 	var days []ledger.Date
 	list, _ := b.Occurrences(b.Alice, who.Account)
@@ -35,7 +36,7 @@ func nextDue(b ledgertest.Book, who ledger.Schedule, day string) ledger.Date {
 }
 
 // paidUntil makes a series from start and confirms each occurrence on its day up to last.
-func paidUntil(b ledgertest.Book, at func(string), unit string, start, last ledger.Date) ledger.Schedule {
+func paidUntil(b ledgertest.Book, at func(string), unit string, start, last ledger.Date) plan.Schedule {
 	b.T.Helper()
 	at(string(start))
 	in := b.Rent(b.Joint, string(start))
@@ -56,14 +57,14 @@ func paidUntil(b ledgertest.Book, at func(string), unit string, start, last ledg
 
 // I1: what was paid under another step covers no day of the new one but its own.
 func TestSeriesNewStepKeepsItsFirstPayment(t *testing.T) {
-	step := func(every int, unit, start string) []func(*ledger.ScheduleInput) {
-		return []func(*ledger.ScheduleInput){func(in *ledger.ScheduleInput) {
+	step := func(every int, unit, start string) []func(*plan.ScheduleInput) {
+		return []func(*plan.ScheduleInput){func(in *plan.ScheduleInput) {
 			in.Every, in.Unit, in.Start = every, unit, ledger.Date(start)
 		}}
 	}
 	for name, c := range map[string]struct {
 		unit, start, last, changed string
-		changes                    []func(*ledger.ScheduleInput)
+		changes                    []func(*plan.ScheduleInput)
 		want                       ledger.Date
 	}{
 		"monthly to yearly, first day kept": {"month", "2026-01-01", "2026-11-01", "2026-11-10", step(1, "year", "2026-01-01"), "2027-01-01"},
@@ -99,7 +100,7 @@ func TestSeriesNewStepTakenBack(t *testing.T) {
 	b, at := ledgertest.Clocked(t, "2027-01-01")
 	paidUntil(b, at, "month", "2027-01-01", "2027-01-01")
 	at("2027-01-15")
-	again(b, b.Alice, served(b, b.Alice), func(in *ledger.ScheduleInput) { in.Every = 3 })
+	again(b, b.Alice, served(b, b.Alice), func(in *plan.ScheduleInput) { in.Every = 3 })
 	var from *string
 	step := func() *string {
 		b.Must(b.DB.Super.QueryRow(ctx, "SELECT step_from::text FROM talent.schedule").Scan(&from))
@@ -180,8 +181,8 @@ func TestSeriesDoesNotFollowAMergeTakenBack(t *testing.T) {
 // W1: an occurrence ahead, skipped or changed apart before the step changes, is one of the old step
 // too: it does not take the first payment of the new one.
 func TestSeriesNewStepAfterOneSkippedOrChangedAhead(t *testing.T) {
-	yearly := func(in *ledger.ScheduleInput) { in.Every, in.Unit, in.Start = 1, "year", "2027-06-01" }
-	quarterly := func(in *ledger.ScheduleInput) { in.Every, in.Unit, in.Start = 3, "month", "2027-03-10" }
+	yearly := func(in *plan.ScheduleInput) { in.Every, in.Unit, in.Start = 1, "year", "2027-06-01" }
+	quarterly := func(in *plan.ScheduleInput) { in.Every, in.Unit, in.Start = 3, "month", "2027-03-10" }
 	for name, touch := range map[string]func(b ledgertest.Book, o ledger.Operation){
 		"skipped": func(b ledgertest.Book, o ledger.Operation) { b.Remove(b.Alice, o.ID, o.Version) },
 		"changed": func(b ledgertest.Book, o ledger.Operation) {
@@ -242,11 +243,11 @@ func TestSeriesNewStepKeepsAnOccurrenceAheadAsItsOwn(t *testing.T) {
 	b, at := ledgertest.Clocked(t, "2027-01-01")
 	s := paidUntil(b, at, "month", "2027-01-01", "2027-01-01")
 	at("2027-01-15")
-	again(b, b.Alice, served(b, b.Alice), func(in *ledger.ScheduleInput) { in.Every, in.Start = 2, "2027-02-01" })
+	again(b, b.Alice, served(b, b.Alice), func(in *plan.ScheduleInput) { in.Every, in.Start = 2, "2027-02-01" })
 	at("2027-02-01")
 	payPlanned(b, "2027-02-01")
 	at("2027-02-02")
-	again(b, b.Alice, served(b, b.Alice), func(in *ledger.ScheduleInput) { in.Start = "2027-02-10" })
+	again(b, b.Alice, served(b, b.Alice), func(in *plan.ScheduleInput) { in.Start = "2027-02-10" })
 	run(b, b.Alice, s.ID)
 	if got := nextDue(b, served(b, b.Alice), "2027-02-02"); got != "2027-04-10" {
 		t.Fatalf("next = %s", got)
@@ -262,7 +263,7 @@ func TestSeriesNewStepBesideAnOccurrencePaidAhead(t *testing.T) {
 	next := list[len(list)-1]
 	b.Patch(b.Alice, next.ID, next.Version, ledger.OperationPatch{OperatedOn: ledger.Set(ledgertest.Date("2027-01-15"))})
 	payPlanned(b, "2027-01-15")
-	again(b, b.Alice, served(b, b.Alice), func(in *ledger.ScheduleInput) { in.Every, in.Start = 3, "2027-02-03" })
+	again(b, b.Alice, served(b, b.Alice), func(in *plan.ScheduleInput) { in.Every, in.Start = 3, "2027-02-03" })
 	run(b, b.Alice, s.ID)
 	if got := nextDue(b, served(b, b.Alice), "2027-01-15"); got != "2027-05-03" {
 		t.Fatalf("next = %s", got)

@@ -7,6 +7,7 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/loans"
 	"github.com/fjacquet/talent/internal/ledger/names"
+	"github.com/fjacquet/talent/internal/ledger/plan"
 	"github.com/fjacquet/talent/internal/ledger/reports"
 	"github.com/fjacquet/talent/internal/ledger/securities"
 	"github.com/fjacquet/talent/internal/ledger/terms"
@@ -96,6 +97,10 @@ type (
 	Situation       = reports.Situation
 	SpendingQuery   = reports.SpendingQuery
 	SpendingReport  = reports.SpendingReport
+	Rule            = plan.Rule
+	Schedule        = plan.Schedule
+	ScheduleInput   = plan.ScheduleInput
+	Template        = plan.Template
 )
 
 // Set gives a field of a patch a value; nil clears it.

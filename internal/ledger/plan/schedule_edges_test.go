@@ -1,4 +1,4 @@
-package ledger_test
+package plan_test
 
 // The limits of a series, one by one.
 
@@ -9,6 +9,7 @@ import (
 
 	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/plan"
 )
 
 func TestScheduleWrites45DaysAhead(t *testing.T) {
@@ -30,7 +31,7 @@ func TestScheduleConfirmationTurnedOnLater(t *testing.T) {
 	b, at := ledgertest.Clocked(t, "2027-01-01")
 	s := b.Series(b.Alice, b.Rent(b.Joint, "2027-01-01"))
 	at("2027-01-20")
-	again(b, b.Alice, served(b, b.Alice), func(in *ledger.ScheduleInput) { in.AutoConfirm = true })
+	again(b, b.Alice, served(b, b.Alice), func(in *plan.ScheduleInput) { in.AutoConfirm = true })
 	if _, c := run(b, b.Alice, s.ID); c != 0 {
 		t.Fatal("confirmed the past")
 	}
@@ -111,8 +112,8 @@ func TestScheduleSaysApartAndEnded(t *testing.T) {
 		t.Fatal("ended")
 	}
 	b.Must(b.DeleteSchedule(ctx, b.Alice, s.ID, s.Version, "2027-01-01"))
-	b.Series(b.Alice, ledger.ScheduleInput{ID: uuid.NewV7(), Account: b.Joint, Template: b.Rent(b.Joint, "2027-01-01").Template,
-		Rule: ledger.Rule{Every: 1, Unit: "month", Start: "2026-12-01", Count: 1}})
+	b.Series(b.Alice, plan.ScheduleInput{ID: uuid.NewV7(), Account: b.Joint, Template: b.Rent(b.Joint, "2027-01-01").Template,
+		Rule: plan.Rule{Every: 1, Unit: "month", Start: "2026-12-01", Count: 1}})
 	if !served(b, b.Alice).Ended {
 		t.Fatal("not ended")
 	}
@@ -172,9 +173,9 @@ func TestImportTolerance(t *testing.T) {
 // Another amount of a transfer goes to both sides.
 func TestConfirmTransferAtAnotherAmount(t *testing.T) {
 	b, _ := ledgertest.Clocked(t, "2027-01-05")
-	b.Series(b.Alice, ledger.ScheduleInput{ID: uuid.NewV7(), Account: b.Private, To: &b.Joint,
-		Template: ledger.Template{Amount: ledgertest.Amount("CHF", "50.00"), Received: ledgertest.Ptr(ledgertest.Amount("CHF", "50.00"))},
-		Rule:     ledger.Rule{Every: 1, Unit: "month", Start: "2027-01-05"}})
+	b.Series(b.Alice, plan.ScheduleInput{ID: uuid.NewV7(), Account: b.Private, To: &b.Joint,
+		Template: plan.Template{Amount: ledgertest.Amount("CHF", "50.00"), Received: ledgertest.Ptr(ledgertest.Amount("CHF", "50.00"))},
+		Rule:     plan.Rule{Every: 1, Unit: "month", Start: "2027-01-05"}})
 	list, _ := b.Occurrences(b.Alice, b.Private)
 	paid := ledgertest.Amount("CHF", "-60.00")
 	_, err := b.Confirm(ctx, b.Alice, list[0].ID, 1, &paid)

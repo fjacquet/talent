@@ -1,4 +1,4 @@
-package ledger_test
+package plan_test
 
 import (
 	"testing"
@@ -8,6 +8,7 @@ import (
 	"github.com/fjacquet/talent/internal/auth"
 	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/plan"
 )
 
 // R2: no series on a closed account, neither made, changed nor taken up.
@@ -18,7 +19,7 @@ func TestNoScheduleOnAClosedAccount(t *testing.T) {
 	_, err := b.CreateSchedule(ctx, b.Alice, b.Rent(b.Joint, "2100-01-01"))
 	ledgertest.Code(t, err, "account_closed")
 	served := served(b, b.Alice)
-	_, err = b.UpdateSchedule(ctx, b.Alice, s.ID, served.Version, ledger.ScheduleInput{Template: served.Template, Rule: served.Rule})
+	_, err = b.UpdateSchedule(ctx, b.Alice, s.ID, served.Version, plan.ScheduleInput{Template: served.Template, Rule: served.Rule})
 	ledgertest.Code(t, err, "account_closed")
 }
 
@@ -114,12 +115,12 @@ func TestSharePreviewCountsSeriesPayees(t *testing.T) {
 // R6: the category of a fee is not lost by « Défaire » either.
 func TestUndoKeepsTheCategoryOfAFee(t *testing.T) {
 	b, _ := ledgertest.Clocked(t, "2027-01-01")
-	in := ledger.ScheduleInput{ID: uuid.NewV7(), Account: b.Private, To: &b.Savings,
-		Template: ledger.Template{Amount: ledgertest.Amount("CHF", "52.00"), Received: ledgertest.Ptr(ledgertest.Amount("CHF", "50.00")), Fee: ledgertest.Ptr(ledgertest.Amount("CHF", "2.00")),
+	in := plan.ScheduleInput{ID: uuid.NewV7(), Account: b.Private, To: &b.Savings,
+		Template: plan.Template{Amount: ledgertest.Amount("CHF", "52.00"), Received: ledgertest.Ptr(ledgertest.Amount("CHF", "50.00")), Fee: ledgertest.Ptr(ledgertest.Amount("CHF", "2.00")),
 			FeeCategory: &b.Food},
-		Rule: ledger.Rule{Every: 1, Unit: "month", Start: "2100-01-01"}}
+		Rule: plan.Rule{Every: 1, Unit: "month", Start: "2100-01-01"}}
 	b.Series(b.Alice, in)
-	again(b, b.Alice, served(b, b.Alice), func(x *ledger.ScheduleInput) { x.Note = "changed" })
+	again(b, b.Alice, served(b, b.Alice), func(x *plan.ScheduleInput) { x.Note = "changed" })
 	b.Must(b.DeleteCategory(ctx, b.Alice, b.Food, &b.Fees))
 	if p := b.Next(b.Alice); p.Possible {
 		b.MustUndo(b.Alice)
@@ -152,7 +153,7 @@ func TestUndoKeepsAnotherMembersCategory(t *testing.T) {
 	b.Series(b.Alice, b.Rent(b.Joint, "2100-01-01"))
 	b.Must(b.DeleteCategory(ctx, b.Alice, b.Food, &b.Fees))
 	other := newCategory(b, "Other")
-	again(b, b.Bruno, served(b, b.Bruno), func(x *ledger.ScheduleInput) {
+	again(b, b.Bruno, served(b, b.Bruno), func(x *plan.ScheduleInput) {
 		x.Splits = []ledger.SplitInput{{Category: &other, Amount: x.Amount}}
 	})
 	if p := b.Next(b.Alice); p.Possible && p.Schedule != nil {
