@@ -130,6 +130,8 @@ func (s *Service) regulars(ctx context.Context, tx pgx.Tx, today time.Time) ([]R
 var perYear = map[string]int64{"day": 365, "week": 52, "month": 12, "year": 1}
 
 // Regulars lists what comes back, with what a year of it and of the expense series costs.
+// It is computed from the accounts and series that the caller reads, without what the caller set aside, so two
+// people may see two figures.
 func (s *Service) Regulars(ctx context.Context, who store.Who) (out RegularBook, err error) {
 	out = RegularBook{Regulars: []Regular{}, Yearly: []money.Money{}}
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
@@ -152,6 +154,8 @@ func (s *Service) Regulars(ctx context.Context, who store.Who) (out RegularBook,
 
 // IgnoreRegular stops proposing to the caller what is paid from account to payee, or takes that back.
 // It is personal and leaves no history.
+// It asks to read the account: ErrNotFound to who has no access to it or for an unknown payee, ErrForbidden to who
+// sees the balance only.
 func (s *Service) IgnoreRegular(ctx context.Context, who store.Who, account, payee uuid.UUID, ignored bool) error {
 	return s.db.Write(ctx, who, func(tx pgx.Tx, _ int64) error {
 		if err := s.db.Require(ctx, tx, account, terms.LevelRead); err != nil {

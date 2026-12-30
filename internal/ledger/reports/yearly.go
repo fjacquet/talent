@@ -127,6 +127,7 @@ func topPayees(r SpendingReport, n int) SpendingReport {
 }
 
 // Year reports the year asked for, 0 being the current one, in January and February the one before.
+// It is computed from what the caller reads, so two people may see two figures.
 func (s *Service) Year(ctx context.Context, who store.Who, year int) (out YearReport, err error) {
 	var today time.Time
 	complete := false

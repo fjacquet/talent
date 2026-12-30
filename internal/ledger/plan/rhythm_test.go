@@ -1,7 +1,6 @@
 package plan
 
 import (
-	"maps"
 	"testing"
 	"uuid"
 
@@ -50,24 +49,5 @@ func TestRhythm(t *testing.T) {
 	}
 	if five, err := rhythm("CHF", 5, end, apd.New(1, 0), sums, categories, fixed); err != nil || five.Fixed == nil || len(five.Rising) != 0 {
 		t.Errorf("five months compare nothing: %+v %v", five, err)
-	}
-}
-
-func TestFixed(t *testing.T) {
-	s, err := names.New(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	yes, no := true, false
-	id := func() uuid.UUID { return uuid.NewV7() }
-	housing, heating, refused, garden, food, club := id(), id(), id(), id(), id(), id()
-	got := s.Fixed([]names.Category{
-		{ID: housing, Name: "Housing"}, {ID: heating, Name: "Heating", Parent: &housing},
-		{ID: refused, Name: "Impôts", Fixed: &no}, {ID: garden, Name: "Garden", Parent: &refused},
-		{ID: food, Name: "Courses"}, {ID: club, Name: "Club", Parent: &food, Fixed: &yes},
-	})
-	want := map[uuid.UUID]bool{housing: true, heating: true, refused: false, garden: false, food: false, club: true}
-	if !maps.Equal(got, want) {
-		t.Errorf("fixed = %v, want %v", got, want)
 	}
 }

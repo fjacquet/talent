@@ -131,6 +131,8 @@ type seriesState struct {
 }
 
 // ReadableSeries says again in SQL which series row-level security shows.
+// alias goes into the SQL as is, so it is never from input. The result begins with AND; it is empty when the
+// checks of rights are off, in tests.
 func (s *Service) ReadableSeries(alias string) string {
 	if s.db.SkipAccessChecks() {
 		return ""
@@ -533,6 +535,8 @@ func keep(ctx context.Context, tx pgx.Tx, se *Series, had *Template, payee strin
 
 // CreateSchedule makes a series and writes what is due of it, in one action. Sent again it answers
 // the series as it is now.
+// It is for who may edit every account of the series, and the operation it starts from; sent again it asks only
+// to see the series.
 func (s *Service) CreateSchedule(ctx context.Context, who store.Who, in ScheduleInput) (out Schedule, err error) {
 	if in.ID == uuid.Nil() {
 		return out, base.Invalid("id")
@@ -724,6 +728,8 @@ func (s *Service) Schedules(ctx context.Context, who store.Who, until terms.Date
 
 // UpdateSchedule changes a series: its occurrences still planned follow, save those changed apart, and
 // who does it becomes its author, which also takes up a stopped one.
+// It is for who may edit every account of the series: ErrNotFound to who does not see it, ErrForbidden to who
+// only reads it.
 func (s *Service) UpdateSchedule(ctx context.Context, who store.Who, id uuid.UUID, version int, in ScheduleInput) (out Schedule, err error) {
 	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		old, err := s.ownSeries(ctx, tx, id)
@@ -787,6 +793,8 @@ func (s *Service) UpdateSchedule(ctx context.Context, who store.Who, id uuid.UUI
 
 // DeleteSchedule ends a series before the day from, today when absent: its planned occurrences of that
 // day and after go, the confirmed ones stay. One of which nothing is left goes as a whole.
+// It is for who may edit every account of the series: ErrNotFound to who does not see it, ErrForbidden to who
+// only reads it.
 func (s *Service) DeleteSchedule(ctx context.Context, who store.Who, id uuid.UUID, version int, from terms.Date) error {
 	if from != "" {
 		if err := accounts.CheckDate(string(from), "from"); err != nil {
@@ -849,6 +857,8 @@ var errNothingDue = errors.New("nothing due")
 // RunSchedule brings one series up to date as who, its author: it writes what has entered the horizon
 // and confirms what confirms itself. Run twice, at once or after an interruption, it does nothing more:
 // the space is locked and each day is marked in the transaction that writes it.
+// To who does not see the series it is no error: nothing is written. Who only reads it gets ErrForbidden, author
+// or not. For who may edit it, a series that is stopped or of another author writes nothing, without error.
 func (s *Service) RunSchedule(ctx context.Context, who store.Who, id uuid.UUID) (written, confirmed int, err error) {
 	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		se, err := s.ownSeries(ctx, tx, id)

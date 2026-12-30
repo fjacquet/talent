@@ -79,6 +79,7 @@ func (r *ReportSettings) Check() (err error) {
 }
 
 // SaveReport keeps the settings under a name, the caller's.
+// Every account chosen must be one the caller reads: ErrNotFound or ErrForbidden, and nothing is saved.
 func (s *Service) SaveReport(ctx context.Context, who store.Who, in ReportSettings) (id uuid.UUID, err error) {
 	if err := in.Check(); err != nil {
 		return id, err

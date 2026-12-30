@@ -90,9 +90,7 @@ type (
 	Trade           = securities.Trade
 	TradeInput      = securities.TradeInput
 	NetWorthQuery   = reports.NetWorthQuery
-	NetWorthReport  = reports.NetWorthReport
 	ReportSettings  = reports.ReportSettings
-	SavedReport     = reports.SavedReport
 	Section         = reports.Section
 	Situation       = reports.Situation
 	SpendingQuery   = reports.SpendingQuery

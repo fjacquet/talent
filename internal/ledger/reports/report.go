@@ -295,7 +295,8 @@ func (s *Service) balances() string { return s.BalancesOfTx(scope(3)) }
 
 // BalancesOfTx is balances over the accounts that the condition keeps, with its parameter $3. condition is SQL
 // of the program, never of a request: the level filter follows it with AND, so an OR in it must be inside
-// parentheses. It reads nothing itself: whoever runs the query must do so in the read of the caller.
+// parentheses. condition begins with WHERE and keeps the space. It reads nothing itself: whoever runs the query
+// must do so in the read of the caller.
 func (s *Service) BalancesOfTx(condition string) string {
 	return `WITH a AS (SELECT a.id, a.currency, p.opening_balance, p.opening_date, ` + ClosedOn + ` AS closed_on` +
 		base.Counted + ` JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id` + condition + s.db.AtRead() + `),
