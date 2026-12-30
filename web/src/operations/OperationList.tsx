@@ -54,7 +54,7 @@ export function OperationsScreen() {
 
 /** The filters of the address as the list is asked for. */
 function queryOf(filters: Filtering) {
-  const { q, account, among, project, category, subcategories, payee, side, currency, state, only, from, to, budget, line, date } = filters
+  const { q, account, among, project, category, subcategories, payee, alias, side, currency, state, only, from, to, budget, line, date } = filters
   return {
     ...parseSearch(q),
     ...(account && { account }),
@@ -63,6 +63,7 @@ function queryOf(filters: Filtering) {
     ...(category && { category }),
     ...(subcategories && { subcategories: true }),
     ...(payee && { payee }),
+    ...(alias && { alias }),
     ...(side && { side: side as 'spent' | 'received' }),
     ...(currency && { currency }),
     ...(state && { state: state as Operation['state'] }),

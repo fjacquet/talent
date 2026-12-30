@@ -119,7 +119,9 @@ func TestImportOneSaleTooManyInALongHolding(t *testing.T) {
 	if p.Counts["rejected"] != 1 || p.Counts["new"] != 4999 {
 		t.Fatalf("counts = %v", p.Counts)
 	}
-	if d := time.Since(start); d > 20*time.Second {
+	// The 60 s that the server gives a request, not a speed: with the race detector and the other tests
+	// beside it, a runner of the CI took up to 30 s.
+	if d := time.Since(start); d > time.Minute {
 		t.Fatalf("took %s", d)
 	}
 }

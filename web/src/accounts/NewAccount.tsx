@@ -157,7 +157,7 @@ function Form({ accounts }: { accounts: Account[] }) {
                     hint={t('logoHint')}
                     value={site}
                     onChange={(site) => change({ site })}
-                    maxLength={253}
+                    maxLength={2000}
                     autoComplete="off"
                     inputProps={{ inputMode: 'url', autoCapitalize: 'none', spellCheck: false }}
                   />

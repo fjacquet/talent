@@ -79,6 +79,20 @@ func (r *restoring) categories() error {
 		exec("INSERT INTO known_label (space_id, kind, sense, label, written, category_id, position) VALUES ("+curSpace+
 			", $1, $2, $3, $4, $5, $6)", k.Kind, k.Sense, labelKey(k.Label), k.Label, k.Category, k.Position)
 	}
+	taken := aliases{}
+	for _, a := range d.Aliases {
+		in := AliasInput{a.Name, a.Starts, a.Category}
+		if err := in.check(); err != nil {
+			return err
+		}
+		for _, start := range in.Starts {
+			if taken[start] != nil {
+				return invalid("starts")
+			}
+			taken[start] = &a
+		}
+		exec("INSERT INTO payee_alias (space_id, id, name, starts, category_id) VALUES ("+curSpace+", $1, $2, $3, $4)", a.ID, in.Name, in.Starts, in.Category)
+	}
 	return nil
 }
 

@@ -10,6 +10,7 @@ import { short } from '../i18n'
 import { shiftMonth, today } from '../lib/dateInput'
 import { useOffline } from '../offline/Offline'
 import { projectsQuery } from '../projects/queries'
+import { aliasesQuery } from '../settings/payeeAlias'
 import { periodOf } from '../reports/period'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
@@ -19,7 +20,7 @@ import { optionText } from './CategoryOptions'
 import { DateRange } from '../ui/DateRange'
 import { useWide } from '../ui/useWide'
 
-export const names = ['q', 'account', 'among', 'project', 'category', 'payee', 'side', 'currency', 'state', 'only', 'from', 'to', 'budget'] as const
+export const names = ['q', 'account', 'among', 'project', 'category', 'payee', 'alias', 'side', 'currency', 'state', 'only', 'from', 'to', 'budget'] as const
 // And what only goes with one of them: 'subcategories' widens the category, 'line' and 'date' say what of the budget.
 export const companions = ['subcategories', 'line', 'date'] as const
 export type Filtering = Record<(typeof names)[number] | (typeof companions)[number], string>
@@ -42,6 +43,7 @@ export function FilterBar({ filters, set, books, fixedAccount, payee }: {
   const { space } = useSession()
   const offline = useOffline()
   const projects = useQuery({ ...projectsQuery(space.id), enabled: !offline }).data ?? []
+  const aliases = useQuery({ ...aliasesQuery(space.id), enabled: !offline && !!filters.alias }).data?.aliases ?? []
   // Kept for when the filters together find nothing.
   const [picked, setPicked] = useState<{ id: string; name: string }>()
   const payeeName = payee ?? (picked?.id === filters.payee ? picked?.name : undefined)
@@ -57,6 +59,7 @@ export function FilterBar({ filters, set, books, fixedAccount, payee }: {
       return filters.subcategories ? t('withSubcategories', { category: name }) : name
     },
     payee: () => (filters.payee === 'none' ? t('noPayee') : (payeeName ?? t('payee'))),
+    alias: () => aliases.find((a) => a.id === filters.alias)?.name ?? t('payeeAlias'),
     side: () => t(filters.side === 'received' ? 'receivedSide' : 'spent'),
     currency: () => filters.currency,
     state: () => states[filters.state as keyof typeof states] ?? filters.state,

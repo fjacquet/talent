@@ -13,6 +13,7 @@ One word for one thing, everywhere. German and Italian are those of Switzerland:
 | virement | transfer | Übertrag | trasferimento |
 | frais | fee | Gebühr | spese |
 | tiers | payee | Empfänger | beneficiario |
+| alias (nom au-dessus de plusieurs tiers) | alias | Alias | alias |
 | catégorie | category | Kategorie | categoria |
 | répartir | split | aufteilen | suddividere |
 | pointer, pointé | check, checked | prüfen, geprüft | verificare, verificato |

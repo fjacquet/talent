@@ -75,6 +75,7 @@ inscription publique.
 | Accueil | Situation et son évolution, budget avec le prévu, titres réunis, plus détaillé sur ordinateur ([guide](utiliser.md#laccueil)) | Fait |
 | Saisie | Factures QR suisses lues sur l'appareil, en photo, image ou PDF ([guide](utiliser.md#depuis-une-facture-qr), [décision](adr/ADR-018-factures-qr.md)) | Fait |
 | | Plusieurs opérations changées d'un coup, catégorie ou projet ([guide](utiliser.md#changer-plusieurs-operations)) | Fait |
+| | Alias au-dessus des tiers ([guide](categories.md#les-alias), [décision](adr/ADR-030-alias.md)) | Fait |
 | Pilotage | Projets hors du budget du mois ([guide](projets.md), [décision](adr/ADR-029-projets.md)) | Fait |
 | | Part déjà engagée du budget, durée sans paie, dépenses qui montent | Fait |
 | Discrétion | Tous les montants masqués d'un geste ([guide](utiliser.md#masquer-les-montants)) | Fait |

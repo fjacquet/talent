@@ -130,7 +130,7 @@ func TestLogoRequests(t *testing.T) {
 	ann.problem(ann.do("PUT", path, `{}`), 400, "invalid_request")
 	ann.problem(ann.do("PUT", path, `{"site":"found.example.org","image":"`+picture()+`"}`), 400, "invalid_request")
 	ann.problem(ann.do("PUT", path, `{"image":"not base64"}`), 400, "invalid_request")
-	for _, site := range []string{"", "127.0.0.1", "localhost", "db.internal", "https://found.example.org"} {
+	for _, site := range []string{"", "127.0.0.1", "localhost", "db.internal", "https://127.0.0.1/"} {
 		ann.problem(ann.do("PUT", path, map[string]string{"site": site}), 422, "site_invalid")
 	}
 	ann.problem(ann.do("PUT", path, `{"image":""}`), 422, "image_invalid")

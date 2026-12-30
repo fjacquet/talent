@@ -45,10 +45,13 @@ func TestDeleteUsedCategory(t *testing.T) {
 
 	income, err := b.CreateCategory(ctx, b.Bruno, ledger.CategoryInput{Name: "Pay", Sense: "income"})
 	b.must(err)
+	alias, err := b.CreateAlias(ctx, b.Bruno, ledger.AliasInput{Name: "Shop", Starts: []string{"shop"}, Category: &b.Food})
+	b.must(err)
 	unknown := uuid.NewV7()
 	for _, r := range []uuid.UUID{b.Food, income.ID, unknown} {
 		code(t, b.DeleteCategory(ctx, b.Bruno, b.Food, &r), "category_replacement")
 	}
+	b.must(b.DeleteAlias(ctx, b.Bruno, alias))
 	// Bruno reclassifies what he does not see, and learns nothing: not even whether there was any.
 	b.must(b.DeleteCategory(ctx, b.Bruno, b.Food, &b.Fees))
 	var category uuid.UUID

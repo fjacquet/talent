@@ -184,7 +184,7 @@ function Address({ proposal, onClose, onChange }: { proposal: Proposal; onClose:
           value={site}
           onChange={setSite}
           isRequired
-          maxLength={253}
+          maxLength={2000}
           autoComplete="off"
           inputProps={{ inputMode: 'url', autoCapitalize: 'none', spellCheck: false }}
         />

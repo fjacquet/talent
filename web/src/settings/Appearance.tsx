@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
 import { useRefresh } from '../api/queries'
 import { useSession } from '../auth/session'
-import { chooseColor, chooseFont, chooseMenu, colors, font, fonts, menu, menus, type Color, type Font, type Menu } from '../theme'
+import { chooseColor, chooseFont, chooseMenu, colors, font, fonts, menu, menus, showAliases, useAliases, type Color, type Font, type Menu } from '../theme'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { useAction } from '../ui/useAction'
 import { useWide } from '../ui/useWide'
@@ -52,6 +52,7 @@ export function Appearance() {
   const [chosenMenu, setMenu] = useState(menu)
   // A phone has its bar at the bottom whatever is chosen: nothing to choose there.
   const wide = useWide()
+  const grouped = useAliases()
   return (
     <>
       <fieldset>
@@ -92,6 +93,13 @@ export function Appearance() {
           </div>
         </fieldset>
       )}
+      <label className="check">
+        <input type="checkbox" checked={grouped} onChange={(event) => showAliases(event.target.checked)} aria-describedby="aliases-hint" />
+        <span>{t('groupByAlias')}</span>
+      </label>
+      <p className="hint" id="aliases-hint">
+        {t('groupByAliasHint')}
+      </p>
     </>
   )
 }

@@ -57,9 +57,11 @@ type ListFilter struct {
 	// Subcategories takes those of Category with it; Uncategorized selects the lines without one.
 	Subcategories, Uncategorized bool
 	Payee                        *uuid.UUID
-	NoPayee                      bool
-	Project                      *uuid.UUID
-	Currency                     string
+	// Alias keeps the payees that it takes.
+	Alias    *uuid.UUID
+	NoPayee  bool
+	Project  *uuid.UUID
+	Currency string
 	// Side is "spent" or "received": the category lines of one side, as the reports have them.
 	Side string
 	// Budget selects the lines that its line Line counts in the period that holds Date, and without Line
@@ -148,6 +150,11 @@ func (s *Service) ListOperations(ctx context.Context, who store.Who, f ListFilte
 	}
 	if f.Payee != nil {
 		w.add("o.payee_id = ?", *f.Payee)
+	}
+	aliasAt := len(w.args)
+	if f.Alias != nil {
+		// Filled in the transaction that reads the list.
+		w.add("o.payee_id = ANY(?)", nil)
 	}
 	if f.Project != nil {
 		w.add("o.project_id = ?", *f.Project)
@@ -247,6 +254,11 @@ func (s *Service) ListOperations(ctx context.Context, who store.Who, f ListFilte
 
 	out.Operations = []Operation{}
 	err = s.read(ctx, who, func(tx pgx.Tx) error {
+		if f.Alias != nil {
+			if w.args[aliasAt], err = payeesOf(ctx, tx, *f.Alias); err != nil {
+				return err
+			}
+		}
 		if f.Budget != nil {
 			if f.splits, err = s.countedSplits(ctx, tx, *f.Budget, f.Line, f.Date, counted); err != nil {
 				return err

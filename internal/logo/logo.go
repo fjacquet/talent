@@ -65,9 +65,14 @@ const (
 
 var label = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
-// Site cleans the name of a web site: a DNS name with a dot, never an address nor a local name.
+// Site cleans the name of a web site: a DNS name with a dot, never a numeric address nor a local name. Of an address
+// copied from a browser it keeps that name.
 func Site(s string) (string, error) {
 	s = strings.ToLower(strings.TrimSpace(s))
+	s = strings.TrimPrefix(strings.TrimPrefix(s, "https://"), "http://")
+	if i := strings.IndexAny(s, "/?#"); i >= 0 {
+		s = s[:i]
+	}
 	labels := strings.Split(s, ".")
 	if len(s) > 253 || len(labels) < 2 || slices.ContainsFunc(labels, func(l string) bool { return !label.MatchString(l) }) {
 		return "", ErrSite
