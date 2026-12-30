@@ -162,9 +162,9 @@ func recordedMonths(records []loanRecord) map[string]bool {
 	return done
 }
 
-// LoanTermsTx reads the terms of the loan account, nil when none are set. It does not check rights: the
+// TermsTx reads the terms of the loan account, nil when none are set. It does not check rights: the
 // account must be one that the caller reads.
-func (s *Service) LoanTermsTx(ctx context.Context, tx pgx.Tx, account uuid.UUID, currency string) (*LoanTerms, error) {
+func (s *Service) TermsTx(ctx context.Context, tx pgx.Tx, account uuid.UUID, currency string) (*LoanTerms, error) {
 	t := &LoanTerms{}
 	var insurance string
 	err := tx.QueryRow(ctx, `SELECT kind, every_months, first_on::text, coalesce(instalments, 0), insurance::text,
@@ -265,7 +265,7 @@ func (s *Service) Loan(ctx context.Context, who store.Who, account uuid.UUID) (o
 		if out.Capital, err = DueOf(a); err != nil {
 			return err
 		}
-		if out.Terms, err = s.LoanTermsTx(ctx, tx, account, a.Currency); err != nil || out.Terms == nil {
+		if out.Terms, err = s.TermsTx(ctx, tx, account, a.Currency); err != nil || out.Terms == nil {
 			return err
 		}
 		records, err := LoanRecordsTx(ctx, tx, account)
@@ -393,7 +393,7 @@ func (s *Service) SetLoan(ctx context.Context, who store.Who, account uuid.UUID,
 				return base.Invalid("category_id")
 			}
 		}
-		before, err := s.LoanTermsTx(ctx, tx, account, a.Currency)
+		before, err := s.TermsTx(ctx, tx, account, a.Currency)
 		if err != nil {
 			return err
 		}
@@ -423,7 +423,7 @@ func (s *Service) SetLoan(ctx context.Context, who store.Who, account uuid.UUID,
 		if err := s.setPayer(ctx, tx, account, in.Paying); err != nil {
 			return err
 		}
-		after, err := s.LoanTermsTx(ctx, tx, account, a.Currency)
+		after, err := s.TermsTx(ctx, tx, account, a.Currency)
 		if err != nil {
 			return err
 		}
@@ -616,7 +616,7 @@ func (s *Service) RecordInstalment(ctx context.Context, who store.Who, account u
 		if err != nil {
 			return err
 		}
-		t, err := s.LoanTermsTx(ctx, tx, account, a.Currency)
+		t, err := s.TermsTx(ctx, tx, account, a.Currency)
 		if err != nil {
 			return err
 		}
@@ -736,7 +736,7 @@ func (s *Service) LoansDueTx(ctx context.Context, tx pgx.Tx, accounts []uuid.UUI
 		if a.Balance == nil || a.Balance.Amount.Sign() >= 0 {
 			continue
 		}
-		t, err := s.LoanTermsTx(ctx, tx, id, a.Currency)
+		t, err := s.TermsTx(ctx, tx, id, a.Currency)
 		if err != nil {
 			return nil, err
 		}

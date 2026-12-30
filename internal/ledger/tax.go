@@ -519,7 +519,7 @@ func (s *Service) taxLoan(ctx context.Context, tx pgx.Tx, a taxAccountRow, balan
 	if loan.due, err = loans.DueOf(accounts.Account{Currency: a.Currency, Balance: &balance}); err != nil {
 		return loan, nil, err
 	}
-	terms, err := s.LoanTermsTx(ctx, tx, a.ID, a.Currency)
+	terms, err := s.TermsTx(ctx, tx, a.ID, a.Currency)
 	if err != nil {
 		return loan, nil, err
 	}
