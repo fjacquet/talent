@@ -32,6 +32,7 @@ web-deps:
 	cd web && npm ci
 
 web: web-deps
+	cd web && npm ci --prefix tools/api-types
 	cd web && npm run typecheck && npm test && npm run build
 
 # Needs once: cd web && npx playwright install chromium
