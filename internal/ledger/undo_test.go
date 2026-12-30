@@ -471,7 +471,10 @@ func TestUndoAfterStatementCleared(t *testing.T) {
 		b, h := investBook(t)
 		older := b.olderSpend()
 		buy := b.trade(b.Alice, deal(h, "2026-01-10", "buy", "10", "105.00", ""))
+		// Validated before securities lost their check: what is locked so still holds the undo.
+		b.setType(b.Joint, "current")
 		b.validate(b.get(b.Alice, *buy.Operation))
+		b.setType(b.Joint, "invest")
 		b.passesTo(older)
 	})
 	// The side of a planned transfer that an import confirms has no bank line of its own.
