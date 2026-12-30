@@ -7,7 +7,8 @@ import (
 	"uuid"
 )
 
-// The days and the operations of a series: nothing here reads the database or the clock.
+// The days and the operations of a series: nothing here reads the database. Only drafts is not pure, for the
+// new ids it gives.
 
 func addDays(d Date, n int) Date {
 	t, err := time.Parse(time.DateOnly, string(d))

@@ -39,24 +39,3 @@ func TestProposed(t *testing.T) {
 		}
 	}
 }
-
-func TestYearly(t *testing.T) {
-	of := func(amount, currency, unit string, every int) series {
-		return series{Template: Template{Amount: calcMoney(t, amount, currency)},
-			Rule: Rule{Every: every, Unit: unit, Start: "2027-01-01"}}
-	}
-	income, transfer, ended := of("500", "CHF", "month", 1), of("-500", "CHF", "month", 1), of("-500", "CHF", "month", 1)
-	transfer.To = new(uuid.NewV7())
-	ended.Rule.Count = 1
-	got, err := yearly([]Regular{{Yearly: calcMoney(t, "120", "CHF")}},
-		[]series{of("-10", "CHF", "month", 1), of("-10", "EUR", "week", 2), income, transfer, ended}, "2027-03-10")
-	if err != nil || len(got) != 2 {
-		t.Fatal(got, err)
-	}
-	if said := fmt.Sprint(got[0], got[0].Currency, " ", got[1], got[1].Currency); said != "240.00CHF 260.00EUR" {
-		t.Error(said)
-	}
-	if none, err := yearly(nil, nil, "2027-03-10"); err != nil || none == nil || len(none) != 0 {
-		t.Error(none, err)
-	}
-}

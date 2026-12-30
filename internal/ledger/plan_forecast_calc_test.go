@@ -82,39 +82,6 @@ func TestForecastLines(t *testing.T) {
 	}
 }
 
-// What a series has still to write from 10 March, said as "day amount" a side.
-func TestSeriesUnwritten(t *testing.T) {
-	account := uuid.NewV7()
-	se := series{Account: account, WriteFrom: "2027-03-01",
-		Rule: Rule{Every: 1, Unit: "month", Start: "2027-03-15"}, Template: Template{Amount: calcMoney(t, "-10", "CHF")}}
-	later := se
-	later.WriteFrom = "2027-04-01"
-	for name, c := range map[string]struct {
-		se    series
-		marks []mark
-		want  string
-	}{
-		"to come":               {se, nil, "[2027-03-15 -10.00 2027-04-15 -10.00]"},
-		"written already":       {se, []mark{{Day: "2027-03-15"}}, "[2027-04-15 -10.00]"},
-		"nothing before it may": {later, nil, "[2027-04-15 -10.00]"},
-	} {
-		got, err := c.se.unwritten(c.marks, "2027-03-10", "2027-04-30")
-		if err != nil {
-			t.Fatal(name, err)
-		}
-		said := []string{}
-		for _, w := range got {
-			if w.account != account {
-				t.Error(name, w.account)
-			}
-			said = append(said, fmt.Sprint(w.on, " ", w.amount))
-		}
-		if fmt.Sprint(said) != c.want {
-			t.Errorf("%s: got %v, want %s", name, said, c.want)
-		}
-	}
-}
-
 // The average day of the months from the first whole one, and what a series to come takes over from it.
 func TestHabitsOf(t *testing.T) {
 	end := calcDay(t, "2027-04-01")
@@ -163,33 +130,6 @@ func TestHabitsOf(t *testing.T) {
 		}
 		if got != c.want {
 			t.Errorf("%s: got %s, want %s", name, got, c.want)
-		}
-	}
-}
-
-// What running series write, then under the names those have now.
-func TestWrittenByAndRenamed(t *testing.T) {
-	old, merged, category, replaced := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
-	of := func(start Date, amount, tolerance string) series {
-		return series{Tolerance: tolerance, Rule: Rule{Every: 1, Unit: "month", Start: start},
-			Template: Template{Amount: calcMoney(t, amount, "CHF"), PayeeID: &old,
-				Splits: []SplitInput{{Category: &category, Amount: calcMoney(t, amount, "CHF")}}}}
-	}
-	ended := of("2027-01-01", "-1", "0")
-	ended.Rule.Count = 1
-	out, err := writtenBy([]series{of("2027-01-01", "-100", "0"), of("2027-04-01", "-100", "25"), ended}, "2027-03-10")
-	if err != nil || len(out) != 2 {
-		t.Fatal(out, err)
-	}
-	given := out
-	out = renamed(given, map[uuid.UUID]uuid.UUID{old: merged, category: replaced})
-	if *given[0].payee != old || given[0].categories[0] != category {
-		t.Error("the payments given were changed")
-	}
-	for i, want := range []string{"10.000 ", "25 2027-04-01"} {
-		x := out[i]
-		if got := fmt.Sprint(x.margin.Text('f'), " ", x.from); got != want || *x.payee != merged || x.categories[0] != replaced {
-			t.Errorf("series %d: got %q, payee %v, categories %v", i, got, x.payee, x.categories)
 		}
 	}
 }

@@ -110,6 +110,13 @@ type drop struct {
 	rate  apd.Decimal
 }
 
+func (f *flow) plan(day Date, m money.Money) {
+	if f.planned[day] == nil {
+		f.planned[day] = &apdSum{}
+	}
+	f.planned[day].add(m)
+}
+
 // Forecast gives the balances expected over the next months of the open accounts the caller reads.
 func (s *Service) Forecast(ctx context.Context, who store.Who, months int) (out ForecastReport, err error) {
 	if months != 3 && months != 6 && months != 12 {

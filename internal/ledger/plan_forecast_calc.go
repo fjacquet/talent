@@ -14,13 +14,6 @@ import (
 
 // The computations of the forecast: nothing here reads the database or the clock.
 
-func (f *flow) plan(day Date, m money.Money) {
-	if f.planned[day] == nil {
-		f.planned[day] = &apdSum{}
-	}
-	f.planned[day].add(m)
-}
-
 // forecastLines projects the accounts, currency by currency. A currency with a figure that no amount can
 // hold has no line and is named.
 func forecastLines(accounts []*flow, today, until time.Time) (out []ForecastLine, outOfRange []string, err error) {
