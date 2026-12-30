@@ -1,4 +1,4 @@
-package ledger_test
+package export_test
 
 import (
 	"bytes"
@@ -8,6 +8,7 @@ import (
 
 	"github.com/fjacquet/talent/internal/auth"
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/export"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 	"github.com/fjacquet/talent/internal/testdb"
 )
@@ -28,7 +29,7 @@ func TestExportKeepsTheValueOfPositionsAtTheBalanceLevel(t *testing.T) {
 	b.Must(b.Export(ctx, b.Bruno, "en", &zip))
 	a, err := ledger.ReadExport(bytes.NewReader(zip.Bytes()), int64(zip.Len()))
 	b.Must(err)
-	i := slices.IndexFunc(a.Document.Accounts, func(x ledger.ExportAccount) bool { return x.ID == b.Joint })
+	i := slices.IndexFunc(a.Document.Accounts, func(x export.ExportAccount) bool { return x.ID == b.Joint })
 	x := a.Document.Accounts[i]
 	if x.Balance.String() != "395.00" || len(x.Values) != 2 || x.Values[0].String() != "100.00" || x.Values[1].String() != "30.00" ||
 		!slices.Equal(x.Unpriced, []ledger.Unpriced{{Currency: "EUR"}}) {

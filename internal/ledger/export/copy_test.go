@@ -1,4 +1,4 @@
-package ledger_test
+package export_test
 
 import (
 	"testing"
