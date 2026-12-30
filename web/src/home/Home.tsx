@@ -126,8 +126,8 @@ export function Home() {
         )}
         {wide && <PensionLine data={accounts.data} />}
       </div>
-      {/* A column of its own on a computer. */}
-      {wide && !offline && (
+      {/* A column of its own on a computer; on a phone, after the budget. */}
+      {!offline && (
         <div className="home-col">
           <MarketBlock accounts={accounts.data.accounts} />
         </div>

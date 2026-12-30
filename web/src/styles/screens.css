@@ -905,6 +905,10 @@ h4 {
   padding-top: 0.6rem;
 }
 
+.home-col:empty {
+  display: none;
+}
+
 /* Where one stands: the totals on the green of the head, the year drawn in gold under each. */
 .home-alerts:empty {
   display: none;
@@ -1189,23 +1193,53 @@ h4 {
   font-weight: 400;
 }
 
-/* The securities: the value of each currency, its gain beside it. */
-.market-link {
-  gap: 0.5rem;
-  color: inherit;
-  text-decoration: none;
-}
-
-.home .market {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 0 1rem;
+/* The securities: per currency the value, its move, its year and what moved most. */
+.home .market p {
+  margin: 0;
 }
 
 .home .market .money.big {
   font-size: 1.6rem;
+}
+
+.home .market + .market {
+  margin-top: 1rem;
+}
+
+/* On a card the gold of the head would be faint. */
+.card .spark polyline {
+  stroke: currentColor;
+}
+
+.mover {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+
+.change {
+  display: inline-flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.2rem;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.change svg {
+  width: 1em;
+  height: 1em;
+}
+
+.change.up {
+  color: var(--in);
+}
+
+.change.down {
+  color: var(--danger);
 }
 
 .home-leeway,
@@ -1936,10 +1970,6 @@ h4 {
 
   .home-col {
     flex: 1 1 19rem;
-  }
-
-  .home-col:empty {
-    display: none;
   }
 
   .home-alerts,

@@ -15,6 +15,7 @@ import { Money } from '../ui/Money'
 import { Pending, Stale } from '../ui/Pending'
 import { useWide } from '../ui/useWide'
 import { averageText, decimalText, ownText } from './format'
+import { MarketCurve } from './MarketCurve'
 import { Row } from './Portfolio'
 import { allPositionsQuery, type Position } from './queries'
 import { QuoteSource, SplitWarning } from './Quotes'
@@ -26,7 +27,7 @@ function Share({ of }: { of: number }) {
 }
 
 /** The value of a currency, its gain and what either lacks. */
-export function MarketFigures({ market: m, notes = true }: { market: Market; notes?: boolean }) {
+function MarketFigures({ market: m }: { market: Market }) {
   const { t } = useTranslation()
   return (
     <div className="market">
@@ -43,8 +44,8 @@ export function MarketFigures({ market: m, notes = true }: { market: Market; not
           )}
         </p>
       )}
-      {notes && m.unpriced > 0 && <p className="hint">{t('marketUnpriced', { count: m.unpriced })}</p>}
-      {notes && m.withoutGain > 0 && <p className="hint">{t('marketWithoutGain', { count: m.withoutGain })}</p>}
+      {m.unpriced > 0 && <p className="hint">{t('marketUnpriced', { count: m.unpriced })}</p>}
+      {m.withoutGain > 0 && <p className="hint">{t('marketWithoutGain', { count: m.withoutGain })}</p>}
     </div>
   )
 }
@@ -176,6 +177,7 @@ export function AllPositions() {
               <Card>
                 <MarketFigures market={m} />
               </Card>
+              <MarketCurve currency={m.currency} />
               {table ? (
                 <div className="card positions-table">
                   <table aria-labelledby={`market-${m.currency}`}>
