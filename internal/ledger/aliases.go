@@ -32,20 +32,15 @@ type (
 	PayeeSummary    = names.PayeeSummary
 	Wanted          = names.Wanted
 
-	Candidate       = entries.Candidate
-	Correction      = entries.Correction
 	Filings         = entries.Filings
 	FromLineInput   = entries.FromLineInput
 	LineLink        = entries.LineLink
 	ListFilter      = entries.ListFilter
 	LogoOf          = entries.LogoOf
-	MatchResult     = entries.MatchResult
-	OpenLine        = entries.OpenLine
 	Operation       = entries.Operation
 	OperationInput  = entries.OperationInput
 	OperationPatch  = entries.OperationPatch
 	Page            = entries.Page
-	Project         = entries.Project
 	ProjectInput    = entries.ProjectInput
 	ProjectPatch    = entries.ProjectPatch
 	Split           = entries.Split

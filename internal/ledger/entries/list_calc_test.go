@@ -1,4 +1,4 @@
-package ledger
+package entries
 
 import (
 	"strings"
@@ -11,7 +11,7 @@ import (
 
 func TestListQuery(t *testing.T) {
 	set := &base.Settings{SkipAccessChecks: true}
-	s := &Service{Settings: set, db: base.New(nil, nil, set)}
+	s := &Service{db: base.New(nil, nil, set)}
 	category, budget := uuid.NewV7(), uuid.NewV7()
 
 	f := ListFilter{From: "2026-01-01", Category: &category, Budget: &budget, State: "planned", Text: "a", OrAmount: "5"}

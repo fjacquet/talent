@@ -1,4 +1,4 @@
-package ledger_test
+package entries_test
 
 import (
 	"errors"
@@ -8,7 +8,10 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/names"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 )
@@ -29,7 +32,7 @@ func TestCreateIsIdempotent(t *testing.T) {
 	}
 	// A later change does not turn the retry into a conflict: the original creation counts.
 	note := "changed"
-	b.Patch(b.Alice, first.ID, 1, ledger.OperationPatch{Note: &note})
+	b.Patch(b.Alice, first.ID, 1, entries.OperationPatch{Note: &note})
 	if got := b.Create(b.Alice, in); got.Note != "changed" || got.Version != 2 {
 		t.Fatalf("after a change = %+v", got)
 	}
@@ -60,18 +63,18 @@ func TestRecreateDeleted(t *testing.T) {
 	b.Create(b.Bruno, in)
 	b.Remove(b.Bruno, in.ID, 1)
 	_, err := b.CreateOperation(ctx, b.Bruno, in)
-	if !errors.Is(err, ledger.ErrGone) {
+	if !errors.Is(err, terms.ErrGone) {
 		t.Fatalf("err = %v", err)
 	}
 	_, err = b.GetOperation(ctx, b.Alice, in.ID)
-	if !errors.Is(err, ledger.ErrGone) {
+	if !errors.Is(err, terms.ErrGone) {
 		t.Fatalf("err = %v", err)
 	}
-	_, err = b.UpdateOperation(ctx, b.Alice, in.ID, 1, ledger.OperationPatch{})
-	if !errors.Is(err, ledger.ErrGone) {
+	_, err = b.UpdateOperation(ctx, b.Alice, in.ID, 1, entries.OperationPatch{})
+	if !errors.Is(err, terms.ErrGone) {
 		t.Fatalf("err = %v", err)
 	}
-	if _, err := b.DeleteOperation(ctx, b.Bruno, in.ID, 1); !errors.Is(err, ledger.ErrGone) {
+	if _, err := b.DeleteOperation(ctx, b.Bruno, in.ID, 1); !errors.Is(err, terms.ErrGone) {
 		t.Fatalf("deleted twice: %v", err)
 	}
 }
@@ -79,7 +82,7 @@ func TestRecreateDeleted(t *testing.T) {
 // Test 5: a purchase in the currency of the account never meets a rate.
 func TestSpendInAccountCurrency(t *testing.T) {
 	b := ledgertest.New(t)
-	op := b.Create(b.Alice, ledger.OperationInput{ID: uuid.NewV7(), Account: b.Euros, Amount: ledgertest.Amount("EUR", "-48.00"),
+	op := b.Create(b.Alice, entries.OperationInput{ID: uuid.NewV7(), Account: b.Euros, Amount: ledgertest.Amount("EUR", "-48.00"),
 		OperatedOn: ledgertest.Date("2026-02-01")})
 	if op.Amount.Currency != "EUR" || op.Original != nil || len(op.Splits) != 1 || op.Splits[0].Amount.Currency != "EUR" ||
 		op.Splits[0].Category != nil {
@@ -99,7 +102,7 @@ func TestThreeWaySplit(t *testing.T) {
 	in := b.Spend(b.Joint, "-100.00")
 	in.Splits = nil
 	for _, a := range []string{"-33.34", "-33.33", "-33.33"} {
-		in.Splits = append(in.Splits, ledger.SplitInput{Kind: "category", Category: &b.Food, Amount: ledgertest.Amount("CHF", a)})
+		in.Splits = append(in.Splits, entries.SplitInput{Kind: "category", Category: &b.Food, Amount: ledgertest.Amount("CHF", a)})
 	}
 	op := b.Create(b.Alice, in)
 	var got []string
@@ -111,28 +114,28 @@ func TestThreeWaySplit(t *testing.T) {
 	}
 	// The amount cannot move away from three lines.
 	more := ledgertest.Amount("CHF", "-90.00")
-	_, err := b.UpdateOperation(ctx, b.Alice, op.ID, 1, ledger.OperationPatch{Amount: &more})
+	_, err := b.UpdateOperation(ctx, b.Alice, op.ID, 1, entries.OperationPatch{Amount: &more})
 	ledgertest.Code(t, err, "operation_unbalanced")
 }
 
 func TestRefusedInput(t *testing.T) {
 	b := ledgertest.New(t)
 	for name, c := range map[string]struct {
-		edit func(*ledger.OperationInput)
+		edit func(*entries.OperationInput)
 		want string
 	}{
-		"transfer":      {func(in *ledger.OperationInput) { in.Splits[0].Kind = "transfer"; in.Splits[0].Category = nil }, "invalid_request"},
-		"no line":       {func(in *ledger.OperationInput) { in.Splits = []ledger.SplitInput{} }, "invalid_request"},
-		"other line":    {func(in *ledger.OperationInput) { in.Splits[0].Amount = ledgertest.Amount("EUR", "-1.00") }, "currency_mismatch"},
-		"other amount":  {func(in *ledger.OperationInput) { in.Amount = ledgertest.Amount("EUR", "-1.00") }, "currency_mismatch"},
-		"no amount":     {func(in *ledger.OperationInput) { in.Amount = money.Money{} }, "invalid_request"},
-		"no date":       {func(in *ledger.OperationInput) { in.OperatedOn = nil }, "invalid_request"},
-		"bad date":      {func(in *ledger.OperationInput) { in.OperatedOn = ledgertest.Date("2026-02-30") }, "invalid_request"},
-		"unknown cat":   {func(in *ledger.OperationInput) { id := uuid.NewV7(); in.Splits[0].Category = &id }, "invalid_request"},
-		"no id":         {func(in *ledger.OperationInput) { in.ID = uuid.Nil() }, "invalid_request"},
-		"payee hidden":  {func(in *ledger.OperationInput) { in.Payee = "a\u202eb" }, "invalid_request"},
-		"not balanced":  {func(in *ledger.OperationInput) { in.Splits[0].Amount = ledgertest.Amount("CHF", "-2.00") }, "operation_unbalanced"},
-		"before opened": {func(in *ledger.OperationInput) { in.BookedOn = ledgertest.Date("2025-12-31") }, "before_opening"},
+		"transfer":      {func(in *entries.OperationInput) { in.Splits[0].Kind = "transfer"; in.Splits[0].Category = nil }, "invalid_request"},
+		"no line":       {func(in *entries.OperationInput) { in.Splits = []entries.SplitInput{} }, "invalid_request"},
+		"other line":    {func(in *entries.OperationInput) { in.Splits[0].Amount = ledgertest.Amount("EUR", "-1.00") }, "currency_mismatch"},
+		"other amount":  {func(in *entries.OperationInput) { in.Amount = ledgertest.Amount("EUR", "-1.00") }, "currency_mismatch"},
+		"no amount":     {func(in *entries.OperationInput) { in.Amount = money.Money{} }, "invalid_request"},
+		"no date":       {func(in *entries.OperationInput) { in.OperatedOn = nil }, "invalid_request"},
+		"bad date":      {func(in *entries.OperationInput) { in.OperatedOn = ledgertest.Date("2026-02-30") }, "invalid_request"},
+		"unknown cat":   {func(in *entries.OperationInput) { id := uuid.NewV7(); in.Splits[0].Category = &id }, "invalid_request"},
+		"no id":         {func(in *entries.OperationInput) { in.ID = uuid.Nil() }, "invalid_request"},
+		"payee hidden":  {func(in *entries.OperationInput) { in.Payee = "a\u202eb" }, "invalid_request"},
+		"not balanced":  {func(in *entries.OperationInput) { in.Splits[0].Amount = ledgertest.Amount("CHF", "-2.00") }, "operation_unbalanced"},
+		"before opened": {func(in *entries.OperationInput) { in.BookedOn = ledgertest.Date("2025-12-31") }, "before_opening"},
 	} {
 		in := b.Spend(b.Joint, "-1.00")
 		c.edit(&in)
@@ -145,13 +148,13 @@ func TestVersionConflict(t *testing.T) {
 	b := ledgertest.New(t)
 	op := b.Create(b.Alice, b.Spend(b.Joint, "-20.00"))
 	first, second := ledgertest.Amount("CHF", "-21.00"), ledgertest.Amount("CHF", "-22.00")
-	b.Patch(b.Alice, op.ID, 1, ledger.OperationPatch{Amount: &first})
-	_, err := b.UpdateOperation(ctx, b.Bruno, op.ID, 1, ledger.OperationPatch{Amount: &second})
-	var conflict *ledger.ErrConflict
+	b.Patch(b.Alice, op.ID, 1, entries.OperationPatch{Amount: &first})
+	_, err := b.UpdateOperation(ctx, b.Bruno, op.ID, 1, entries.OperationPatch{Amount: &second})
+	var conflict *terms.ErrConflict
 	if !errors.As(err, &conflict) || conflict.Code != "version_conflict" {
 		t.Fatalf("err = %v", err)
 	}
-	current := conflict.Current.(ledger.Operation)
+	current := conflict.Current.(entries.Operation)
 	if current.Version != 2 || current.Amount.String() != "-21.00" || current.Splits[0].Amount.String() != "-21.00" {
 		t.Fatalf("current = %+v", current)
 	}
@@ -167,13 +170,13 @@ func TestVersionConflict(t *testing.T) {
 func TestStatusLabels(t *testing.T) {
 	b := ledgertest.New(t)
 	op := b.Create(b.Alice, b.Spend(b.Joint, "-20.00"))
-	is := func(op ledger.Operation, status, balance string) {
+	is := func(op entries.Operation, status, balance string) {
 		t.Helper()
 		if op.Status != status || b.Balance(b.Alice, b.Joint) != balance {
 			t.Fatalf("status = %s balance %s, want %s %s", op.Status, b.Balance(b.Alice, b.Joint), status, balance)
 		}
 	}
-	refused := func(op ledger.Operation, action, want string) {
+	refused := func(op entries.Operation, action, want string) {
 		t.Helper()
 		_, err := b.Transition(ctx, b.Alice, op.ID, op.Version, action)
 		ledgertest.Code(t, err, want)
@@ -208,7 +211,7 @@ func TestStatusLabels(t *testing.T) {
 	is(p, "cancelled", "480.00")
 	p = b.Move(b.Alice, p, "restore")
 	is(p, "planned", "480.00")
-	p = b.Patch(b.Alice, p.ID, p.Version, ledger.OperationPatch{OperatedOn: ledger.Set(ledgertest.Date("2026-02-01"))})
+	p = b.Patch(b.Alice, p.ID, p.Version, entries.OperationPatch{OperatedOn: entries.Set(ledgertest.Date("2026-02-01"))})
 	is(p, "planned", "480.00")
 	// Cancelled while planned, restored as planned.
 	p = b.Move(b.Alice, b.Move(b.Alice, p, "cancel"), "restore")
@@ -225,11 +228,11 @@ func TestStatusLabels(t *testing.T) {
 	}
 	ledgertest.Code(t, drop(b, b.Alice, op.ID, op.Version), "operation_locked")
 	more := ledgertest.Amount("CHF", "-1.00")
-	_, err := b.UpdateOperation(ctx, b.Alice, op.ID, op.Version, ledger.OperationPatch{Amount: &more})
+	_, err := b.UpdateOperation(ctx, b.Alice, op.ID, op.Version, entries.OperationPatch{Amount: &more})
 	ledgertest.Code(t, err, "operation_locked")
 	// Payee, note and the sharing between categories stay open.
 	payee := "Baker"
-	got := b.Patch(b.Alice, op.ID, op.Version, ledger.OperationPatch{Payee: &payee, Splits: []ledger.SplitInput{
+	got := b.Patch(b.Alice, op.ID, op.Version, entries.OperationPatch{Payee: &payee, Splits: []entries.SplitInput{
 		{Category: &b.Food, Amount: ledgertest.Amount("CHF", "-15.00")}, {Category: &b.Fees, Amount: ledgertest.Amount("CHF", "-5.00")}}})
 	if got.Status != "locked" || got.Payee != "Baker" || len(got.Splits) != 2 {
 		t.Fatalf("locked = %+v", got)
@@ -238,7 +241,7 @@ func TestStatusLabels(t *testing.T) {
 
 func TestFutureDateIsPlanned(t *testing.T) {
 	b := ledgertest.New(t).At("2026-03-10T12:00:00Z")
-	on := func(day string) ledger.Operation {
+	on := func(day string) entries.Operation {
 		t.Helper()
 		in := b.Spend(b.Joint, "-1.00")
 		in.OperatedOn = ledgertest.Date(day)
@@ -254,7 +257,7 @@ func TestFutureDateIsPlanned(t *testing.T) {
 	if op := b.Create(b.Alice, in); op.Status != "entered" {
 		t.Fatalf("booked later = %s", op.Status)
 	}
-	_, err := b.UpdateOperation(ctx, b.Alice, tomorrow.ID, 1, ledger.OperationPatch{OperatedOn: ledger.Set(ledgertest.Date("2026-03-12"))})
+	_, err := b.UpdateOperation(ctx, b.Alice, tomorrow.ID, 1, entries.OperationPatch{OperatedOn: entries.Set(ledgertest.Date("2026-03-12"))})
 	ledgertest.Code(t, err, "date_in_future")
 }
 
@@ -282,10 +285,10 @@ func TestSummaryRules(t *testing.T) {
 	salary, gifts := uuid.NewV7(), uuid.NewV7()
 	b.Exec(b.Alice, "INSERT INTO category (space_id, id, name, sense) VALUES ($1, $2, 'Salary', 'income'), ($1, $3, 'Gifts', 'both')",
 		b.Alice.Space, salary, gifts)
-	line := func(category *uuid.UUID, a string, refund bool) ledger.SplitInput {
-		return ledger.SplitInput{Category: category, Amount: ledgertest.Amount("CHF", a), Refund: refund}
+	line := func(category *uuid.UUID, a string, refund bool) entries.SplitInput {
+		return entries.SplitInput{Category: category, Amount: ledgertest.Amount("CHF", a), Refund: refund}
 	}
-	add := func(account uuid.UUID, total string, lines ...ledger.SplitInput) ledger.Operation {
+	add := func(account uuid.UUID, total string, lines ...entries.SplitInput) entries.Operation {
 		in := b.Spend(account, total)
 		in.Splits = lines
 		return b.Create(b.Alice, in)
@@ -295,7 +298,7 @@ func TestSummaryRules(t *testing.T) {
 	add(b.Joint, "25.00", line(&gifts, "25.00", false))                                       // received 25
 	add(b.Joint, "10.00", line(&gifts, "10.00", true))                                        // spent -10
 	add(b.Joint, "-5.00", line(nil, "-5.00", true))                                           // received -5
-	add(b.Joint, "-7.00", ledger.SplitInput{Kind: "adjustment", Amount: ledgertest.Amount("CHF", "-7.00")})
+	add(b.Joint, "-7.00", entries.SplitInput{Kind: "adjustment", Amount: ledgertest.Amount("CHF", "-7.00")})
 	b.Move(b.Alice, add(b.Joint, "-1000.00", line(&b.Food, "-1000.00", false)), "cancel")
 	add(b.Private, "-300.00", line(&b.Food, "-300.00", false))
 	if got := b.SummaryLines(b.Bruno); !slices.Equal(got, []string{"CHF 30.00 1020.00"}) {
@@ -314,11 +317,11 @@ func TestSummaryRules(t *testing.T) {
 func TestChangeAccount(t *testing.T) {
 	b := ledgertest.New(t)
 	op := b.Create(b.Alice, b.Spend(b.Private, "-20.00"))
-	_, err := b.UpdateOperation(ctx, b.Alice, op.ID, 1, ledger.OperationPatch{Account: &b.Euros})
+	_, err := b.UpdateOperation(ctx, b.Alice, op.ID, 1, entries.OperationPatch{Account: &b.Euros})
 	ledgertest.Code(t, err, "currency_mismatch")
-	_, err = b.UpdateOperation(ctx, b.Bruno, op.ID, 1, ledger.OperationPatch{Account: &b.Joint})
+	_, err = b.UpdateOperation(ctx, b.Bruno, op.ID, 1, entries.OperationPatch{Account: &b.Joint})
 	ledgertest.Code(t, err, "not_found")
-	moved := b.Patch(b.Alice, op.ID, 1, ledger.OperationPatch{Account: &b.Joint})
+	moved := b.Patch(b.Alice, op.ID, 1, entries.OperationPatch{Account: &b.Joint})
 	if moved.Account != b.Joint || moved.Version != 2 || len(moved.Splits) != 1 ||
 		b.Balance(b.Alice, b.Joint) != "480.00" || b.Balance(b.Alice, b.Private) != "1000.00" {
 		t.Fatalf("moved = %+v", moved)
@@ -341,7 +344,7 @@ func TestChangeAccount(t *testing.T) {
 		t.Fatalf("Alice reads %+v", mine)
 	}
 	// And back out of his sight.
-	b.Patch(b.Alice, op.ID, 2, ledger.OperationPatch{Account: &b.Private})
+	b.Patch(b.Alice, op.ID, 2, entries.OperationPatch{Account: &b.Private})
 	theirs = history(b.Bruno)
 	if len(theirs) != 2 || theirs[0].Action != "moved" || theirs[0].After != nil || theirs[0].Before.Account != b.Joint {
 		t.Fatalf("Bruno reads %+v", theirs)
@@ -349,7 +352,7 @@ func TestChangeAccount(t *testing.T) {
 	for _, f := range []func() error{
 		func() error { _, err := b.GetOperation(ctx, b.Bruno, op.ID); return err },
 		func() error {
-			_, err := b.UpdateOperation(ctx, b.Bruno, op.ID, 2, ledger.OperationPatch{})
+			_, err := b.UpdateOperation(ctx, b.Bruno, op.ID, 2, entries.OperationPatch{})
 			return err
 		},
 		func() error { return drop(b, b.Bruno, op.ID, 2) },
@@ -364,8 +367,8 @@ func TestPayeeStaysPrivate(t *testing.T) {
 	in.Payee = "Dentist"
 	mine := b.Create(b.Alice, in)
 	// The same name from someone who cannot see it: a new payee of their own, and nothing said.
-	b.Must(b.SetAccess(ctx, b.Alice, b.Euros, b.Bruno.User, ledger.LevelEdit))
-	theirs := b.Create(b.Bruno, ledger.OperationInput{ID: uuid.NewV7(), Account: b.Euros, Amount: ledgertest.Amount("EUR", "-1.00"),
+	b.Must(b.SetAccess(ctx, b.Alice, b.Euros, b.Bruno.User, terms.LevelEdit))
+	theirs := b.Create(b.Bruno, entries.OperationInput{ID: uuid.NewV7(), Account: b.Euros, Amount: ledgertest.Amount("EUR", "-1.00"),
 		OperatedOn: ledgertest.Date("2026-02-01"), Payee: " DENTIST "})
 	if theirs.Payee != "DENTIST" || *theirs.PayeeID == *mine.PayeeID {
 		t.Fatalf("theirs = %+v", theirs)
@@ -378,14 +381,14 @@ func TestPayeeStaysPrivate(t *testing.T) {
 		t.Fatalf("again = %+v", again)
 	}
 	empty := ""
-	if got := b.Patch(b.Alice, mine.ID, 1, ledger.OperationPatch{Payee: &empty}); got.Payee != "" || got.PayeeID != nil {
+	if got := b.Patch(b.Alice, mine.ID, 1, entries.OperationPatch{Payee: &empty}); got.Payee != "" || got.PayeeID != nil {
 		t.Fatalf("removed = %+v", got)
 	}
 }
 
 func TestListOperations(t *testing.T) {
 	b := ledgertest.New(t)
-	add := func(account uuid.UUID, a, day, payee, note string) ledger.Operation {
+	add := func(account uuid.UUID, a, day, payee, note string) entries.Operation {
 		in := b.Spend(account, a)
 		in.OperatedOn, in.Payee, in.Note = ledgertest.Date(day), payee, note
 		return b.Create(b.Alice, in)
@@ -395,7 +398,7 @@ func TestListOperations(t *testing.T) {
 	add(b.Joint, "-4.00", "2150-01-01", "Bœuf & Co", "")
 	b.Move(b.Alice, add(b.Joint, "-8.00", "2026-02-04", "", "a_b"), "cancel")
 	add(b.Private, "-16.00", "2026-02-05", "Secret epicerie", "")
-	list := func(who store.Who, f ledger.ListFilter) (ledger.Page, []string) {
+	list := func(who store.Who, f entries.ListFilter) (entries.Page, []string) {
 		t.Helper()
 		page, err := b.ListOperations(ctx, who, f)
 		b.Must(err)
@@ -405,45 +408,45 @@ func TestListOperations(t *testing.T) {
 		}
 		return page, got
 	}
-	page, got := list(b.Bruno, ledger.ListFilter{})
+	page, got := list(b.Bruno, entries.ListFilter{})
 	if !slices.Equal(got, []string{"-4.00", "-8.00", "-2.00", "-1.00"}) || page.Count != 4 ||
 		len(page.Totals) != 1 || page.Totals[0].String() != "-3.00" || page.NextCursor != "" {
 		t.Fatalf("Bruno = %v %+v", got, page)
 	}
-	if page, _ := list(b.Alice, ledger.ListFilter{}); page.Count != 5 || page.Totals[0].String() != "-19.00" {
+	if page, _ := list(b.Alice, entries.ListFilter{}); page.Count != 5 || page.Totals[0].String() != "-19.00" {
 		t.Fatalf("Alice = %+v", page)
 	}
 	for text, want := range map[string][]string{
 		"epicerie": {"-2.00", "-1.00"}, "ÉPICERIE": {"-2.00", "-1.00"}, "boeuf": {"-4.00"}, "50%": {"-2.00"},
 		"a_b": {"-8.00"}, "%": {"-2.00"}, "_": {"-8.00"}, "secret": nil,
 	} {
-		if _, got := list(b.Bruno, ledger.ListFilter{Text: text}); !slices.Equal(got, want) {
+		if _, got := list(b.Bruno, entries.ListFilter{Text: text}); !slices.Equal(got, want) {
 			t.Errorf("%q = %v, want %v", text, got, want)
 		}
 	}
 	for name, c := range map[string]struct {
-		f    ledger.ListFilter
+		f    entries.ListFilter
 		want int
 	}{
-		"account": {ledger.ListFilter{Account: &b.Joint}, 4}, "hidden account": {ledger.ListFilter{Account: &b.Private}, 0},
-		"dates": {ledger.ListFilter{From: "2026-02-02", To: "2026-02-04"}, 2}, "category": {ledger.ListFilter{Category: &b.Food}, 4},
-		"other category": {ledger.ListFilter{Category: &b.Fees}, 0}, "state": {ledger.ListFilter{State: "planned"}, 1},
+		"account": {entries.ListFilter{Account: &b.Joint}, 4}, "hidden account": {entries.ListFilter{Account: &b.Private}, 0},
+		"dates": {entries.ListFilter{From: "2026-02-02", To: "2026-02-04"}, 2}, "category": {entries.ListFilter{Category: &b.Food}, 4},
+		"other category": {entries.ListFilter{Category: &b.Fees}, 0}, "state": {entries.ListFilter{State: "planned"}, 1},
 	} {
 		if page, _ := list(b.Bruno, c.f); page.Count != c.want {
 			t.Errorf("%s: count = %d, want %d", name, page.Count, c.want)
 		}
 	}
 	// Pages hold still while others insert, and count the whole selection.
-	first, got := list(b.Bruno, ledger.ListFilter{Limit: 3})
+	first, got := list(b.Bruno, entries.ListFilter{Limit: 3})
 	if len(got) != 3 || first.NextCursor == "" || first.Count != 4 {
 		t.Fatalf("first = %v %+v", got, first)
 	}
 	add(b.Joint, "-32.00", "2200-01-01", "", "")
-	rest, got := list(b.Bruno, ledger.ListFilter{Limit: 3, Cursor: first.NextCursor})
+	rest, got := list(b.Bruno, entries.ListFilter{Limit: 3, Cursor: first.NextCursor})
 	if !slices.Equal(got, []string{"-1.00"}) || rest.NextCursor != "" || rest.Count != 5 {
 		t.Fatalf("rest = %v %+v", got, rest)
 	}
-	for _, f := range []ledger.ListFilter{{Cursor: "nonsense"}, {From: "yesterday"}, {State: "cleared"}, {Limit: 501}} {
+	for _, f := range []entries.ListFilter{{Cursor: "nonsense"}, {From: "yesterday"}, {State: "cleared"}, {Limit: 501}} {
 		_, err := b.ListOperations(ctx, b.Bruno, f)
 		ledgertest.Code(t, err, "invalid_request")
 	}
@@ -464,7 +467,7 @@ func TestSuggestPayees(t *testing.T) {
 	for range 3 {
 		add(b.Alice, b.Private, "2026-03-01", "Café", &b.Food)
 	}
-	suggest := func(who store.Who, prefix string) (got []ledger.PayeeSuggestion, names []string) {
+	suggest := func(who store.Who, prefix string) (got []names.PayeeSuggestion, names []string) {
 		t.Helper()
 		got, err := b.SuggestPayees(ctx, who, prefix)
 		b.Must(err)
@@ -491,7 +494,7 @@ func TestSuggestPayees(t *testing.T) {
 	// A last operation of several lines gives nothing to copy.
 	in := b.Spend(b.Joint, "-2.00")
 	in.Payee, in.OperatedOn = "Cinema", ledgertest.Date("2026-04-01")
-	in.Splits = []ledger.SplitInput{{Amount: ledgertest.Amount("CHF", "-1.00")}, {Amount: ledgertest.Amount("CHF", "-1.00")}}
+	in.Splits = []entries.SplitInput{{Amount: ledgertest.Amount("CHF", "-1.00")}, {Amount: ledgertest.Amount("CHF", "-1.00")}}
 	b.Create(b.Alice, in)
 	got, _ = suggest(b.Bruno, "cin")
 	if got[0].Category != nil || got[0].Account != nil {
@@ -517,11 +520,11 @@ func TestOperationRightsWithoutGoChecks(t *testing.T) {
 		ledgertest.Code(t, drop(b, b.Chloe, op.ID, 1), refusal)
 		_, err = b.Transition(ctx, b.Chloe, op.ID, 1, "clear")
 		ledgertest.Code(t, err, refusal)
-		_, err = b.UpdateOperation(ctx, b.Chloe, op.ID, 1, ledger.OperationPatch{Note: new("x")})
+		_, err = b.UpdateOperation(ctx, b.Chloe, op.ID, 1, entries.OperationPatch{Note: new("x")})
 		ledgertest.Code(t, err, refusal)
 		_, err = b.GetOperation(ctx, b.David, op.ID)
 		ledgertest.Code(t, err, "not_found")
-		page, err := b.ListOperations(ctx, b.David, ledger.ListFilter{})
+		page, err := b.ListOperations(ctx, b.David, entries.ListFilter{})
 		b.Must(err)
 		if page.Count != 0 {
 			t.Fatalf("David sees %d", page.Count)
@@ -546,17 +549,17 @@ func TestSearchAmounts(t *testing.T) {
 	add(b.Joint, "-7.00", "Kiosk 49.90")
 	add(b.Private, "-49.90", "Coop")
 	for name, c := range map[string]struct {
-		f    ledger.ListFilter
+		f    entries.ListFilter
 		want []string
 	}{
-		"over":          {ledger.ListFilter{AmountGt: "49.90"}, []string{"-120.00", "50.00"}},
-		"from":          {ledger.ListFilter{AmountGte: "50"}, []string{"-120.00", "50.00"}},
-		"under":         {ledger.ListFilter{AmountLt: "49.90"}, []string{"-7.00"}},
-		"up to":         {ledger.ListFilter{AmountLte: "49.9"}, []string{"-49.90", "-7.00"}},
-		"with text":     {ledger.ListFilter{Text: "coop", AmountGt: "49.95"}, []string{"50.00"}},
-		"text or exact": {ledger.ListFilter{Text: "49.90", OrAmount: "49.90"}, []string{"-49.90", "-7.00"}},
-		"currency":      {ledger.ListFilter{AmountGte: "0", AmountCurrency: "EUR"}, nil},
-		"both currency": {ledger.ListFilter{Currency: "CHF", AmountCurrency: "EUR"}, nil},
+		"over":          {entries.ListFilter{AmountGt: "49.90"}, []string{"-120.00", "50.00"}},
+		"from":          {entries.ListFilter{AmountGte: "50"}, []string{"-120.00", "50.00"}},
+		"under":         {entries.ListFilter{AmountLt: "49.90"}, []string{"-7.00"}},
+		"up to":         {entries.ListFilter{AmountLte: "49.9"}, []string{"-49.90", "-7.00"}},
+		"with text":     {entries.ListFilter{Text: "coop", AmountGt: "49.95"}, []string{"50.00"}},
+		"text or exact": {entries.ListFilter{Text: "49.90", OrAmount: "49.90"}, []string{"-49.90", "-7.00"}},
+		"currency":      {entries.ListFilter{AmountGte: "0", AmountCurrency: "EUR"}, nil},
+		"both currency": {entries.ListFilter{Currency: "CHF", AmountCurrency: "EUR"}, nil},
 	} {
 		page, err := b.ListOperations(ctx, b.Bruno, c.f)
 		b.Must(err)
@@ -569,7 +572,7 @@ func TestSearchAmounts(t *testing.T) {
 			t.Errorf("%s = %v (%d), want %v", name, got, page.Count, c.want)
 		}
 	}
-	for _, bad := range []ledger.ListFilter{
+	for _, bad := range []entries.ListFilter{
 		{AmountGt: "-1"}, {AmountGte: "1,5"}, {AmountLt: "1e3"}, {AmountLte: "NaN"}, {OrAmount: "5"}, {Text: "a", OrAmount: " 5"},
 		{AmountGt: "1234567890123456"}, {AmountCurrency: "XXX"},
 	} {
@@ -582,13 +585,13 @@ func TestSearchAmounts(t *testing.T) {
 func TestSearchInput(t *testing.T) {
 	b := ledgertest.New(t)
 	for _, text := range []string{"a\x00b", "a\xffb", strings.Repeat("é", 101)} {
-		_, err := b.ListOperations(ctx, b.Bruno, ledger.ListFilter{Text: text})
+		_, err := b.ListOperations(ctx, b.Bruno, entries.ListFilter{Text: text})
 		ledgertest.Code(t, err, "invalid_request")
 		_, err = b.SuggestPayees(ctx, b.Bruno, text)
 		ledgertest.Code(t, err, "invalid_request")
 	}
 	long := strings.Repeat("é", 100)
-	_, err := b.ListOperations(ctx, b.Bruno, ledger.ListFilter{Text: long})
+	_, err := b.ListOperations(ctx, b.Bruno, entries.ListFilter{Text: long})
 	b.Must(err)
 	_, err = b.SuggestPayees(ctx, b.Bruno, long)
 	b.Must(err)
