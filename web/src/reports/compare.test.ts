@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { components } from '../api/schema'
-import { compare } from './compare'
+import { compare, ungrouped } from './compare'
 
 type Report = components['schemas']['SpendingReport']
 type Row = components['schemas']['ReportRow']
@@ -59,4 +59,9 @@ test('an alias that took one payee alone is shown as that payee, else with its p
   const before = report('CHF', '5.00', [alias('5.00', [row('bulle', '5.00')])])
   const [both] = compare(now, before, 'spent').currencies[0].rows
   expect([both.row.id, both.now, both.before, both.children?.map((c) => c.row.id)]).toEqual(['coop', '30.00', '5.00', ['sion', 'bulle']])
+})
+
+test('without the aliases, each payee has its row, by size', () => {
+  const rows = [row('coop', '30.00', { alias: true, children: [row('sion', '25.00'), row('bulle', '5.00')] }), row('kiosk', '10.00'), row('food', '2.00', { children: [row('fruit', '2.00')] })]
+  expect(ungrouped(rows).map((r) => r.id)).toEqual(['sion', 'kiosk', 'bulle', 'food'])
 })

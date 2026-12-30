@@ -21,6 +21,9 @@ encore : c'est souvent la référence du paiement, et chaque paiement ferait un 
 
 Talent propose des alias d'après les noms en vue. Il n'en crée aucun seul. Un refus reste à la personne qui refuse.
 
+L'appareil peut ne pas montrer les groupes. Ce choix ne touche ni aux alias ni à la catégorie proposée : le serveur la propose
+à toute la famille, et deux appareils ne doivent pas classer autrement le même import.
+
 ## Conséquences
 
 - Bien : une succursale jamais vue entre dans l'alias, avec sa catégorie, sans rien ajouter.

@@ -38,6 +38,17 @@ test('an alias is accepted, adds its payees up in the report, and goes', async (
   await expect(button(page, 'Retirer le filtre : Coop')).toBeVisible()
   await expect(page.getByText('Boulangerie Exemple')).toHaveCount(0)
 
+  // Not shown on this device, but still there.
+  await toScreen(page, '/settings')
+  await page.getByLabel('Grouper les tiers par alias').uncheck()
+  await toScreen(page, '/reports?by=payee')
+  await expect(page.locator('.report-rows > li').filter({ hasText: 'Coop' })).toHaveCount(3)
+  await toScreen(page, '/settings/payees')
+  await expect(page.getByText('Coop Bulle')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Coop' })).toHaveCount(0)
+  await toScreen(page, '/settings')
+  await page.getByLabel('Grouper les tiers par alias').check()
+
   await toScreen(page, '/settings/payees')
   await button(page, 'Modifier : Coop').click()
   await dialog.getByRole('button', { name: 'Supprimer', exact: true }).click()

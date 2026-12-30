@@ -2106,5 +2106,7 @@
   "aliasRefuse": "Do not suggest again",
   "aliasPayees_one": "{{count}} payee",
   "aliasPayees_other": "{{count}} payees",
-  "error_alias_start_taken": "Another alias already has this beginning."
+  "error_alias_start_taken": "Another alias already has this beginning.",
+  "groupByAlias": "Group payees by alias",
+  "groupByAliasHint": "On this device: in the reports by payee and the list of payees. When off, your aliases and the category they suggest stay."
 }

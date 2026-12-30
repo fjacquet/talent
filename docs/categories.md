@@ -53,6 +53,8 @@ Montreux », « Coop Pronto Sion » et toute succursale à venir.
   dans la période garde son nom. Touchez le total pour voir les opérations.
 - **La catégorie proposée** vaut pour tous ses tiers. Un nom connu identique passe avant, pour les exceptions.
 - **Le supprimer** ne change rien aux tiers ni aux opérations.
+- **Ne plus les voir** : décochez **Grouper les tiers par alias** dans **Réglages**, sous la police. Ce choix vaut pour
+  l'appareil ; les alias restent, la catégorie qu'ils proposent et les cinq premiers tiers de l'année aussi.
 
 Un alias est commun à la famille : son nom, ses débuts et sa catégorie sont lus par tous. Chacun n'y voit que ses propres
 tiers et les tiers communs ; le total peut donc différer d'une personne à l'autre. **Ne plus proposer** ne vaut que pour vous.

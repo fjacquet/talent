@@ -17,7 +17,8 @@ import { Card } from '../ui/Card'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import { useChart } from '../ui/useChart'
-import { compare } from './compare'
+import { compare, ungrouped } from './compare'
+import { useAliases } from '../theme'
 import { refinements } from './refine'
 import { Comparison } from './Comparison'
 import { Rising } from './Rising'
@@ -66,6 +67,7 @@ export function Reports() {
   // A free period still being typed compares with nothing.
   const sides = comparison && range.from && range.from <= range.to ? compared(period, range, comparison, today()) : undefined
 
+  const grouped = useAliases()
   const categories = useQuery(categoriesQuery(space.id))
   const names = new Map<string | null | undefined, string>(categories.data?.map((c) => [c.id, c.name]))
 
@@ -82,13 +84,12 @@ export function Reports() {
       by,
     }),
     select: (data: components['schemas']['SpendingReport'] & { by: By }) =>
-      data.by !== 'category' ? data : {
+      data.by === 'account' || (data.by === 'payee' && grouped) ? data : {
         ...data,
-        currencies: data.currencies.map((c) => ({
-          ...c,
-          spent: { ...c.spent, rows: renamed(c.spent.rows, names) },
-          received: { ...c.received, rows: renamed(c.received.rows, names) },
-        })),
+        currencies: data.currencies.map((c) => {
+          const shown = (rows: Row[]) => (data.by === 'payee' ? ungrouped(rows) : renamed(rows, names))
+          return { ...c, spent: { ...c.spent, rows: shown(c.spent.rows) }, received: { ...c.received, rows: shown(c.received.rows) } }
+        }),
       },
   })
   const report = useQuery(spending(sides?.current ?? range))

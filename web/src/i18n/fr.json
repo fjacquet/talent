@@ -2106,5 +2106,7 @@
   "aliasRefuse": "Ne plus proposer",
   "aliasPayees_one": "{{count}} tiers",
   "aliasPayees_other": "{{count}} tiers",
-  "error_alias_start_taken": "Un autre alias a déjà ce début."
+  "error_alias_start_taken": "Un autre alias a déjà ce début.",
+  "groupByAlias": "Grouper les tiers par alias",
+  "groupByAliasHint": "Sur cet appareil : dans les rapports par tiers et la liste des tiers. Désactivé, vos alias et la catégorie qu’ils proposent restent."
 }

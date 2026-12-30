@@ -2106,5 +2106,7 @@
   "aliasRefuse": "Non proporre più",
   "aliasPayees_one": "{{count}} beneficiario",
   "aliasPayees_other": "{{count}} beneficiari",
-  "error_alias_start_taken": "Un altro alias ha già questo inizio."
+  "error_alias_start_taken": "Un altro alias ha già questo inizio.",
+  "groupByAlias": "Raggruppa i beneficiari per alias",
+  "groupByAliasHint": "Su questo dispositivo: nei rapporti per beneficiario e nell’elenco dei beneficiari. Se disattivato, i Suoi alias e la categoria che propongono restano."
 }

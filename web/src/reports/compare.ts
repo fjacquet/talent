@@ -8,6 +8,10 @@ type Row = components['schemas']['ReportRow']
 export type Figures = { now?: string; before?: string; difference: string }
 export type ComparedRow = Figures & { row: Row; children?: ComparedRow[] }
 
+/** The rows without the aliases above them, the largest first as the server gives them. */
+export const ungrouped = (rows: Row[]): Row[] =>
+  rows.flatMap((r) => (r.alias ? (r.children ?? []) : [r])).sort((a, b) => new D(b.total.amount).comparedTo(a.total.amount) || a.name.localeCompare(b.name))
+
 const figures = (now?: string, before?: string): Figures => ({
   now,
   before,

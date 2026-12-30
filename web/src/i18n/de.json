@@ -2106,5 +2106,7 @@
   "aliasRefuse": "Nicht mehr vorschlagen",
   "aliasPayees_one": "{{count}} Empfänger",
   "aliasPayees_other": "{{count}} Empfänger",
-  "error_alias_start_taken": "Ein anderer Alias hat diesen Anfang schon."
+  "error_alias_start_taken": "Ein anderer Alias hat diesen Anfang schon.",
+  "groupByAlias": "Empfänger nach Alias gruppieren",
+  "groupByAliasHint": "Auf diesem Gerät: in den Berichten nach Empfänger und in der Liste der Empfänger. Ausgeschaltet bleiben Ihre Aliasse und die Kategorie, die sie vorschlagen."
 }
