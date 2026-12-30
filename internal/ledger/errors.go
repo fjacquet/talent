@@ -7,30 +7,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-var (
-	// ErrNotFound: missing, or not the caller's to know. Never tell the two apart.
-	ErrNotFound = errors.New("not_found")
-	// ErrForbidden: the caller sees the account but lacks the level.
-	ErrForbidden = errors.New("forbidden")
-	// ErrNotAdmin: a member who asks for what an administrator alone does.
-	ErrNotAdmin = errors.New("admin_required")
-	// ErrGone: an id that was deleted.
-	ErrGone = errors.New("gone")
-)
-
-// ErrConflict is a refusal that comes from the present state. Current is what a version conflict shows.
-type ErrConflict struct {
-	Code    string
-	Current any
-}
-
-func (e *ErrConflict) Error() string { return e.Code }
-
-// ErrRule is a value that a rule of the books refuses; Field names the input at fault, if known.
-type ErrRule struct{ Code, Field string }
-
-func (e *ErrRule) Error() string { return e.Code }
-
 func invalid(field string) error { return &ErrRule{"invalid_request", field} }
 func conflict(code string) error { return &ErrConflict{Code: code} }
 

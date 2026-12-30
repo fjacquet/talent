@@ -10,32 +10,12 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/fjacquet/talent/internal/label"
 	"github.com/fjacquet/talent/internal/quotes"
 	"github.com/fjacquet/talent/internal/store"
-	"github.com/jackc/pgx/v5"
 )
-
-// Levels of a right on an account, as account_access stores them (droits.md).
-const (
-	LevelNone = iota
-	LevelBalance
-	LevelRead
-	LevelEdit
-	LevelHolder
-)
-
-var levelNames = [...]string{"none", "balance", "read", "edit", "holder"}
-
-// ParseLevel reads the name the API gives a level.
-func ParseLevel(name string) (int, bool) {
-	for level, n := range levelNames {
-		if n == name {
-			return level, true
-		}
-	}
-	return 0, false
-}
 
 // Service writes and reads on the talent_app pool, always on behalf of someone.
 type Service struct {

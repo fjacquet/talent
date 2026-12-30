@@ -10,9 +10,10 @@ import (
 	"strings"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
 	"go.yaml.in/yaml/v3"
+
+	"github.com/fjacquet/talent/internal/store"
 )
 
 //go:embed categories.yaml
@@ -20,10 +21,6 @@ var defaultCategories []byte
 
 // The name camt-csv gives to what has no category.
 const uncategorized = "Non Classé"
-
-// Languages are those in which the server writes: names of categories, tax file, exports. French first:
-// it is that of the "name" of categories.yaml and the default.
-var Languages = []string{"fr", "en", "de", "it"}
 
 type startingCategory struct {
 	Name               string
