@@ -1,12 +1,10 @@
 // Linking bank lines and operations by hand: correct a different amount, detach, separate, undo.
 import type { Page } from '@playwright/test'
-import { accessible, call, categories, day, operation, spaceId, start } from './app'
+import { call, categories, checkPhone, day, operation, spaceId, start } from './app'
 import { camt, iban } from './bank-files'
 import { button, expect, test, title, type Server } from './fixtures'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
-
-const shots = process.env.TALENT_SHOTS
 
 /** An account with bank lines that nothing is linked to: imported, detached, deleted. */
 async function books(page: Page, server: Server) {
@@ -39,17 +37,11 @@ test('link, correct, detach, separate and undo', async ({ page, server, authenti
   const food = Object.values(await categories(page, space))[0]
   await operation(page, space, courant, '-300', 'CHF', { payee: 'Meubles', date: day(-6), category: food })
   await operation(page, space, courant, '-50', 'CHF', { payee: 'Courses', date: day(-2) })
-  const check = async (screen: string) => {
-    await accessible(page, screen)
-    await page.setViewportSize({ width: 390, height: 844 })
-    await page.emulateMedia({ colorScheme: 'light' })
-    if (shots) await page.screenshot({ path: `${shots}/${screen}.png`, fullPage: true })
-  }
 
   await page.goto(`/accounts/${courant}`)
   await page.getByRole('link', { name: '3 lignes de banque à relier' }).click()
   await expect(title(page, 'Lignes à relier')).toBeVisible()
-  await check('lines')
+  await checkPhone(page, 'lines')
 
   // Another amount: said, then corrected, with what the balance does.
   await page.getByRole('link', { name: /^Relier : Epicerie/ }).click()
@@ -58,7 +50,7 @@ test('link, correct, detach, separate and undo', async ({ page, server, authenti
   await expect(page.getByText('Que faire de l’écart ?', { exact: false })).toBeVisible()
   await page.getByLabel('Corriger l’opération au montant de la banque').check()
   await expect(page.getByText('Le solde du compte change de 0,50 CHF.')).toBeVisible()
-  await check('match-different')
+  await checkPhone(page, 'match-different')
   await page.getByLabel(/^Ajouter une ligne pour l’écart/).check()
   await button(page, 'Relier à la banque').click()
   await expect(title(page, 'Lignes à relier')).toBeVisible()
@@ -71,7 +63,7 @@ test('link, correct, detach, separate and undo', async ({ page, server, authenti
     await box.focus()
     await page.keyboard.press('Space')
     await expect(page.getByLabel(/^Part de la ligne/)).toHaveValue('150,00')
-    if (!n) await check('match-part')
+    if (!n) await checkPhone(page, 'match-part')
     await button(page, 'Relier à la banque').focus()
     await page.keyboard.press('Enter')
     await expect(title(page, 'Lignes à relier')).toBeVisible()
@@ -83,17 +75,17 @@ test('link, correct, detach, separate and undo', async ({ page, server, authenti
   await expect(button(page, 'Détacher de la banque')).toBeVisible()
   await expect(button(page, 'Dépointer')).toHaveCount(0)
   await expect(page.getByText('Détachez d’abord de la banque', { exact: false })).toBeVisible()
-  await check('detail-linked')
+  await checkPhone(page, 'detail-linked')
   await button(page, 'Séparer en deux').click()
   await page.getByRole('dialog').getByRole('checkbox').last().check()
-  await check('split')
+  await checkPhone(page, 'split')
   await page.getByRole('dialog').getByRole('button', { name: 'Séparer en deux' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.locator('.hero-figure')).toContainText('150,00')
   expect(await balance(page, space, courant)).toBe('650.50')
 
   await button(page, 'Détacher de la banque').click()
-  await check('detach')
+  await checkPhone(page, 'detach')
   await page.getByRole('dialog').getByRole('button', { name: 'Détacher de la banque' }).click()
   await expect(button(page, 'Détacher de la banque')).toHaveCount(0)
 
@@ -103,7 +95,7 @@ test('link, correct, detach, separate and undo', async ({ page, server, authenti
     await button(page, 'Défaire').click()
     const dialog = page.getByRole('dialog')
     await expect(dialog.getByRole('button', { name: 'Défaire' })).toBeVisible()
-    await check(screen)
+    await checkPhone(page, screen)
     await dialog.getByRole('button', { name: 'Défaire' }).click()
     await expect(dialog).toHaveCount(0)
   }

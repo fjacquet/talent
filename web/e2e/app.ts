@@ -194,3 +194,41 @@ export const stored = (page: Page, store: 'copy' | 'queue') =>
       }),
     store,
   )
+
+export const dialog = (page: Page) => page.getByRole('dialog')
+export const summary = (page: Page) => page.locator('.summary')
+export const amountField = (page: Page) => page.getByLabel('Montant', { exact: true })
+export const chf = (amount: string) => ({ amount, currency: 'CHF' })
+export const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toLocaleDateString('sv')
+
+/** The first day of the month `back` months ago. */
+export const monthsAgo = (back: number) => {
+  const d = new Date()
+  return new Date(d.getFullYear(), d.getMonth() - back, 1).toLocaleDateString('sv')
+}
+
+/** An operation as the API lists it, with what the tests read. */
+export type Op = {
+  id: string
+  account_id: string
+  amount: { amount: string; currency: string }
+  operated_on: string
+  state: string
+  payee?: string
+  payee_id?: string
+  note?: string
+  logo?: string
+  project_id?: string
+  splits: { kind: string; category_id?: string; amount: { amount: string }; refund: boolean }[]
+}
+
+export const entered = async (page: Page, space: string) => (await call<{ operations: Op[] }>(page, 'GET', `/spaces/${space}/operations`)).operations
+
+const shots = process.env.TALENT_SHOTS
+
+/** `accessible`, then the screen as a phone shows it: what follows stays at that size. */
+export async function checkPhone(page: Page, screen: string) {
+  await accessible(page, screen)
+  await page.setViewportSize({ width: 390, height: 844 })
+  if (shots) await page.screenshot({ path: `${shots}/${screen}.png`, fullPage: true })
+}

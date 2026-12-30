@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { account, call, categories, operation, spaceId, start } from './app'
+import { account, call, categories, dialog, operation, spaceId, start } from './app'
 import { button, expect, test, title, toScreen } from './fixtures'
 
 test.use({ locale: 'fr-CH' })
@@ -13,7 +13,6 @@ async function settings(page: Page) {
   await expect(title(page, 'Réglages')).toBeVisible()
 }
 const rows = (page: Page, section: string) => page.getByRole('list', { name: section }).getByRole('listitem')
-const dialog = (page: Page) => page.getByRole('dialog')
 
 test('sessions', async ({ page, server, authenticator: _, browser }) => {
   await page.goto(server.talent('invite-space'))

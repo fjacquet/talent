@@ -2,12 +2,11 @@
 import type { Browser, Page } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import fr from '../src/i18n/fr.json' with { type: 'json' }
-import { accessible, account, call, member, operation, share, spaceId, start } from './app'
+import { accessible, account, call, dialog, member, operation, share, spaceId, start } from './app'
 import { button, expect, openApp, register, test, title, virtualAuthenticator, type Server, toScreen } from './fixtures'
 
 test.use({ locale: 'fr-CH' })
 
-const dialog = (page: Page) => page.getByRole('dialog')
 const family = async (page: Page) => {
   await page.goto('/settings/family')
   await expect(title(page, 'Famille')).toBeVisible()

@@ -1,16 +1,11 @@
 // A budget made from past months, what its lines count, an excluded line, what the home says of it,
 // sharing, and a savings goal.
-import { accessible, account, call, categories, day, member, operation, share, spaceId, start } from './app'
+import { accessible, account, call, categories, day, member, monthsAgo, operation, share, spaceId, start } from './app'
 import { button, expect, test, title, toScreen } from './fixtures'
 import { amount } from './amount'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
 
-/** A day of the month `back` months ago. */
-const monthsAgo = (back: number) => {
-  const d = new Date()
-  return new Date(d.getFullYear(), d.getMonth() - back, 1).toLocaleDateString('sv')
-}
 const shots = process.env.TALENT_SHOTS
 
 test('budget and goal, from the past months to the operations of a line', async ({ page, server, browser, authenticator: _ }) => {

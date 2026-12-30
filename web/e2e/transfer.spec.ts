@@ -1,13 +1,10 @@
 import type { Page } from '@playwright/test'
-import { account, call, categories, day, member, share, spaceId, start } from './app'
+import { account, call, categories, day, entered, member, share, spaceId, start } from './app'
 import { button, expect, test, title } from './fixtures'
 import { amount } from './amount'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
 
-type Op = { account_id: string; amount: { amount: string; currency: string }; splits: { kind: string; category_id?: string; amount: { amount: string } }[] }
-
-const entered = async (page: Page, space: string) => (await call<{ operations: Op[] }>(page, 'GET', `/spaces/${space}/operations`)).operations
 const preview = (page: Page) => page.locator('.written li')
 const save = (page: Page) => button(page, 'Enregistrer le virement')
 

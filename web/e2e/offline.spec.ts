@@ -1,7 +1,7 @@
 // Reading and adding without network (tests 9, 27 and 30): nothing entered is lost or counted twice, and
 // what a device keeps is shown to nobody else.
 import type { Page } from '@playwright/test'
-import { accessible, account, call, member, operation, share, spaceId, start, stored } from './app'
+import { accessible, account, call, entered, member, operation, share, spaceId, start, stored } from './app'
 import { button, expect, installed, keepNothing, openApp, test, title, toScreen } from './fixtures'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
@@ -10,9 +10,6 @@ test.beforeEach(({ context }) => installed(context))
 
 const shots = process.env.TALENT_SHOTS
 const shot = async (page: Page, name: string) => shots && (await page.screenshot({ path: `${shots}/${name}.png` }))
-
-type Op = { id: string; amount: { amount: string }; payee?: string }
-const entered = async (page: Page, space: string) => (await call<{ operations: Op[] }>(page, 'GET', `/spaces/${space}/operations`)).operations
 
 /** All the operations of the family, whoever may see them. */
 const written = (server: Parameters<typeof start>[1], space: string) =>

@@ -1,14 +1,8 @@
 // What a person typed in the budget and goal forms is never lost, nor read in another currency.
-import { accessible, account, categories, operation, spaceId, start } from './app'
+import { accessible, account, categories, monthsAgo, operation, spaceId, start } from './app'
 import { button, expect, test } from './fixtures'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
-
-/** A day of the month `back` months ago. */
-const monthsAgo = (back: number) => {
-  const d = new Date()
-  return new Date(d.getFullYear(), d.getMonth() - back, 1).toLocaleDateString('sv')
-}
 
 test('a proposal goes with its accounts and its currency, what was typed stays said', async ({ page, server, authenticator: _ }) => {
   await start(page, server)

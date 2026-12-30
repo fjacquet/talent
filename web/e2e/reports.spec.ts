@@ -1,6 +1,6 @@
 // Spending and received by category, payee and account, the operations behind a figure, net worth.
 import type { Page } from '@playwright/test'
-import { accessible, account, call, categories, day, member, operation, share, spaceId, start } from './app'
+import { accessible, account, call, categories, day, member, operation, share, spaceId, start, summary } from './app'
 import { expect, test, title, type Server } from './fixtures'
 import { shiftMonth } from '../src/lib/dateInput'
 import { amount } from './amount'
@@ -9,7 +9,6 @@ test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
 
 const report = (page: Page, currency: string) => page.locator('.report').filter({ has: page.getByRole('heading', { name: currency, exact: true }) })
 const line = (page: Page, name: string) => report(page, 'CHF').getByRole('link', { name: new RegExp(`^${name}`) })
-const summary = (page: Page) => page.locator('.summary')
 const refine = (page: Page) => page.locator('.report-refine summary').click()
 // The radios are invisible over their label, as in the entry screen.
 const choose = async (page: Page, name: string) => {

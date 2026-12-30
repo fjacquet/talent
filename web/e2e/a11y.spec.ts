@@ -2,11 +2,9 @@
 import type { Page } from '@playwright/test'
 import en from '../src/i18n/en.json' with { type: 'json' }
 import fr from '../src/i18n/fr.json' with { type: 'json' }
-import { accessible, account, call, categories, day, member, operation, share, spaceId, start, tour } from './app'
+import { accessible, account, call, categories, chf, day, member, operation, share, spaceId, start, tour } from './app'
 import { camt, csv, iban, otherIban } from './bank-files'
 import { button, expect, test, title, type Server, toScreen } from './fixtures'
-
-const chf = (amount: string) => ({ amount, currency: 'CHF' })
 
 for (const [language, texts, locale] of [['fr', fr, 'fr-CH'], ['en', en, 'en-GB']] as const) {
   /** The text of the interface, with its values filled in. */

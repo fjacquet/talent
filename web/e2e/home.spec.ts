@@ -1,6 +1,6 @@
 // The home page answers three questions: where one stands, within budget or not, and the securities.
 import type { Page } from '@playwright/test'
-import { accessible, account, call, categories, day, operation, spaceId, start } from './app'
+import { accessible, account, call, categories, chf, day, operation, spaceId, start } from './app'
 import { expect, test, title } from './fixtures'
 import { amount } from './amount'
 
@@ -51,8 +51,7 @@ test('the phone’s home answers and no more', async ({ page, server, authentica
   await securities(page, space)
   await operation(page, space, courant, '-90', 'CHF', { category: c['Alimentation'], payee: 'Marché' })
   await call(page, 'POST', `/spaces/${space}/budgets`, { name: 'Ménage', currency: 'CHF', account_ids: [courant], lines: [line(c['Alimentation'], '1600')] })
-  const money = (value: string) => ({ amount: value, currency: 'CHF' })
-  await call(page, 'POST', `/spaces/${space}/goals`, { name: 'Vacances', account_id: courant, target: money('900'), set_aside: money('100') })
+  await call(page, 'POST', `/spaces/${space}/goals`, { name: 'Vacances', account_id: courant, target: chf('900'), set_aside: chf('100') })
   // Without a category: something left to do.
   await operation(page, space, courant, '-12', 'CHF', { payee: 'Kiosque' })
   const main = page.getByRole('main')
@@ -61,7 +60,7 @@ test('the phone’s home answers and no more', async ({ page, server, authentica
   await expect(headings).toHaveText(['Ma situation', 'Mon budget', 'Ma bourse'])
 
   const series = (payee: string, start: string) =>
-    call(page, 'POST', `/spaces/${space}/schedules`, { id: crypto.randomUUID(), account_id: courant, amount: money('-30'), payee, every: 1, unit: 'month', start })
+    call(page, 'POST', `/spaces/${space}/schedules`, { id: crypto.randomUUID(), account_id: courant, amount: chf('-30'), payee, every: 1, unit: 'month', start })
   for (const payee of ['Régie', 'Club', 'Forfait', 'Journal']) await series(payee, day())
   await series('Plus tard', day(20))
   await page.reload()

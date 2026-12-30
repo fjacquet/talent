@@ -1,5 +1,5 @@
 import type { Browser, Page } from '@playwright/test'
-import { account, call, categories, day, member, operation, share, spaceId, start } from './app'
+import { account, amountField, call, categories, chf, day, dialog, member, operation, share, spaceId, start } from './app'
 import { button, expect, test, title, type Server } from './fixtures'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
@@ -7,9 +7,6 @@ test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
 type Op = { id: string; version: number; amount: { amount: string }; note?: string; splits: { category_id?: string }[] }
 const get = (page: Page, space: string, id: string) => call<Op>(page, 'GET', `/spaces/${space}/operations/${id}`)
 const patch = (page: Page, space: string, id: string, data: object) => call<Op>(page, 'PATCH', `/spaces/${space}/operations/${id}`, data)
-const dialog = (page: Page) => page.getByRole('dialog')
-const chf = (amount: string) => ({ amount, currency: 'CHF' })
-const amountField = (page: Page) => page.getByLabel('Montant', { exact: true })
 const note = (page: Page) => page.getByLabel('Note', { exact: true })
 const group = (page: Page, name: string) => dialog(page).getByRole('group', { name, exact: true })
 const choose = (page: Page, name: string, who: string) => group(page, name).locator('label').filter({ hasText: who }).click()

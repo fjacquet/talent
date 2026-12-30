@@ -1,11 +1,9 @@
 import type { Page } from '@playwright/test'
 import { encodeQR } from 'qr'
-import { account, call, categories, day, drawnPng, operation, spaceId, start, stored } from './app'
+import { account, amountField, categories, day, drawnPng, entered, operation, spaceId, start, stored } from './app'
 import { button, expect, installed, test, title } from './fixtures'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
-
-type Op = { account_id: string; amount: { amount: string }; operated_on: string; state: string; payee?: string; note?: string }
 
 // SIX, version 0200: one field a line.
 const bill = (amount: string, creditor = 'Société Müller', message = 'Facture 1024') => {
@@ -15,8 +13,6 @@ const bill = (amount: string, creditor = 'Société Müller', message = 'Facture
   return lines.join('\n')
 }
 
-const entered = async (page: Page, space: string) => (await call<{ operations: Op[] }>(page, 'GET', `/spaces/${space}/operations`)).operations
-const amountField = (page: Page) => page.getByLabel('Montant', { exact: true })
 const payee = (page: Page) => page.getByLabel('Chez qui ?')
 const payOn = (page: Page) => page.getByLabel('À payer le', { exact: true })
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Facture QR' })

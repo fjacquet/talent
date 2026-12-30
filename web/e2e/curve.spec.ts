@@ -1,6 +1,6 @@
 // Reading a curve: any day of it by mouse, finger or keyboard, without getting in the way of the page.
 import type { Page } from '@playwright/test'
-import { accessible, account, call, day, operation, spaceId, start } from './app'
+import { accessible, account, ago, call, chf, day, operation, spaceId, start } from './app'
 import { expect, test, title, toScreen } from './fixtures'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
@@ -19,8 +19,6 @@ async function shot(page: Page, name: string, card = '.history-card') {
   await page.emulateMedia({ colorScheme: 'light' })
   await page.setViewportSize({ width: 390, height: 844 })
 }
-
-const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toLocaleDateString('sv')
 
 test('any day of the net worth, by mouse, keyboard and finger', async ({ page, server, authenticator: _ }) => {
   test.slow()
@@ -256,8 +254,7 @@ test('a price carried on is read with the day it is of', async ({ page, server, 
 
 test('days on which no account was open have no row in the table', async ({ page, server, authenticator: _ }) => {
   await start(page, server)
-  const francs = (amount: string) => ({ amount, currency: 'CHF' })
-  const points = [{ date: ago(2), balance: francs('1.00') }, { date: ago(1) }, { date: ago(0), balance: francs('2.00') }]
+  const points = [{ date: ago(2), balance: chf('1.00') }, { date: ago(1) }, { date: ago(0), balance: chf('2.00') }]
   await page.route(/\/reports\/net-worth\?/, (route) => route.fulfill({ json: { currencies: [{ currency: 'CHF', points }], left_out: 0 } }))
   await page.goto('/reports/net-worth')
   await page.getByText('Tableau des chiffres').click()

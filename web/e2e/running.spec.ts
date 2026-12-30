@@ -1,6 +1,6 @@
 // What a category or a budget line adds up to, above the list of its operations.
 import type { Page } from '@playwright/test'
-import { accessible, account, call, categories, operation, spaceId, start } from './app'
+import { accessible, account, ago, call, categories, monthsAgo, operation, spaceId, start, summary } from './app'
 import { expect, test, type Server } from './fixtures'
 import { amount } from './amount'
 
@@ -21,13 +21,6 @@ async function shot(page: Page, name: string) {
   await page.setViewportSize({ width: 390, height: 844 })
 }
 
-const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toLocaleDateString('sv')
-/** The first day of the month `back` months ago. */
-const monthsAgo = (back: number) => {
-  const d = new Date()
-  return new Date(d.getFullYear(), d.getMonth() - back, 1).toLocaleDateString('sv')
-}
-
 async function books(page: Page, server: Server) {
   await start(page, server)
   const space = await spaceId(page)
@@ -37,7 +30,6 @@ async function books(page: Page, server: Server) {
 }
 
 const card = (page: Page) => page.locator('.history-card')
-const summary = (page: Page) => page.locator('.summary')
 const curve = (page: Page) => card(page).getByRole('img')
 const choose = (page: Page, name: string) => page.getByRole('radio', { name, exact: true }).check()
 const of = (category: string, more = '') => `/operations?category=${category}&side=spent&currency=CHF&state=posted${more}`
