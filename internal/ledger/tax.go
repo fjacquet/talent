@@ -283,7 +283,7 @@ func (s *Service) Tax(ctx context.Context, who store.Who, year int) (out TaxRepo
 			return err
 		}
 		rows, err := tx.Query(ctx, "SELECT a.id, a.name, a.type, a.currency, coalesce(p.opening_date::text, ''), coalesce("+
-			ClosedOn+"::text, ''), coalesce(p.iban, ''), x.level, p.account_id IS NOT NULL"+Counted+
+			ClosedOn+"::text, ''), coalesce(p.iban, ''), x.level, p.account_id IS NOT NULL"+base.Counted+
 			" LEFT JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id WHERE a.space_id = "+base.CurSpace+
 			" ORDER BY a.name, a.id")
 		if err != nil {

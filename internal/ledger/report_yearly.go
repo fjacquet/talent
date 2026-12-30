@@ -134,7 +134,7 @@ func (s *Service) Year(ctx context.Context, who store.Who, year int) (out YearRe
 			return err
 		}
 		// The opening day answers only to who reads the account.
-		rows, err := tx.Query(ctx, "SELECT a.id, a.name, p.opening_date::text, "+accounts.InTotal+", a.pension IS NOT NULL"+Counted+
+		rows, err := tx.Query(ctx, "SELECT a.id, a.name, p.opening_date::text, "+accounts.InTotal+", a.pension IS NOT NULL"+base.Counted+
 			" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id WHERE a.space_id = "+base.CurSpace+
 			s.db.AtRead()+" ORDER BY a.name, a.id")
 		if err != nil {
@@ -153,7 +153,7 @@ func (s *Service) Year(ctx context.Context, who store.Who, year int) (out YearRe
 		}
 		// The year before is whole when an account was open on its first day.
 		firstDay := terms.Date(strconv.Itoa(year-1) + "-01-01")
-		rows, err = tx.Query(ctx, "SELECT EXISTS (SELECT"+Counted+
+		rows, err = tx.Query(ctx, "SELECT EXISTS (SELECT"+base.Counted+
 			" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id WHERE a.space_id = "+base.CurSpace+
 			s.db.AtRead()+" AND p.opening_date <= $1::text::date)", string(firstDay))
 		if err != nil {

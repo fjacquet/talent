@@ -233,7 +233,7 @@ func (s *Service) Portfolio(ctx context.Context, who store.Who, account *uuid.UU
 			return err
 		}
 		if account == nil {
-			rows, err := tx.Query(ctx, "SELECT a.id, x.level"+Counted+" WHERE a.space_id = "+base.CurSpace+
+			rows, err := tx.Query(ctx, "SELECT a.id, x.level"+base.Counted+" WHERE a.space_id = "+base.CurSpace+
 				" AND a.type = 'invest' AND a.closed_at IS NULL")
 			if err != nil {
 				return err
