@@ -4,6 +4,7 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/claims"
 	"github.com/fjacquet/talent/internal/ledger/entries"
+	"github.com/fjacquet/talent/internal/ledger/loans"
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 )
@@ -56,8 +57,16 @@ type (
 	UndoPreview     = entries.UndoPreview
 	Nullable[T any] = entries.Nullable[T]
 
-	ClaimInput = claims.ClaimInput
-	ClaimLink  = claims.ClaimLink
+	ClaimInput      = claims.ClaimInput
+	ClaimLink       = claims.ClaimLink
+	InstalmentInput = loans.InstalmentInput
+	LoanDue         = loans.LoanDue
+	LoanInput       = loans.LoanInput
+	LoanRate        = loans.LoanRate
+	LoanTerms       = loans.LoanTerms
+	LoanTransfer    = loans.LoanTransfer
+	LoanView        = loans.LoanView
+	Recorded        = loans.Recorded
 )
 
 // Set gives a field of a patch a value; nil clears it.

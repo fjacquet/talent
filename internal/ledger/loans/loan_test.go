@@ -1,28 +1,34 @@
-package ledger_test
+package loans_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"uuid"
 
-	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/ledger/accounts"
+	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/loans"
+	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
 )
+
+var ctx = context.Background()
 
 // loan opens a loan of 10 000 CHF of Alice, 12 % in ten monthly instalments from February 2026.
 func loan(b ledgertest.Book, paying *uuid.UUID) uuid.UUID {
 	b.T.Helper()
-	a, err := b.CreateAccount(ctx, b.Alice, ledger.AccountInput{Name: "Loan", Type: "loan", Currency: "CHF",
+	a, err := b.CreateAccount(ctx, b.Alice, accounts.AccountInput{Name: "Loan", Type: "loan", Currency: "CHF",
 		OpeningBalance: ledgertest.Amount("CHF", "-10000.00"), OpeningDate: "2026-01-15"})
 	b.Must(err)
-	b.Must(b.SetLoan(ctx, b.Alice, a.ID, ledger.LoanInput{Kind: "fixed", Every: 1, FirstOn: "2026-02-01", Count: 10,
-		Insurance: ledgertest.Amount("CHF", "5.00"), Rates: []ledger.LoanRate{{From: "2026-01-01", Rate: "12"}},
-		InterestCategory: &b.Fees, Paying: ledger.Set(paying)}))
+	b.Must(b.SetLoan(ctx, b.Alice, a.ID, loans.LoanInput{Kind: "fixed", Every: 1, FirstOn: "2026-02-01", Count: 10,
+		Insurance: ledgertest.Amount("CHF", "5.00"), Rates: []loans.LoanRate{{From: "2026-01-01", Rate: "12"}},
+		InterestCategory: &b.Fees, Paying: entries.Set(paying)}))
 	return a.ID
 }
 
-func due(b ledgertest.Book, who store.Who) []ledger.LoanDue {
+func due(b ledgertest.Book, who store.Who) []loans.LoanDue {
 	b.T.Helper()
 	todo, err := b.Todo(ctx, who)
 	b.Must(err)
@@ -58,7 +64,7 @@ func TestInstalmentRecordedUndoneDeleted(t *testing.T) {
 	if !again.Replayed() || b.LoanView(b.Alice, id).Capital.String() != "9044.18" {
 		t.Fatal("sent again")
 	}
-	var clash *ledger.ErrConflict
+	var clash *terms.ErrConflict
 	if _, err := b.RecordInstalment(ctx, b.Alice, id, ledgertest.Instalment(b.Joint, v)); !errors.As(err, &clash) || clash.Code != "loan_recorded" {
 		t.Fatalf("twice: %v", err)
 	}
@@ -95,7 +101,7 @@ func TestInstalmentOfATransferThatExists(t *testing.T) {
 	if len(v.Transfers) != 1 || v.Transfers[0].ID != arrival {
 		t.Fatalf("transfers = %+v", v.Transfers)
 	}
-	in := ledger.InstalmentInput{Day: "2026-02-01", Date: "2026-02-01", Paid: ledgertest.Amount("CHF", "0.00"),
+	in := loans.InstalmentInput{Day: "2026-02-01", Date: "2026-02-01", Paid: ledgertest.Amount("CHF", "0.00"),
 		Interest: ledgertest.Amount("CHF", "100.00"), Insurance: ledgertest.Amount("CHF", "5.00"), ExpenseID: uuid.NewV7(), Existing: arrival}
 	got, err := b.RecordInstalment(ctx, b.Alice, id, in)
 	b.Must(err)
@@ -116,19 +122,19 @@ func TestLoanAndThePayingAccountOutOfSight(t *testing.T) {
 		b := ledgertest.New(t)
 		b.SkipAccessChecks = skip
 		id := loan(b, &b.Private)
-		b.Must(b.SetAccess(ctx, b.Alice, id, b.Bruno.User, ledger.LevelHolder))
+		b.Must(b.SetAccess(ctx, b.Alice, id, b.Bruno.User, terms.LevelHolder))
 		v := b.LoanView(b.Bruno, id)
 		if v.Terms == nil || v.Terms.Paying != nil {
 			t.Fatalf("%v: paying = %v", skip, v.Terms)
 		}
 		// Recording from an account that one does not see answers as if it did not exist.
-		if _, err := b.RecordInstalment(ctx, b.Bruno, id, ledgertest.Instalment(b.Private, v)); !errors.Is(err, ledger.ErrNotFound) {
+		if _, err := b.RecordInstalment(ctx, b.Bruno, id, ledgertest.Instalment(b.Private, v)); !errors.Is(err, terms.ErrNotFound) {
 			t.Fatalf("%v: %v", skip, err)
 		}
 		// Saving the terms, with an account of one's own or with none, leaves that of another alone.
-		input := ledger.LoanInput{Kind: "interest", Every: 1, FirstOn: "2026-02-01", Insurance: ledgertest.Amount("CHF", "0.00"),
-			Rates: []ledger.LoanRate{{From: "2026-01-01", Rate: "2"}}}
-		for _, payer := range []ledger.Nullable[uuid.UUID]{ledger.Set[uuid.UUID](nil), ledger.Set(&b.Joint), ledger.Set[uuid.UUID](nil)} {
+		input := loans.LoanInput{Kind: "interest", Every: 1, FirstOn: "2026-02-01", Insurance: ledgertest.Amount("CHF", "0.00"),
+			Rates: []loans.LoanRate{{From: "2026-01-01", Rate: "2"}}}
+		for _, payer := range []entries.Nullable[uuid.UUID]{entries.Set[uuid.UUID](nil), entries.Set(&b.Joint), entries.Set[uuid.UUID](nil)} {
 			input.Paying = payer
 			b.Must(b.SetLoan(ctx, b.Bruno, id, input))
 		}
@@ -136,7 +142,7 @@ func TestLoanAndThePayingAccountOutOfSight(t *testing.T) {
 			t.Fatalf("%v: Alice's = %v", skip, p)
 		}
 		// Changing needs what changing the account needs.
-		if err := b.SetLoan(ctx, b.Chloe, id, input); !errors.Is(err, ledger.ErrNotFound) {
+		if err := b.SetLoan(ctx, b.Chloe, id, input); !errors.Is(err, terms.ErrNotFound) {
 			t.Fatalf("%v: %v", skip, err)
 		}
 	}
@@ -146,7 +152,7 @@ func TestLoanTermsGoWithTheCurrency(t *testing.T) {
 	b := ledgertest.New(t)
 	id := loan(b, nil)
 	yen, opened := "JPY", ledgertest.Amount("JPY", "-1000")
-	_, err := b.UpdateAccount(ctx, b.Alice, id, ledger.AccountPatch{Currency: &yen, OpeningBalance: &opened})
+	_, err := b.UpdateAccount(ctx, b.Alice, id, accounts.AccountPatch{Currency: &yen, OpeningBalance: &opened})
 	b.Must(err)
 	if v := b.LoanView(b.Alice, id); v.Terms != nil || v.Capital.String() != "1000" {
 		t.Fatalf("view = %+v", v)

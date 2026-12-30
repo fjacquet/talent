@@ -16,6 +16,7 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/loans"
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
@@ -170,7 +171,7 @@ type ExportGoal struct {
 // ExportLoan is the terms of a loan account, with what recorded its instalments.
 type ExportLoan struct {
 	Account uuid.UUID `json:"account_id"`
-	LoanTerms
+	loans.LoanTerms
 	Records []ExportInstalment `json:"records,omitempty"`
 }
 
@@ -517,12 +518,12 @@ func (s *Service) exportLoans(ctx context.Context, tx pgx.Tx) (out []ExportLoan,
 		return nil, err
 	}
 	for i := range list {
-		t, err := s.LoanTermsTx(ctx, tx, list[i].Account, currencies[i])
+		t, err := s.TermsTx(ctx, tx, list[i].Account, currencies[i])
 		if err != nil {
 			return nil, err
 		}
 		list[i].LoanTerms = *t
-		records, err := LoanRecordsTx(ctx, tx, list[i].Account)
+		records, err := loans.LoanRecordsTx(ctx, tx, list[i].Account)
 		if err != nil {
 			return nil, err
 		}

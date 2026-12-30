@@ -1,4 +1,4 @@
-package ledger
+package loans
 
 import (
 	"cmp"
@@ -162,9 +162,9 @@ func recordedMonths(records []loanRecord) map[string]bool {
 	return done
 }
 
-// LoanTermsTx reads the terms of the loan account, nil when none are set. It does not check rights: the
+// TermsTx reads the terms of the loan account, nil when none are set. It does not check rights: the
 // account must be one that the caller reads.
-func (s *Service) LoanTermsTx(ctx context.Context, tx pgx.Tx, account uuid.UUID, currency string) (*LoanTerms, error) {
+func (s *Service) TermsTx(ctx context.Context, tx pgx.Tx, account uuid.UUID, currency string) (*LoanTerms, error) {
 	t := &LoanTerms{}
 	var insurance string
 	err := tx.QueryRow(ctx, `SELECT kind, every_months, first_on::text, coalesce(instalments, 0), insurance::text,
@@ -232,7 +232,7 @@ func reckon(t LoanTerms, capital money.Money, opened terms.Date, records []loanR
 
 // loanAccount is the account of a loan that the caller reads; any other is not found.
 func (s *Service) loanAccount(ctx context.Context, tx pgx.Tx, id uuid.UUID, min int) (accounts.Account, error) {
-	a, err := s.AccountTx(ctx, tx, id)
+	a, err := s.accounts.AccountTx(ctx, tx, id)
 	if err != nil {
 		return a, err
 	}
@@ -265,7 +265,7 @@ func (s *Service) Loan(ctx context.Context, who store.Who, account uuid.UUID) (o
 		if out.Capital, err = DueOf(a); err != nil {
 			return err
 		}
-		if out.Terms, err = s.LoanTermsTx(ctx, tx, account, a.Currency); err != nil || out.Terms == nil {
+		if out.Terms, err = s.TermsTx(ctx, tx, account, a.Currency); err != nil || out.Terms == nil {
 			return err
 		}
 		records, err := LoanRecordsTx(ctx, tx, account)
@@ -393,7 +393,7 @@ func (s *Service) SetLoan(ctx context.Context, who store.Who, account uuid.UUID,
 				return base.Invalid("category_id")
 			}
 		}
-		before, err := s.LoanTermsTx(ctx, tx, account, a.Currency)
+		before, err := s.TermsTx(ctx, tx, account, a.Currency)
 		if err != nil {
 			return err
 		}
@@ -423,7 +423,7 @@ func (s *Service) SetLoan(ctx context.Context, who store.Who, account uuid.UUID,
 		if err := s.setPayer(ctx, tx, account, in.Paying); err != nil {
 			return err
 		}
-		after, err := s.LoanTermsTx(ctx, tx, account, a.Currency)
+		after, err := s.TermsTx(ctx, tx, account, a.Currency)
 		if err != nil {
 			return err
 		}
@@ -548,12 +548,12 @@ func checkPaid(currency string, paid, spent money.Money) error {
 func (s *Service) dropRecords(ctx context.Context, tx pgx.Tx, seq int64, account uuid.UUID, stale []loanRecord) error {
 	for _, r := range stale {
 		if r.Expense != nil {
-			old, err := s.OperationTx(ctx, tx, *r.Expense)
+			old, err := s.entries.OperationTx(ctx, tx, *r.Expense)
 			if err != nil {
 				return err
 			}
 			if old != nil && old.Account == account {
-				if err := s.ApplyTx(ctx, tx, seq, "delete", old, nil, 0); err != nil {
+				if err := s.entries.ApplyTx(ctx, tx, seq, "delete", old, nil, 0); err != nil {
 					return err
 				}
 			}
@@ -568,7 +568,7 @@ func (s *Service) dropRecords(ctx context.Context, tx pgx.Tx, seq int64, account
 
 // existingArrival is the transfer that is there already, named by its arrival on the loan.
 func (s *Service) existingArrival(ctx context.Context, tx pgx.Tx, account, id uuid.UUID) (*entries.Operation, error) {
-	o, err := s.VisibleTx(ctx, tx, id, terms.LevelEdit)
+	o, err := s.entries.VisibleTx(ctx, tx, id, terms.LevelEdit)
 	if err != nil {
 		return nil, err
 	}
@@ -577,7 +577,7 @@ func (s *Service) existingArrival(ctx context.Context, tx pgx.Tx, account, id uu
 	}
 	// Both accounts, as for a new one; a transfer whose other side is awaited has none yet.
 	if o.Transfer.State == "complete" {
-		both, err := s.EditsBothTx(ctx, tx, o)
+		both, err := s.entries.EditsBothTx(ctx, tx, o)
 		if err != nil {
 			return nil, err
 		}
@@ -597,7 +597,7 @@ func (s *Service) enterArrival(ctx context.Context, tx pgx.Tx, seq int64, who st
 	if err != nil {
 		return nil, err
 	}
-	made, err := s.EnterTransferTx(ctx, tx, seq, who, in.ID, &leaving, &arriving)
+	made, err := s.entries.EnterTransferTx(ctx, tx, seq, who, in.ID, &leaving, &arriving)
 	if err != nil {
 		return nil, err
 	}
@@ -616,7 +616,7 @@ func (s *Service) RecordInstalment(ctx context.Context, who store.Who, account u
 		if err != nil {
 			return err
 		}
-		t, err := s.LoanTermsTx(ctx, tx, account, a.Currency)
+		t, err := s.TermsTx(ctx, tx, account, a.Currency)
 		if err != nil {
 			return err
 		}
@@ -637,10 +637,10 @@ func (s *Service) RecordInstalment(ctx context.Context, who store.Who, account u
 		}
 		if written != nil {
 			out.replayed = true
-			out.Operations, err = s.OperationsTx(ctx, tx, written)
+			out.Operations, err = s.entries.OperationsTx(ctx, tx, written)
 			return err
 		}
-		latest, err := s.LatestTx(ctx, tx)
+		latest, err := s.entries.LatestTx(ctx, tx)
 		if err != nil {
 			return err
 		}
@@ -698,14 +698,14 @@ func (s *Service) enterSpent(ctx context.Context, tx pgx.Tx, seq int64, who stor
 	if o, err = input.Draft(); err != nil {
 		return o, err
 	}
-	if used, err := s.ReplayTx(ctx, tx, o); used != nil || err != nil {
+	if used, err := s.entries.ReplayTx(ctx, tx, o); used != nil || err != nil {
 		return o, cmp.Or(err, base.Conflict("id_reused"))
 	}
 	o.State, o.CreatedBy = "posted", who.User
-	if err := s.ApplyTx(ctx, tx, seq, "create", nil, &o, 0); err != nil {
+	if err := s.entries.ApplyTx(ctx, tx, seq, "create", nil, &o, 0); err != nil {
 		return o, err
 	}
-	return o, s.DecorateTx(ctx, tx, &o)
+	return o, s.entries.DecorateTx(ctx, tx, &o)
 }
 
 // LoanDue is a loan whose instalment of Day is past and not recorded.
@@ -728,7 +728,7 @@ func (s *Service) LoansDueTx(ctx context.Context, tx pgx.Tx, accounts []uuid.UUI
 		return nil, err
 	}
 	for _, id := range ids {
-		a, err := s.AccountTx(ctx, tx, id)
+		a, err := s.accounts.AccountTx(ctx, tx, id)
 		if err != nil {
 			return nil, err
 		}
@@ -736,7 +736,7 @@ func (s *Service) LoansDueTx(ctx context.Context, tx pgx.Tx, accounts []uuid.UUI
 		if a.Balance == nil || a.Balance.Amount.Sign() >= 0 {
 			continue
 		}
-		t, err := s.LoanTermsTx(ctx, tx, id, a.Currency)
+		t, err := s.TermsTx(ctx, tx, id, a.Currency)
 		if err != nil {
 			return nil, err
 		}
