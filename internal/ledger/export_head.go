@@ -366,7 +366,7 @@ func (s *Service) exportChoices(ctx context.Context, tx pgx.Tx, doc *Document) (
 		WHERE i.space_id = `+base.CurSpace+` AND i.user_id = `+base.CurUser+s.db.Readable("i")+`
 		ORDER BY i.account_id, t.id`)
 	if err == nil {
-		doc.Reports, err = s.savedReports(ctx, tx)
+		doc.Reports, err = s.SavedReportsTx(ctx, tx)
 	}
 	if err == nil {
 		doc.Rules, err = rules(ctx, tx)

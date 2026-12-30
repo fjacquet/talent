@@ -586,7 +586,7 @@ func (r *restoring) ignored() {
 func (r *restoring) reports() error {
 	d, exec := r.d, r.exec
 	for _, x := range d.Reports {
-		if err := x.check(); err != nil {
+		if err := x.Check(); err != nil {
 			return fmt.Errorf("report %s: %w", x.ID, err)
 		}
 		exec(`INSERT INTO saved_report (space_id, id, owner_id, name, period, back, from_on, to_on, side, grouping, compare, chosen)

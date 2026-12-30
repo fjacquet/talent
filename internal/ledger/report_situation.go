@@ -291,7 +291,7 @@ func (s *Service) Situation(ctx context.Context, who store.Who) (out Situation, 
 		var first time.Time
 		err = tx.QueryRow(ctx, "SELECT coalesce(min(p.opening_date), $1::date)"+Counted+
 			" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id"+scope(2)+s.db.AtRead()+
-			" AND (a.closed_at IS NULL OR "+closedOn+" > $3::date)", today, nil, base.AddMonths(today, -1)).Scan(&first)
+			" AND (a.closed_at IS NULL OR "+ClosedOn+" > $3::date)", today, nil, base.AddMonths(today, -1)).Scan(&first)
 		if err != nil {
 			return err
 		}

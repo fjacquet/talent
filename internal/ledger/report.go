@@ -257,8 +257,8 @@ type NetWorthQuery struct {
 	Securities bool
 }
 
-// The day an account was closed, in the space's time zone.
-const closedOn = "(a.closed_at AT TIME ZONE (SELECT timezone FROM space WHERE id = " + base.CurSpace + "))::date"
+// ClosedOn is the day an account was closed, in the space's time zone.
+const ClosedOn = "(a.closed_at AT TIME ZONE (SELECT timezone FROM space WHERE id = " + base.CurSpace + "))::date"
 
 // scope keeps the accounts of a line of the net worth: the one asked for, whose id is then the
 // parameter n, else those in the total.
@@ -279,7 +279,7 @@ func (q NetWorthQuery) scope(n int) string {
 // leftOut counts the accounts of the line seen at the balance level only, and open after day.
 func leftOut(ctx context.Context, tx pgx.Tx, day time.Time, q NetWorthQuery) (n int, err error) {
 	err = tx.QueryRow(ctx, "SELECT count(*)"+Counted+q.scope(2)+" AND x.level = 1 AND (a.closed_at IS NULL OR "+
-		closedOn+" > $1::date)", day, q.Account).Scan(&n)
+		ClosedOn+" > $1::date)", day, q.Account).Scan(&n)
 	return n, err
 }
 
@@ -288,11 +288,11 @@ func leftOut(ctx context.Context, tx pgx.Tx, day time.Time, q NetWorthQuery) (n 
 // and day k on which the account was open. Each operation is added once, to the first step that ends on
 // or after its day. The days go as dates: text would be parsed again for each operation.
 // account_private answers only to who reads the account.
-func (s *Service) balances() string { return s.balancesOf(scope(3)) }
+func (s *Service) balances() string { return s.BalancesOf(scope(3)) }
 
-// balancesOf is balances over the accounts that the condition keeps, with its parameter $3.
-func (s *Service) balancesOf(condition string) string {
-	return `WITH a AS (SELECT a.id, a.currency, p.opening_balance, p.opening_date, ` + closedOn + ` AS closed_on` +
+// BalancesOf is balances over the accounts that the condition keeps, with its parameter $3.
+func (s *Service) BalancesOf(condition string) string {
+	return `WITH a AS (SELECT a.id, a.currency, p.opening_balance, p.opening_date, ` + ClosedOn + ` AS closed_on` +
 		Counted + ` JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id` + condition + s.db.AtRead() + `),
 	m AS MATERIALIZED (SELECT o.account_id,
 	  least(width_bucket(o.op_date - 1, $1::date[]) + 1, cardinality($1::date[])) AS k, sum(o.amount) AS amount
@@ -310,7 +310,7 @@ func (s *Service) balancesOf(condition string) string {
 // securities reads the accounts of securities of the line that the caller reads, with their opening day
 // and their closing day, "" when open, and what their positions are computed from.
 func (s *Service) securities(ctx context.Context, tx pgx.Tx, q NetWorthQuery) (map[uuid.UUID][2]string, map[uuid.UUID][]*Held, error) {
-	rows, err := tx.Query(ctx, "SELECT a.id, p.opening_date::text, coalesce("+closedOn+"::text, '')"+Counted+
+	rows, err := tx.Query(ctx, "SELECT a.id, p.opening_date::text, coalesce("+ClosedOn+"::text, '')"+Counted+
 		" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id"+q.scope(1)+s.db.AtRead()+" AND a.type = 'invest'", q.Account)
 	if err != nil {
 		return nil, nil, err
@@ -430,7 +430,7 @@ func (s *Service) lastDay(ctx context.Context, tx pgx.Tx, to terms.Date, account
 	if account != nil {
 		// The opening day answers only to who reads the account, with the Go check or without it.
 		var closed string
-		err := tx.QueryRow(ctx, "SELECT coalesce("+closedOn+"::text, '')"+Counted+
+		err := tx.QueryRow(ctx, "SELECT coalesce("+ClosedOn+"::text, '')"+Counted+
 			" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id"+scope(1)+s.db.AtRead(), account).Scan(&closed)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return asked, last, false, terms.ErrNotFound
