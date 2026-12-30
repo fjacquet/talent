@@ -6,6 +6,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/claims"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 )
@@ -92,7 +93,7 @@ func TestTaxWealth(t *testing.T) {
 
 func TestExpectedBack(t *testing.T) {
 	split, closed := uuid.NewV7(), uuid.NewV7()
-	claims := []Claim{{Operation: split, Left: chf(t, "80")}, {Operation: closed, Left: chf(t, "10"), Closed: true}}
+	claims := []claims.Claim{{Operation: split, Left: chf(t, "80")}, {Operation: closed, Left: chf(t, "10"), Closed: true}}
 	got, _ := expectedBack(claims, map[uuid.UUID]money.Money{split: chf(t, "50"), closed: chf(t, "10")})
 	if len(got) != 1 || got[0].String() != "50.00" {
 		t.Errorf("%v", got)

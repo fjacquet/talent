@@ -1,4 +1,4 @@
-package ledger
+package claims
 
 import (
 	"cmp"
@@ -87,8 +87,8 @@ type paidPart struct {
 	entry money.Money
 }
 
-// Less is the smaller of two amounts in one currency.
-func Less(a, b money.Money) money.Money {
+// Smaller is the smaller of two amounts in one currency.
+func Smaller(a, b money.Money) money.Money {
 	if a.Amount.Cmp(&b.Amount) <= 0 {
 		return a
 	}
@@ -117,7 +117,7 @@ func settle(claims []Claim, parts []paidPart) error {
 		if err != nil {
 			return err
 		}
-		p.Amount = Less(p.Amount, Less(rest, left))
+		p.Amount = Smaller(p.Amount, Smaller(rest, left))
 		if p.Amount.Amount.Sign() <= 0 {
 			continue
 		}
@@ -264,7 +264,7 @@ func (s *Service) mayChange(ctx context.Context, tx pgx.Tx) (func(uuid.UUID) boo
 func (s *Service) OperationClaims(ctx context.Context, who store.Who, id uuid.UUID) (out OperationClaims, err error) {
 	out = OperationClaims{Candidates: []Claim{}, Parts: []ClaimPart{}}
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
-		o, err := s.VisibleTx(ctx, tx, id, terms.LevelRead)
+		o, err := s.entries.VisibleTx(ctx, tx, id, terms.LevelRead)
 		if err != nil {
 			return err
 		}
@@ -325,7 +325,7 @@ func (s *Service) SetClaim(ctx context.Context, who store.Who, id uuid.UUID, in 
 		return err
 	}
 	return s.db.Write(ctx, who, func(tx pgx.Tx, _ int64) error {
-		o, err := s.VisibleTx(ctx, tx, id, terms.LevelEdit)
+		o, err := s.entries.VisibleTx(ctx, tx, id, terms.LevelEdit)
 		if err != nil {
 			return err
 		}
@@ -352,7 +352,7 @@ func (s *Service) SetClaim(ctx context.Context, who store.Who, id uuid.UUID, in 
 // changeClaim runs sql, whose $1 is the expense, on the claim of an operation that the caller may edit.
 func (s *Service) changeClaim(ctx context.Context, who store.Who, id uuid.UUID, sql string, args ...any) error {
 	return s.db.Write(ctx, who, func(tx pgx.Tx, _ int64) error {
-		if _, err := s.VisibleTx(ctx, tx, id, terms.LevelEdit); err != nil {
+		if _, err := s.entries.VisibleTx(ctx, tx, id, terms.LevelEdit); err != nil {
 			return err
 		}
 		return base.One(ctx, tx, sql, append([]any{id}, args...)...)
@@ -377,7 +377,7 @@ func (s *Service) SetRefund(ctx context.Context, who store.Who, id uuid.UUID, li
 		return base.Invalid("links")
 	}
 	return s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
-		o, err := s.VisibleTx(ctx, tx, id, terms.LevelEdit)
+		o, err := s.entries.VisibleTx(ctx, tx, id, terms.LevelEdit)
 		if err != nil {
 			return err
 		}
@@ -472,12 +472,12 @@ func (s *Service) fileRefund(ctx context.Context, tx pgx.Tx, seq int64, o *entri
 	next.Version++
 	next.Splits = slices.Clone(o.Splits)
 	next.Splits[0].Category, next.Splits[0].Refund = found[0], c.Sense == "expense"
-	return s.ApplyTx(ctx, tx, seq, "update", o, &next, 0)
+	return s.entries.ApplyTx(ctx, tx, seq, "update", o, &next, 0)
 }
 
-// LateClaimsTx are the open claims of the accounts ids that have waited long, among those that the caller
-// reads.
-func (s *Service) LateClaimsTx(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, today terms.Date) ([]Claim, error) {
+// LateTx are the open claims of the accounts ids that have waited long, among those that the caller
+// reads. It asks for no level: the caller chooses the accounts.
+func (s *Service) LateTx(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, today terms.Date) ([]Claim, error) {
 	list, err := s.ClaimsTx(ctx, tx, uuid.Nil())
 	if err != nil {
 		return nil, err

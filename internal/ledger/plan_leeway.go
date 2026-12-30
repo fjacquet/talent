@@ -6,6 +6,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/claims"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
@@ -101,7 +102,7 @@ func (s *Service) usualIncomes(ctx context.Context, tx pgx.Tx, accounts []uuid.U
 	rows, err := tx.Query(ctx, `SELECT o.currency, least(max(o.amount) FILTER (WHERE o.op_date > $2::text::date),
 		max(o.amount) FILTER (WHERE o.op_date <= $2::text::date))::text
 		FROM operation o WHERE o.space_id = `+base.CurSpace+s.db.Readable("o")+` AND o.account_id = ANY($1) AND o.state = 'posted'
-		AND o.amount > 0 AND o.op_date > $3::text::date AND o.op_date <= $4::text::date`+NoTransfer("o")+`
+		AND o.amount > 0 AND o.op_date > $3::text::date AND o.op_date <= $4::text::date`+claims.NoTransfer("o")+`
 		GROUP BY o.currency HAVING count(DISTINCT o.op_date > $2::text::date) = 2`,
 		accounts, string(base.AddDays(day, -incomeWindow)), string(base.AddDays(day, -2*incomeWindow)), string(day))
 	if err != nil {

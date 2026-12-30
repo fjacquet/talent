@@ -10,6 +10,7 @@ The books of a space. It is being split into layered packages, held to their lay
 | `accounts` | Accounts, rights, members, opening, closing, IBAN |
 | `names` | Categories, payees, their aliases, the names the family knows, sites and logos of merchants |
 | `entries` | Operations, transfers, statuses, lists, bank links, statements, projects, what every undo shares |
+| `claims` | Expected refunds: what is asked back of expenses, and the money entries that paid it |
 
 What has not moved yet is in one Go package, where the file prefix says the domain.
 
@@ -23,4 +24,4 @@ What has not moved yet is in one Go package, where the file prefix says the doma
 | `export_` | Export as a ZIP, and reading it back |
 | `report_` | Saved reports, the year, the situation since a month |
 
-Without a prefix: loans, claims, undo, merge, what is left to do.
+Without a prefix: loans, undo, merge, what is left to do.
