@@ -32,8 +32,9 @@ func missing(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
 // IDsInOrder is the ids of $1, each once, with the place n where it comes first.
 const IDsInOrder = `(SELECT id, min(n) AS n FROM unnest($1::uuid[]) WITH ORDINALITY u(id, n) GROUP BY id) i`
 
-// operations reads those of ids that the caller sees, in the order of ids.
-func (s *Service) operations(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([]Operation, error) {
+// OperationsTx reads those of ids that the caller sees, in the order of ids. It asks for no level: row-level
+// security decides, under the transaction of the caller.
+func (s *Service) OperationsTx(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([]Operation, error) {
 	rows, err := tx.Query(ctx, `SELECT o.id, o.account_id, o.currency, o.amount::text, o.operated_on::text, o.booked_on::text,
 		o.value_on::text, o.payee_id, coalesce(p.name, ''), coalesce(o.note, ''), o.original_amount::text, o.original_currency,
 		coalesce(o.printed_rate::text, ''), o.state, o.cleared_by, o.cleared_at, o.statement_id, o.created_by, o.version, o.project_id
@@ -64,7 +65,7 @@ func (s *Service) operations(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([
 			}
 			o.Original = &m
 		}
-		o.Status, o.Splits = o.label(), []Split{}
+		o.Status, o.Splits = o.Label(), []Split{}
 		return o, nil
 	})
 	if err != nil || len(list) == 0 {
@@ -100,21 +101,23 @@ func (s *Service) operations(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([
 	for i := range list {
 		all[i] = &list[i]
 	}
-	return list, s.decorate(ctx, tx, all...)
+	return list, s.DecorateTx(ctx, tx, all...)
 }
 
-// operation is one of them, nil when the caller does not see it.
-func (s *Service) operation(ctx context.Context, tx pgx.Tx, id uuid.UUID) (*Operation, error) {
-	list, err := s.operations(ctx, tx, []uuid.UUID{id})
+// OperationTx is one of them, nil when the caller does not see it. It asks for no level: a caller that changes
+// the operation must require edit on its account first.
+func (s *Service) OperationTx(ctx context.Context, tx pgx.Tx, id uuid.UUID) (*Operation, error) {
+	list, err := s.OperationsTx(ctx, tx, []uuid.UUID{id})
 	if err != nil || len(list) == 0 {
 		return nil, err
 	}
 	return &list[0], nil
 }
 
-// visible is operation with the refusals of a route, at the level min.
-func (s *Service) visible(ctx context.Context, tx pgx.Tx, id uuid.UUID, min int) (*Operation, error) {
-	o, err := s.operation(ctx, tx, id)
+// VisibleTx is OperationTx with the refusals of a route: it checks itself that the caller has the level min on
+// the account.
+func (s *Service) VisibleTx(ctx context.Context, tx pgx.Tx, id uuid.UUID, min int) (*Operation, error) {
+	o, err := s.OperationTx(ctx, tx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -126,7 +129,7 @@ func (s *Service) visible(ctx context.Context, tx pgx.Tx, id uuid.UUID, min int)
 
 // editable is the operation that a change of version version may act on.
 func (s *Service) editable(ctx context.Context, tx pgx.Tx, id uuid.UUID, version int) (*Operation, error) {
-	cur, err := s.visible(ctx, tx, id, terms.LevelEdit)
+	cur, err := s.VisibleTx(ctx, tx, id, terms.LevelEdit)
 	if err != nil {
 		return nil, err
 	}
@@ -136,23 +139,26 @@ func (s *Service) editable(ctx context.Context, tx pgx.Tx, id uuid.UUID, version
 	return cur, nil
 }
 
-// apply writes an operation as applyOwned does, and refuses to move the money of a movement.
-func (s *Service) apply(ctx context.Context, tx pgx.Tx, seq int64, action string, old, next *Operation, undoes int64) error {
+// ApplyTx writes an operation as ApplyOwnedTx does, and refuses to move the money of a movement. It does not
+// check rights: the caller must have required edit on the account of old and of next, and pass the seq of its
+// write.
+func (s *Service) ApplyTx(ctx context.Context, tx pgx.Tx, seq int64, action string, old, next *Operation, undoes int64) error {
 	if old != nil {
 		if err := guardTrade(ctx, tx, action, old, next); err != nil {
 			return err
 		}
 	}
-	return s.applyOwned(ctx, tx, seq, action, old, next, undoes)
+	return s.ApplyOwnedTx(ctx, tx, seq, action, old, next, undoes)
 }
 
 // thereStill is the project $16, or none when it was deleted since: an undo then brings the rest back.
 const thereStill = "(SELECT id FROM project WHERE space_id = " + base.CurSpace + " AND id = $16)"
 
-// applyOwned is the one way an operation and its history are written: nil old enters it, nil next removes
+// ApplyOwnedTx is the one way an operation and its history are written: nil old enters it, nil next removes
 // it. next holds its new version. A row that row-level security leaves untouched is a refusal. Only the
-// movements and their undo call it for the operation of a movement.
-func (s *Service) applyOwned(ctx context.Context, tx pgx.Tx, seq int64, action string, old, next *Operation, undoes int64) error {
+// movements and their undo call it for the operation of a movement. It does not check rights: the caller must
+// have required edit on the account of old and of next, and pass the seq of its write.
+func (s *Service) ApplyOwnedTx(ctx context.Context, tx pgx.Tx, seq int64, action string, old, next *Operation, undoes int64) error {
 	// The history keeps what the books hold, never what one person saw of a transfer or of a logo.
 	if old != nil {
 		o := *old
@@ -160,7 +166,7 @@ func (s *Service) applyOwned(ctx context.Context, tx pgx.Tx, seq int64, action s
 		old = &o
 	}
 	if next != nil {
-		next.Status = next.label()
+		next.Status = next.Label()
 		o := *next
 		o.Transfer, o.Logo, o.Schedule, o.Trade = nil, nil, nil, nil
 		next = &o

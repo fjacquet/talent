@@ -208,7 +208,7 @@ func (s *Service) valueDays(ctx context.Context, tx pgx.Tx) (day, today terms.Da
 	if err != nil {
 		return "", "", err
 	}
-	day, err = s.latest(ctx, tx)
+	day, err = s.LatestTx(ctx, tx)
 	return day, terms.Date(now.Format(time.DateOnly)), err
 }
 
@@ -233,7 +233,7 @@ func (s *Service) Portfolio(ctx context.Context, who store.Who, account *uuid.UU
 			return err
 		}
 		if account == nil {
-			rows, err := tx.Query(ctx, "SELECT a.id, x.level"+counted+" WHERE a.space_id = "+base.CurSpace+
+			rows, err := tx.Query(ctx, "SELECT a.id, x.level"+Counted+" WHERE a.space_id = "+base.CurSpace+
 				" AND a.type = 'invest' AND a.closed_at IS NULL")
 			if err != nil {
 				return err

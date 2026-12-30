@@ -148,7 +148,7 @@ func assign(lines []budgetLine, parents map[uuid.UUID]uuid.UUID, e budgetEntry) 
 	side := sideName(e.spent)
 	for _, category := range wanted {
 		for i, l := range lines {
-			if l.Side != side || !same(l.Category, category) {
+			if l.Side != side || !Same(l.Category, category) {
 				continue
 			}
 			k := l.periodAt(e.day) + e.shift

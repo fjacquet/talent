@@ -100,7 +100,7 @@ func (s *Service) Rhythm(ctx context.Context, who store.Who) (out RhythmReport, 
 // loans took from them in each of the last twelve before month. Closed accounts count: the money was spent.
 func (s *Service) monthSums(ctx context.Context, tx pgx.Tx, month time.Time) (first map[string]int, sums []monthSum, err error) {
 	among := ` FROM operation o WHERE o.space_id = ` + base.CurSpace + s.db.Readable("o") + ` AND o.state = 'posted' AND o.op_date < $1::date
-		AND o.account_id IN (SELECT a.id` + counted + ` WHERE a.space_id = ` + base.CurSpace + s.db.AtRead() + ` AND ` + accounts.InTotal + ` AND a.type = ANY($2))`
+		AND o.account_id IN (SELECT a.id` + Counted + ` WHERE a.space_id = ` + base.CurSpace + s.db.AtRead() + ` AND ` + accounts.InTotal + ` AND a.type = ANY($2))`
 	rows, err := tx.Query(ctx, "SELECT o.currency, min(o.op_date)"+among+" GROUP BY o.currency", month, everyday)
 	if err != nil {
 		return nil, nil, err
@@ -123,7 +123,7 @@ func (s *Service) monthSums(ctx context.Context, tx pgx.Tx, month time.Time) (fi
 		SELECT o.currency, o.month, s.category_id, false, (-sum(s.amount))::text
 		FROM o JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'category' AND NOT s.excluded
 		LEFT JOIN category c ON c.space_id = s.space_id AND c.id = s.category_id
-		WHERE o.project_id IS NULL AND `+spentSide+` GROUP BY 1, 2, 3
+		WHERE o.project_id IS NULL AND `+SpentSide+` GROUP BY 1, 2, 3
 		UNION ALL
 		SELECT o.currency, o.month, NULL, true, (-sum(s.amount))::text
 		FROM o JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'transfer'

@@ -383,7 +383,7 @@ func (s *Service) openFor(ctx context.Context, tx pgx.Tx, account uuid.UUID, day
 	if err != nil {
 		return err
 	}
-	latest, err := s.latest(ctx, tx)
+	latest, err := s.LatestTx(ctx, tx)
 	switch {
 	case err != nil:
 		return err
@@ -574,12 +574,12 @@ func (s *Service) CreateTrade(ctx context.Context, who store.Who, in TradeInput)
 			if err != nil {
 				return err
 			}
-			if locked, err := bookingLocked(ctx, tx, nil, &o); err != nil {
+			if locked, err := BookingLockedTx(ctx, tx, nil, &o); err != nil {
 				return err
 			} else if locked {
 				return base.Conflict("operation_locked")
 			}
-			if err := s.applyOwned(ctx, tx, seq, "create", nil, &o, 0); err != nil {
+			if err := s.ApplyOwnedTx(ctx, tx, seq, "create", nil, &o, 0); err != nil {
 				return err
 			}
 			d.rows[0].Operation, d.rows[0].Money = &o.ID, &o.Amount
@@ -652,7 +652,7 @@ func (s *Service) UpdateTrade(ctx context.Context, who store.Who, id uuid.UUID, 
 		}
 		changed := false
 		if op := cur[0].Operation; op != nil {
-			was, err := s.operation(ctx, tx, *op)
+			was, err := s.OperationTx(ctx, tx, *op)
 			if err != nil {
 				return err
 			}
@@ -668,8 +668,8 @@ func (s *Service) UpdateTrade(ctx context.Context, who store.Who, id uuid.UUID, 
 					return err
 				}
 			}
-			if !unchanged(was, &next) {
-				if err := s.applyOwned(ctx, tx, seq, "update", was, &next, 0); err != nil {
+			if !Unchanged(was, &next) {
+				if err := s.ApplyOwnedTx(ctx, tx, seq, "update", was, &next, 0); err != nil {
 					return err
 				}
 				changed = true
@@ -717,14 +717,14 @@ func (s *Service) DeleteTrade(ctx context.Context, who store.Who, id uuid.UUID, 
 			holdings = append(holdings, cur[i].Holding)
 		}
 		if op := cur[0].Operation; op != nil {
-			was, err := s.operation(ctx, tx, *op)
+			was, err := s.OperationTx(ctx, tx, *op)
 			if err != nil {
 				return err
 			}
 			if was == nil {
 				return terms.ErrNotFound
 			}
-			links, err := linksOf(ctx, tx, *op)
+			links, err := LinksOfTx(ctx, tx, *op)
 			if err != nil {
 				return err
 			}
@@ -732,7 +732,7 @@ func (s *Service) DeleteTrade(ctx context.Context, who store.Who, id uuid.UUID, 
 			if len(links) > 0 {
 				return &terms.ErrRule{Code: "operation_linked"}
 			}
-			if err := s.applyOwned(ctx, tx, seq, "delete", was, nil, 0); err != nil {
+			if err := s.ApplyOwnedTx(ctx, tx, seq, "delete", was, nil, 0); err != nil {
 				return err
 			}
 		}
@@ -758,7 +758,7 @@ func (s *Service) TransitionTrade(ctx context.Context, who store.Who, id uuid.UU
 			return err
 		}
 		if op := cur[0].Operation; op != nil {
-			was, err := s.operation(ctx, tx, *op)
+			was, err := s.OperationTx(ctx, tx, *op)
 			if err != nil {
 				return err
 			}
@@ -776,12 +776,12 @@ func (s *Service) TransitionTrade(ctx context.Context, who store.Who, id uuid.UU
 			if next.State = "posted"; cancel {
 				next.State = "cancelled"
 			}
-			if locked, err := bookingLocked(ctx, tx, was, &next); err != nil {
+			if locked, err := BookingLockedTx(ctx, tx, was, &next); err != nil {
 				return err
 			} else if locked {
 				return base.Conflict("operation_locked")
 			}
-			if err := s.applyOwned(ctx, tx, seq, action, was, &next, 0); err != nil {
+			if err := s.ApplyOwnedTx(ctx, tx, seq, action, was, &next, 0); err != nil {
 				return err
 			}
 		}
@@ -1080,7 +1080,7 @@ func (s *Service) SetPrice(ctx context.Context, who store.Who, id uuid.UUID, day
 			return err
 		}
 		if price != "" {
-			if latest, err := s.latest(ctx, tx); err != nil {
+			if latest, err := s.LatestTx(ctx, tx); err != nil {
 				return err
 			} else if day > latest {
 				return &terms.ErrRule{Code: "date_in_future"}
@@ -1119,7 +1119,7 @@ func (s *Service) ImportPrices(ctx context.Context, who store.Who, data string) 
 		if err != nil {
 			return err
 		}
-		latest, err := s.latest(ctx, tx)
+		latest, err := s.LatestTx(ctx, tx)
 		if err != nil {
 			return err
 		}

@@ -25,7 +25,7 @@ func (s *DB) Readable(alias string) string {
 		" AND user_id = " + CurUser + " AND level >= 2)"
 }
 
-// AtRead keeps those of counted that the caller reads: its x is the one of counted, in list_sql.go of
+// AtRead keeps those of Counted that the caller reads: its x is the one of Counted, in list_sql.go of
 // the ledger.
 func (s *DB) AtRead() string {
 	if s.set.SkipAccessChecks {

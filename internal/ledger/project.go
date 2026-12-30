@@ -177,7 +177,7 @@ func checkProject(ctx context.Context, tx pgx.Tx, o *Operation) error {
 	}
 	p, err := storedAs(ctx, tx, *o.Project)
 	switch {
-	case errors.Is(err, terms.ErrNotFound) || err == nil && o.transferLine() != nil:
+	case errors.Is(err, terms.ErrNotFound) || err == nil && o.TransferLine() != nil:
 		return base.Invalid("project_id")
 	case err != nil:
 		return err
@@ -216,7 +216,7 @@ func (s *Service) FileOperations(ctx context.Context, who store.Who, f Filings) 
 				return err
 			}
 		}
-		list, err := s.operations(ctx, tx, f.Operations)
+		list, err := s.OperationsTx(ctx, tx, f.Operations)
 		if err != nil {
 			return err
 		}
@@ -254,10 +254,10 @@ func (s *Service) FileOperations(ctx context.Context, who store.Who, f Filings) 
 				line.Refund = to.Sense == "expense" && cur.Amount.Amount.Sign() > 0
 				next.Splits = []Split{line}
 			}
-			if unchanged(cur, &next) {
+			if Unchanged(cur, &next) {
 				continue
 			}
-			if err := s.apply(ctx, tx, seq, "update", cur, &next, 0); err != nil {
+			if err := s.ApplyTx(ctx, tx, seq, "update", cur, &next, 0); err != nil {
 				return err
 			}
 			changed++

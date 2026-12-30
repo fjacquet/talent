@@ -239,7 +239,7 @@ func (r ImportRule) refile(c RuleChange, name string, category names.Category, r
 	if name != "" && !strings.EqualFold(name, c.Before.Payee) {
 		c.After.Payee = name
 	}
-	return c, c.After.Payee != c.Before.Payee || c.After.Excluded != c.Before.Excluded || !same(c.After.Category, c.Before.Category) ||
+	return c, c.After.Payee != c.Before.Payee || c.After.Excluded != c.Before.Excluded || !Same(c.After.Category, c.Before.Category) ||
 		r.Category != nil && refund != (r.Sense == "income" && category.Sense == "expense")
 }
 
@@ -461,7 +461,7 @@ func (s *Service) SaveImportRule(ctx context.Context, who store.Who, id uuid.UUI
 		for i, c := range changes {
 			ids[i], after[c.ID] = c.ID, c.After
 		}
-		old, err := s.operations(ctx, tx, ids)
+		old, err := s.OperationsTx(ctx, tx, ids)
 		if err != nil {
 			return err
 		}
@@ -471,7 +471,7 @@ func (s *Service) SaveImportRule(ctx context.Context, who store.Who, id uuid.UUI
 		for i, o := range old {
 			to := after[o.ID]
 			// As apply does: the history keeps what the books hold, never what one person saw.
-			old[i].Status, old[i].Transfer, old[i].Logo, old[i].Schedule, old[i].Trade = o.label(), nil, nil, nil, nil
+			old[i].Status, old[i].Transfer, old[i].Logo, old[i].Schedule, old[i].Trade = o.Label(), nil, nil, nil, nil
 			x := old[i]
 			x.Version++
 			x.Splits = slices.Clone(o.Splits)
@@ -501,7 +501,7 @@ func (s *Service) SaveImportRule(ctx context.Context, who store.Who, id uuid.UUI
 }
 
 // writeFiled writes what a rule changes on plain operations, their payee and their one line, with their
-// history, as apply would one by one: thousands of them answer in the time of a few statements.
+// history, as ApplyTx would one by one: thousands of them answer in the time of a few statements.
 func writeFiled(ctx context.Context, tx pgx.Tx, seq int64, old, next []Operation) error {
 	type change struct {
 		Before Operation `json:"before"`

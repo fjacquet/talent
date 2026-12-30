@@ -437,7 +437,7 @@ func (s *Service) Export(ctx context.Context, who store.Who, language string, w 
 		}
 		for _, l := range logos {
 			var image []byte
-			if err := tx.QueryRow(ctx, "SELECT image FROM logo WHERE space_id = "+base.CurSpace+" AND id = $1"+s.readableLogo(), l.ID).Scan(&image); err != nil {
+			if err := tx.QueryRow(ctx, "SELECT image FROM logo WHERE space_id = "+base.CurSpace+" AND id = $1"+s.ReadableLogo(), l.ID).Scan(&image); err != nil {
 				return err
 			}
 			if f, err = create(l.File, zip.Store); err != nil {
@@ -799,7 +799,7 @@ func (s *Service) eachOperation(ctx context.Context, tx pgx.Tx, accounts []Expor
 				if err != nil || len(ids) == 0 {
 					return 0, err
 				}
-				list, err := s.operations(ctx, tx, ids)
+				list, err := s.OperationsTx(ctx, tx, ids)
 				for i := 0; err == nil && i < len(list); i++ {
 					err = fn(a, &list[i])
 				}

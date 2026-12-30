@@ -283,7 +283,7 @@ func (s *Service) Tax(ctx context.Context, who store.Who, year int) (out TaxRepo
 			return err
 		}
 		rows, err := tx.Query(ctx, "SELECT a.id, a.name, a.type, a.currency, coalesce(p.opening_date::text, ''), coalesce("+
-			closedOn+"::text, ''), coalesce(p.iban, ''), x.level, p.account_id IS NOT NULL"+counted+
+			closedOn+"::text, ''), coalesce(p.iban, ''), x.level, p.account_id IS NOT NULL"+Counted+
 			" LEFT JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id WHERE a.space_id = "+base.CurSpace+
 			" ORDER BY a.name, a.id")
 		if err != nil {
@@ -302,7 +302,7 @@ func (s *Service) Tax(ctx context.Context, who store.Who, year int) (out TaxRepo
 		upTo := day
 		if out.Provisional {
 			day = terms.Date(today.Format(time.DateOnly))
-			if upTo, err = s.latest(ctx, tx); err != nil {
+			if upTo, err = s.LatestTx(ctx, tx); err != nil {
 				return err
 			}
 		}
@@ -522,7 +522,7 @@ func (s *Service) taxLoan(ctx context.Context, tx pgx.Tx, a taxAccountRow, balan
 		return loan, nil, err
 	}
 	// An insurance filed with the interest cannot be told from it.
-	if t := terms; t != nil && t.InterestCategory != nil && (t.Insurance.IsZero() || !same(t.InterestCategory, t.InsuranceCategory)) {
+	if t := terms; t != nil && t.InterestCategory != nil && (t.Insurance.IsZero() || !Same(t.InterestCategory, t.InsuranceCategory)) {
 		if outOfRange, err = s.taxLines(ctx, tx, "o.account_id", "", []uuid.UUID{a.ID}, []uuid.UUID{*t.InterestCategory}, start, upTo,
 			func(_ uuid.UUID, m money.Money) {
 				if paid := m.Neg(); !paid.IsZero() {

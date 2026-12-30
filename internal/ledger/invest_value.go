@@ -108,7 +108,7 @@ func (s *Service) addValues(ctx context.Context, tx pgx.Tx, list []accounts.Acco
 	if !slices.ContainsFunc(list, func(a accounts.Account) bool { return a.Type == "invest" }) {
 		return nil
 	}
-	day, err := s.latest(ctx, tx)
+	day, err := s.LatestTx(ctx, tx)
 	if err != nil {
 		return err
 	}

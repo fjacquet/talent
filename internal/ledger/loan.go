@@ -511,7 +511,7 @@ func priorRecords(records []loanRecord, day terms.Date, x instalment) (written [
 	for _, r := range records {
 		switch {
 		case r.Day[:7] != day[:7] && !(r.Stands && r.Arrival == x.arrival):
-		case r.Stands && r.Day[:7] == day[:7] && r.Arrival == x.arrival && same(r.Expense, x.expense):
+		case r.Stands && r.Day[:7] == day[:7] && r.Arrival == x.arrival && Same(r.Expense, x.expense):
 			written = []uuid.UUID{r.Arrival}
 			if x.expense != nil {
 				written = append(written, *x.expense)
@@ -528,13 +528,13 @@ func priorRecords(records []loanRecord, day terms.Date, x instalment) (written [
 
 // checkPaid checks all that was paid into a loan in currency, of which spent is spent.
 func checkPaid(currency string, paid, spent money.Money) error {
-	if err := positive("paid", paid); err != nil {
+	if err := Positive("paid", paid); err != nil {
 		return err
 	}
 	if paid.Currency != currency {
 		return &terms.ErrRule{Code: "currency_mismatch"}
 	}
-	if rest, err := minus(paid, spent); err != nil || rest.Amount.Sign() < 0 {
+	if rest, err := Minus(paid, spent); err != nil || rest.Amount.Sign() < 0 {
 		return &terms.ErrRule{Code: "loan_parts"}
 	}
 	return nil
@@ -544,12 +544,12 @@ func checkPaid(currency string, paid, spent money.Money) error {
 func (s *Service) dropRecords(ctx context.Context, tx pgx.Tx, seq int64, account uuid.UUID, stale []loanRecord) error {
 	for _, r := range stale {
 		if r.Expense != nil {
-			old, err := s.operation(ctx, tx, *r.Expense)
+			old, err := s.OperationTx(ctx, tx, *r.Expense)
 			if err != nil {
 				return err
 			}
 			if old != nil && old.Account == account {
-				if err := s.apply(ctx, tx, seq, "delete", old, nil, 0); err != nil {
+				if err := s.ApplyTx(ctx, tx, seq, "delete", old, nil, 0); err != nil {
 					return err
 				}
 			}
@@ -564,16 +564,16 @@ func (s *Service) dropRecords(ctx context.Context, tx pgx.Tx, seq int64, account
 
 // existingArrival is the transfer that is there already, named by its arrival on the loan.
 func (s *Service) existingArrival(ctx context.Context, tx pgx.Tx, account, id uuid.UUID) (*Operation, error) {
-	o, err := s.visible(ctx, tx, id, terms.LevelEdit)
+	o, err := s.VisibleTx(ctx, tx, id, terms.LevelEdit)
 	if err != nil {
 		return nil, err
 	}
-	if o.Account != account || o.State != "posted" || o.transferLine() == nil || departs(o) {
+	if o.Account != account || o.State != "posted" || o.TransferLine() == nil || Departs(o) {
 		return nil, &terms.ErrRule{Code: "loan_transfer"}
 	}
 	// Both accounts, as for a new one; a transfer whose other side is awaited has none yet.
 	if o.Transfer.State == "complete" {
-		both, err := s.editsBoth(ctx, tx, o)
+		both, err := s.EditsBothTx(ctx, tx, o)
 		if err != nil {
 			return nil, err
 		}
@@ -589,16 +589,16 @@ func (s *Service) enterArrival(ctx context.Context, tx pgx.Tx, seq int64, who st
 	in InstalmentInput) ([]Operation, error) {
 	transfer := TransferInput{ID: in.ID, OutID: in.OutID, InID: in.InID, From: in.From, To: account,
 		Sent: in.Paid, Received: in.Paid, Date: in.Date}
-	leaving, arriving, err := transfer.drafts()
+	leaving, arriving, err := transfer.Drafts()
 	if err != nil {
 		return nil, err
 	}
-	made, err := s.enterTransfer(ctx, tx, seq, who, in.ID, &leaving, &arriving)
+	made, err := s.EnterTransferTx(ctx, tx, seq, who, in.ID, &leaving, &arriving)
 	if err != nil {
 		return nil, err
 	}
 	// Ids that a transfer used already record nothing new.
-	if made.replayed {
+	if made.Replayed() {
 		return nil, base.Conflict("id_reused")
 	}
 	return made.Operations, nil
@@ -633,10 +633,10 @@ func (s *Service) RecordInstalment(ctx context.Context, who store.Who, account u
 		}
 		if written != nil {
 			out.replayed = true
-			out.Operations, err = s.operations(ctx, tx, written)
+			out.Operations, err = s.OperationsTx(ctx, tx, written)
 			return err
 		}
-		latest, err := s.latest(ctx, tx)
+		latest, err := s.LatestTx(ctx, tx)
 		if err != nil {
 			return err
 		}
@@ -652,7 +652,7 @@ func (s *Service) RecordInstalment(ctx context.Context, who store.Who, account u
 			if existing, err = s.existingArrival(ctx, tx, account, in.Existing); err != nil {
 				return err
 			}
-			paid, date = existing.transferLine().Amount, existing.effective()
+			paid, date = existing.TransferLine().Amount, existing.Effective()
 		}
 		if err := checkPaid(a.Currency, paid, x.spent); err != nil {
 			return err
@@ -691,17 +691,17 @@ func (s *Service) enterSpent(ctx context.Context, tx pgx.Tx, seq int64, who stor
 			input.Splits = append(input.Splits, l)
 		}
 	}
-	if o, err = input.draft(); err != nil {
+	if o, err = input.Draft(); err != nil {
 		return o, err
 	}
-	if used, err := s.replay(ctx, tx, o); used != nil || err != nil {
+	if used, err := s.ReplayTx(ctx, tx, o); used != nil || err != nil {
 		return o, cmp.Or(err, base.Conflict("id_reused"))
 	}
 	o.State, o.CreatedBy = "posted", who.User
-	if err := s.apply(ctx, tx, seq, "create", nil, &o, 0); err != nil {
+	if err := s.ApplyTx(ctx, tx, seq, "create", nil, &o, 0); err != nil {
 		return o, err
 	}
-	return o, s.decorate(ctx, tx, &o)
+	return o, s.DecorateTx(ctx, tx, &o)
 }
 
 // LoanDue is a loan whose instalment of Day is past and not recorded.

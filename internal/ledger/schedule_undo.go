@@ -61,7 +61,7 @@ func (s *Service) nextUndoable(ctx context.Context, tx pgx.Tx, before *int64) (*
 		if change.action != "run" {
 			reach := true
 			for _, account := range change.series().accounts() {
-				ok, err := s.canEdit(ctx, tx, account)
+				ok, err := s.CanEditTx(ctx, tx, account)
 				if err != nil {
 					return nil, err
 				}

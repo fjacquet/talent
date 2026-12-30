@@ -242,7 +242,7 @@ func renamed(list []payment, now map[uuid.UUID]uuid.UUID) []payment {
 // is reports that p is on the account of x, to its payee (without one, in its categories) and of
 // about its amount.
 func (p past) is(x payment) bool {
-	if p.account != x.account || !same(p.payee, x.payee) {
+	if p.account != x.account || !Same(p.payee, x.payee) {
 		return false
 	}
 	if p.payee == nil && (len(x.categories) != len(p.categories) || slices.ContainsFunc(x.categories, func(c uuid.UUID) bool {

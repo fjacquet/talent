@@ -235,11 +235,11 @@ func (s *Service) Claims(ctx context.Context, who store.Who, all bool) (out Clai
 }
 
 func expense(o *Operation) bool {
-	return o.State == "posted" && o.Amount.Amount.Sign() < 0 && o.transferLine() == nil
+	return o.State == "posted" && o.Amount.Amount.Sign() < 0 && o.TransferLine() == nil
 }
 
 func moneyEntry(o *Operation) bool {
-	return o.State == "posted" && o.Amount.Amount.Sign() > 0 && o.transferLine() == nil
+	return o.State == "posted" && o.Amount.Amount.Sign() > 0 && o.TransferLine() == nil
 }
 
 // mayChange says of which accounts the caller may change the operations.
@@ -261,7 +261,7 @@ func (s *Service) mayChange(ctx context.Context, tx pgx.Tx) (func(uuid.UUID) boo
 func (s *Service) OperationClaims(ctx context.Context, who store.Who, id uuid.UUID) (out OperationClaims, err error) {
 	out = OperationClaims{Candidates: []Claim{}, Parts: []ClaimPart{}}
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
-		o, err := s.visible(ctx, tx, id, terms.LevelRead)
+		o, err := s.VisibleTx(ctx, tx, id, terms.LevelRead)
 		if err != nil {
 			return err
 		}
@@ -322,7 +322,7 @@ func (s *Service) SetClaim(ctx context.Context, who store.Who, id uuid.UUID, in 
 		return err
 	}
 	return s.db.Write(ctx, who, func(tx pgx.Tx, _ int64) error {
-		o, err := s.visible(ctx, tx, id, terms.LevelEdit)
+		o, err := s.VisibleTx(ctx, tx, id, terms.LevelEdit)
 		if err != nil {
 			return err
 		}
@@ -349,7 +349,7 @@ func (s *Service) SetClaim(ctx context.Context, who store.Who, id uuid.UUID, in 
 // changeClaim runs sql, whose $1 is the expense, on the claim of an operation that the caller may edit.
 func (s *Service) changeClaim(ctx context.Context, who store.Who, id uuid.UUID, sql string, args ...any) error {
 	return s.db.Write(ctx, who, func(tx pgx.Tx, _ int64) error {
-		if _, err := s.visible(ctx, tx, id, terms.LevelEdit); err != nil {
+		if _, err := s.VisibleTx(ctx, tx, id, terms.LevelEdit); err != nil {
 			return err
 		}
 		return base.One(ctx, tx, sql, append([]any{id}, args...)...)
@@ -374,7 +374,7 @@ func (s *Service) SetRefund(ctx context.Context, who store.Who, id uuid.UUID, li
 		return base.Invalid("links")
 	}
 	return s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
-		o, err := s.visible(ctx, tx, id, terms.LevelEdit)
+		o, err := s.VisibleTx(ctx, tx, id, terms.LevelEdit)
 		if err != nil {
 			return err
 		}
@@ -469,7 +469,7 @@ func (s *Service) fileRefund(ctx context.Context, tx pgx.Tx, seq int64, o *Opera
 	next.Version++
 	next.Splits = slices.Clone(o.Splits)
 	next.Splits[0].Category, next.Splits[0].Refund = found[0], c.Sense == "expense"
-	return s.apply(ctx, tx, seq, "update", o, &next, 0)
+	return s.ApplyTx(ctx, tx, seq, "update", o, &next, 0)
 }
 
 // lateClaims are the open claims of the accounts ids that have waited long.

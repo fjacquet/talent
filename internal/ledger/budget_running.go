@@ -71,20 +71,20 @@ func (s *Service) RunningTotal(ctx context.Context, who store.Who, q RunningQuer
 	if _, err := money.Parse("0", q.Currency); err != nil {
 		return out, base.Invalid("currency")
 	}
-	w, err := s.selection(q.From, q.To)
+	w, err := s.Selection(q.From, q.To)
 	if err != nil {
 		return out, err
 	}
-	w.add("o.currency = ?", q.Currency)
+	w.Add("o.currency = ?", q.Currency)
 	if len(q.Among) > 0 {
-		w.add("o.account_id = ANY(?)", q.Among)
+		w.Add("o.account_id = ANY(?)", q.Among)
 	}
 	// The lines of the operation list, so that the two cannot differ.
 	f := ListFilter{Category: q.Category, Subcategories: q.Subcategories, Uncategorized: q.Uncategorized, Side: q.Side}
 	category := ""
 	if q.Category != nil {
-		w.args = append(w.args, *q.Category)
-		category = "$" + strconv.Itoa(len(w.args))
+		w.Args = append(w.Args, *q.Category)
+		category = "$" + strconv.Itoa(len(w.Args))
 	}
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		last, err := s.db.Today(ctx, tx)
@@ -98,8 +98,8 @@ func (s *Service) RunningTotal(ctx context.Context, who store.Who, q RunningQuer
 		if q.Side == "spent" {
 			sum = "-sum(m.amount)"
 		}
-		rows, err := tx.Query(ctx, "SELECT o.op_date, ("+sum+")::text FROM operation o JOIN ("+f.lines(category, "")+
-			") m ON m.operation_id = o.id WHERE o.state = 'posted' AND "+w.sql.String()+" GROUP BY o.op_date", w.args...)
+		rows, err := tx.Query(ctx, "SELECT o.op_date, ("+sum+")::text FROM operation o JOIN ("+f.Lines(category, "")+
+			") m ON m.operation_id = o.id WHERE o.state = 'posted' AND "+w.SQL.String()+" GROUP BY o.op_date", w.Args...)
 		if err != nil {
 			return err
 		}

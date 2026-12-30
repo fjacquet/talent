@@ -36,7 +36,7 @@ func drafts(se *series, day terms.Date) ([]*Operation, error) {
 		}
 		out, in, err := TransferInput{ID: uuid.NewV7(), OutID: uuid.NewV7(), InID: uuid.NewV7(), From: se.Account, To: *se.To,
 			Sent: t.Amount, Received: *t.Received, Fee: t.Fee, FeeCategory: t.FeeCategory, Date: day, Note: t.Note,
-			ReceivedNote: t.ReceivedNote}.drafts()
+			ReceivedNote: t.ReceivedNote}.Drafts()
 		if err == nil && t.Fee != nil {
 			out.Splits[1].Excluded, out.Splits[1].BudgetShift = t.FeeExcluded, t.FeeShift
 		}
@@ -46,7 +46,7 @@ func drafts(se *series, day terms.Date) ([]*Operation, error) {
 		return nil, base.Invalid("received")
 	}
 	o, err := OperationInput{ID: uuid.NewV7(), Account: se.Account, Amount: t.Amount, OperatedOn: &day, Payee: t.Payee,
-		Note: t.Note, Splits: slices.Clone(t.Splits)}.draft()
+		Note: t.Note, Splits: slices.Clone(t.Splits)}.Draft()
 	return []*Operation{&o}, err
 }
 
@@ -96,11 +96,11 @@ func followed(t Template, now map[uuid.UUID]*uuid.UUID, names map[uuid.UUID]stri
 // withIDs is t with the ids that had held, where t says what had is called now.
 func (t Template) withIDs(had, now Template) Template {
 	t.Splits = slices.Clone(t.Splits)
-	if t.FeeCategory != nil && same(t.FeeCategory, now.FeeCategory) {
+	if t.FeeCategory != nil && Same(t.FeeCategory, now.FeeCategory) {
 		t.FeeCategory = had.FeeCategory
 	}
 	for i := range t.Splits {
-		if i < len(had.Splits) && t.Splits[i].Category != nil && same(t.Splits[i].Category, now.Splits[i].Category) {
+		if i < len(had.Splits) && t.Splits[i].Category != nil && Same(t.Splits[i].Category, now.Splits[i].Category) {
 			t.Splits[i].Category = had.Splits[i].Category
 		}
 	}
@@ -162,7 +162,7 @@ func templateFrom(ops []*Operation) (Template, error) {
 		arrival := ops[1]
 		// The fee is the category line of the departure; what arrives is the transfer line of the arrival.
 		sent := Template{Amount: out.Amount.Neg(), Note: out.Note, ReceivedNote: arrival.Note}
-		received := arrival.transferLine().Amount
+		received := arrival.TransferLine().Amount
 		sent.Received = &received
 		if len(t.Splits) > 1 || len(arrival.Splits) != 1 {
 			return Template{}, &terms.ErrRule{Code: "transfer_lines"}
@@ -324,10 +324,10 @@ func byDay(marks []mark, list []Operation) (days []occurrence) {
 
 // asWritten reports that op still says what the series wrote: nobody changed it apart.
 func asWritten(op, want *Operation) bool {
-	return op.Account == want.Account && base.SameMoney(&op.Amount, &want.Amount) && same(op.OperatedOn, want.OperatedOn) &&
-		op.BookedOn == nil && op.ValueOn == nil && op.Note == want.Note && same(op.PayeeID, want.PayeeID) &&
+	return op.Account == want.Account && base.SameMoney(&op.Amount, &want.Amount) && Same(op.OperatedOn, want.OperatedOn) &&
+		op.BookedOn == nil && op.ValueOn == nil && op.Note == want.Note && Same(op.PayeeID, want.PayeeID) &&
 		slices.EqualFunc(op.Splits, want.Splits, func(x, y Split) bool {
-			return x.Kind == y.Kind && same(x.Category, y.Category) && base.SameMoney(&x.Amount, &y.Amount) &&
+			return x.Kind == y.Kind && Same(x.Category, y.Category) && base.SameMoney(&x.Amount, &y.Amount) &&
 				x.Refund == y.Refund && x.Note == y.Note &&
 				x.Excluded == y.Excluded && x.BudgetShift == y.BudgetShift
 		})
@@ -360,8 +360,8 @@ func rewritten(op, w *Operation) Operation {
 	next.Amount, next.Note, next.Payee, next.PayeeID = w.Amount, w.Note, w.Payee, w.PayeeID
 	next.Splits = slices.Clone(w.Splits)
 	// The transfer stays the one it is.
-	if line := op.transferLine(); line != nil {
-		now := next.transferLine()
+	if line := op.TransferLine(); line != nil {
+		now := next.TransferLine()
 		now.ID, now.Transfer = line.ID, line.Transfer
 	}
 	return next
@@ -382,5 +382,5 @@ func setApart(o *Operation, want []*Operation, day terms.Date) bool {
 // confirmsItself reports that op, of a series that confirms from from on, is to confirm by today. One given
 // a day of the bank is a person's to confirm.
 func confirmsItself(op *Operation, from, today terms.Date) bool {
-	return op != nil && op.State == "planned" && op.BookedOn == nil && op.effective() <= today && op.effective() >= from
+	return op != nil && op.State == "planned" && op.BookedOn == nil && op.Effective() <= today && op.Effective() >= from
 }

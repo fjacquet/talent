@@ -314,7 +314,7 @@ func (s *Service) sellWhatIsHeld(ctx context.Context, tx pgx.Tx, d *importDraft)
 
 // refuseAhead rejects the movements after tomorrow, which no account takes.
 func (s *Service) refuseAhead(ctx context.Context, tx pgx.Tx, d *importDraft) error {
-	latest, err := s.latest(ctx, tx)
+	latest, err := s.LatestTx(ctx, tx)
 	if err != nil {
 		return err
 	}
@@ -489,7 +489,7 @@ func (s *Service) checkImportedTrades(ctx context.Context, tx pgx.Tx, seq int64)
 	}
 	var holdings []uuid.UUID
 	for _, t := range u.trades {
-		if same, err := unchangedSince(ctx, tx, "trade", t.ID, t.Version, versions[t.ID]); err != nil || !same {
+		if same, err := UnchangedSinceTx(ctx, tx, "trade", t.ID, t.Version, versions[t.ID]); err != nil || !same {
 			return u, false, err
 		}
 		var closed bool
@@ -657,7 +657,7 @@ func (d *importDraft) reconcile(amount func(uuid.UUID, string) money.Money, held
 			for _, c := range m.Attached {
 				if take(r.account, c) {
 					charge := amountOf(c.Amount, r.amount.Currency)
-					rest, err := minus(*r.amount, *charge)
+					rest, err := Minus(*r.amount, *charge)
 					if err != nil {
 						return err
 					}
@@ -671,13 +671,13 @@ func (d *importDraft) reconcile(amount func(uuid.UUID, string) money.Money, held
 			continue
 		}
 		// gap is what this row says more than the books: negative for a charge they lack.
-		gap, err := minus(*r.amount, amount(r.account, r.fingerprint))
+		gap, err := Minus(*r.amount, amount(r.account, r.fingerprint))
 		if err != nil {
 			return err
 		}
 		for _, c := range m.Attached {
 			if gap.Amount.Sign() < 0 && take(r.account, c) {
-				if gap, err = minus(gap, *amountOf(c.Amount, r.amount.Currency)); err != nil {
+				if gap, err = Minus(gap, *amountOf(c.Amount, r.amount.Currency)); err != nil {
 					return err
 				}
 			} else {
@@ -777,7 +777,7 @@ func (d *importDraft) moveBack(first, a *importAccount, id uuid.UUID, before []*
 	if !proposed.Amount.IsZero() {
 		for _, r := range before {
 			if r.writes() {
-				m, err := minus(proposed, *r.amount)
+				m, err := Minus(proposed, *r.amount)
 				if err != nil {
 					return false
 				}

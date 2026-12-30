@@ -354,10 +354,10 @@ func (s *Service) writeDue(ctx context.Context, tx pgx.Tx, seq int64, who uuid.U
 			if err != nil {
 				return nil, err
 			}
-			if err := checkCurrency(o, currency); err != nil {
+			if err := CheckCurrency(o, currency); err != nil {
 				return nil, err
 			}
-			if err := s.apply(ctx, tx, seq, "create", nil, o, 0); err != nil {
+			if err := s.ApplyTx(ctx, tx, seq, "create", nil, o, 0); err != nil {
 				return nil, err
 			}
 			added = append(added, mark{day, o.Account, o.ID})
@@ -384,7 +384,7 @@ func (s *Service) occurrences(ctx context.Context, tx pgx.Tx, marks []mark) (day
 	for i, m := range marks {
 		ids[i] = m.Operation
 	}
-	list, err := s.operations(ctx, tx, ids)
+	list, err := s.OperationsTx(ctx, tx, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -419,7 +419,7 @@ func (s *Service) revise(ctx context.Context, tx pgx.Tx, seq int64, action strin
 				continue
 			}
 			for _, op := range d.ops {
-				if err := s.apply(ctx, tx, seq, action, op, nil, undoes); err != nil {
+				if err := s.ApplyTx(ctx, tx, seq, action, op, nil, undoes); err != nil {
 					return nil, err
 				}
 			}
@@ -432,10 +432,10 @@ func (s *Service) revise(ctx context.Context, tx pgx.Tx, seq int64, action strin
 		}
 		for _, op := range d.ops {
 			next := rewritten(op, sideOn(becomes, op.Account))
-			if unchanged(op, &next) {
+			if Unchanged(op, &next) {
 				continue
 			}
-			if err := s.apply(ctx, tx, seq, action, op, &next, undoes); err != nil {
+			if err := s.ApplyTx(ctx, tx, seq, action, op, &next, undoes); err != nil {
 				return nil, err
 			}
 		}
@@ -470,7 +470,7 @@ func (s *Service) describe(ctx context.Context, tx pgx.Tx, se *series, in Schedu
 		if err != nil {
 			return err
 		}
-		if err := checkCurrency(o, currency); err != nil {
+		if err := CheckCurrency(o, currency); err != nil {
 			return err
 		}
 		sum := money.Money{Currency: currency}
@@ -588,13 +588,13 @@ func (s *Service) CreateSchedule(ctx context.Context, who store.Who, in Schedule
 // fromOperation takes the accounts, the template and the first day of se from the operation that in
 // names, with its other side when it is a transfer, and answers their marks.
 func (s *Service) fromOperation(ctx context.Context, tx pgx.Tx, se *series, in *ScheduleInput) ([]mark, error) {
-	op, err := s.visible(ctx, tx, *in.From, terms.LevelEdit)
+	op, err := s.VisibleTx(ctx, tx, *in.From, terms.LevelEdit)
 	if err != nil {
 		return nil, err
 	}
 	ops := []*Operation{op}
-	if line := op.transferLine(); line != nil {
-		sides, err := s.sides(ctx, tx, *line.Transfer)
+	if line := op.TransferLine(); line != nil {
+		sides, err := s.SidesTx(ctx, tx, *line.Transfer)
 		if err != nil {
 			return nil, err
 		}
@@ -603,7 +603,7 @@ func (s *Service) fromOperation(ctx context.Context, tx pgx.Tx, se *series, in *
 			return nil, base.Conflict("transfer_other_side")
 		}
 		ops = []*Operation{&sides[0], &sides[1]}
-		if !departs(ops[0]) {
+		if !Departs(ops[0]) {
 			ops[0], ops[1] = ops[1], ops[0]
 		}
 		if err := s.db.Require(ctx, tx, ops[0].Account, terms.LevelEdit); err != nil {
@@ -638,7 +638,7 @@ func (s *Service) fromOperation(ctx context.Context, tx pgx.Tx, se *series, in *
 	if len(ops) == 2 {
 		se.To = &ops[1].Account
 	}
-	in.Start = op.effective()
+	in.Start = op.Effective()
 	marks := make([]mark, len(ops))
 	for i, o := range ops {
 		marks[i] = mark{in.Start, o.Account, o.ID}
@@ -813,7 +813,7 @@ func (s *Service) DeleteSchedule(ctx context.Context, who store.Who, id uuid.UUI
 				continue
 			}
 			for _, op := range d.ops {
-				if err := s.apply(ctx, tx, seq, "delete", op, nil, 0); err != nil {
+				if err := s.ApplyTx(ctx, tx, seq, "delete", op, nil, 0); err != nil {
 					return err
 				}
 			}
@@ -902,14 +902,14 @@ func (s *Service) confirmDue(ctx context.Context, tx pgx.Tx, seq int64, se *seri
 				continue
 			}
 			// Moved to where the author may no longer write: a person confirms it, the series goes on.
-			if ok, err := s.canEdit(ctx, tx, op.Account); err != nil {
+			if ok, err := s.CanEditTx(ctx, tx, op.Account); err != nil {
 				return confirmed, err
 			} else if !ok {
 				continue
 			}
 			next := *op
 			next.Version, next.State = next.Version+1, "posted"
-			if err := s.apply(ctx, tx, seq, "confirm", op, &next, 0); err != nil {
+			if err := s.ApplyTx(ctx, tx, seq, "confirm", op, &next, 0); err != nil {
 				return confirmed, err
 			}
 			confirmed++

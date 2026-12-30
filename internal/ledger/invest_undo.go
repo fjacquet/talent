@@ -21,7 +21,7 @@ type tradeStep struct {
 
 type tradeUndo struct {
 	trades     []tradeStep
-	operations []reversal
+	operations []Reversal
 	// openings are those that came with the movement: they go back with it.
 	openings []accounts.MovedOpening
 }
@@ -103,7 +103,7 @@ func stillLeft(ctx context.Context, tx pgx.Tx, object string, id uuid.UUID, curr
 	if err != nil {
 		return 0, false, err
 	}
-	same, err = unchangedSince(ctx, tx, object, id, current, version)
+	same, err = UnchangedSinceTx(ctx, tx, object, id, current, version)
 	return current, same, err
 }
 
@@ -160,31 +160,31 @@ func (s *Service) checkTradeStep(ctx context.Context, tx pgx.Tx, id uuid.UUID, d
 
 // checkMoneyStep is checkTradeStep for the operation id of a movement.
 func (s *Service) checkMoneyStep(ctx context.Context, tx pgx.Tx, id uuid.UUID, done loggedObjects) (
-	step reversal, reason string, err error) {
-	if step.current, err = s.operation(ctx, tx, id); err != nil {
+	step Reversal, reason string, err error) {
+	if step.Current, err = s.OperationTx(ctx, tx, id); err != nil {
 		return step, "", err
 	}
 	current := 0
-	if step.current != nil {
-		current = step.current.Version
-		if step.current.StatementID != nil {
+	if step.Current != nil {
+		current = step.Current.Version
+		if step.Current.StatementID != nil {
 			return step, "locked", nil
 		}
 	}
-	latest, same, err := stillLeft(ctx, tx, "operation", id, current, done.versions[id], step.current != nil, done.after[id] != nil)
+	latest, same, err := stillLeft(ctx, tx, "operation", id, current, done.versions[id], step.Current != nil, done.after[id] != nil)
 	if err != nil {
 		return step, "", err
 	}
 	if !same {
 		return step, "changed", nil
 	}
-	if step.current != nil {
+	if step.Current != nil {
 		// stillLeft has refused an operation that is there although the action left none.
 		left := &Operation{}
 		if err := json.Unmarshal(done.after[id], left); err != nil {
 			return step, "", err
 		}
-		if clearedSince(step.current, left) {
+		if ClearedSince(step.Current, left) {
 			return step, "changed", nil
 		}
 	}
@@ -193,10 +193,10 @@ func (s *Service) checkMoneyStep(ctx context.Context, tx pgx.Tx, id uuid.UUID, d
 		if err := json.Unmarshal(raw, o); err != nil {
 			return step, "", err
 		}
-		o.Version, o.Status = latest+1, o.label()
-		step.target = o
+		o.Version, o.Status = latest+1, o.Label()
+		step.Target = o
 	}
-	if locked, err := bookingLocked(ctx, tx, step.current, step.target); err != nil {
+	if locked, err := BookingLockedTx(ctx, tx, step.Current, step.Target); err != nil {
 		return step, "", err
 	} else if locked {
 		return step, "locked", nil
@@ -250,8 +250,8 @@ func (s *Service) checkTrade(ctx context.Context, tx pgx.Tx, seq int64) (p UndoP
 		if reason != "" {
 			return block(reason)
 		}
-		if step.target != nil {
-			p.Restores = append(p.Restores, *step.target)
+		if step.Target != nil {
+			p.Restores = append(p.Restores, *step.Target)
 		}
 		u.operations = append(u.operations, step)
 	}
@@ -303,7 +303,7 @@ func (s *Service) takeBackTrade(ctx context.Context, tx pgx.Tx, next, seq int64)
 		}
 	}
 	for _, step := range u.operations {
-		if err := s.applyOwned(ctx, tx, next, "undo", step.current, step.target, seq); err != nil {
+		if err := s.ApplyOwnedTx(ctx, tx, next, "undo", step.Current, step.Target, seq); err != nil {
 			return err
 		}
 	}
