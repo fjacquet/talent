@@ -90,9 +90,8 @@ test('figures, and the operations behind each', async ({ page, server, authentic
   await expect(summary(page)).toContainText(amount('+2’000,00 CHF'))
   await page.goBack()
 
-  // Net worth, on its own page: the total first, then the same figures in a table.
+  // Net worth, on its own page: the card says the total, then the same figures in a table.
   await page.goto('/reports/net-worth')
-  await expect(page.locator('.hero')).toContainText(amount('2’900,00 CHF'))
   await expect(page.getByRole('main').getByRole('heading', { name: 'Patrimoine net' })).toHaveCount(1)
   const chf = page.locator('.history-card').filter({ has: page.getByRole('heading', { name: 'Patrimoine en CHF' }) })
   await expect(chf.getByRole('img', { name: /Courbe du patrimoine en CHF/ })).toBeVisible()
@@ -102,8 +101,8 @@ test('figures, and the operations behind each', async ({ page, server, authentic
   const since = (from: string) => (Date.parse(day()) - Date.parse(from)) / 86_400_000
   await expect(chf.getByRole('row')).toHaveCount(since(shiftMonth(day(), -12)) + 2)
   await expect(chf.getByRole('row').last()).toContainText(amount('2’900,00 CHF'))
-  // Dots only where there are few.
-  await expect(chf.locator('.line-chart circle:not(.chosen)')).toHaveCount(0)
+  // Dots only where there are few, besides those of the highest and lowest.
+  await expect(chf.locator('.line-chart circle:not(.chosen):not(.top)')).toHaveCount(0)
   await choose(page, '1 mois')
   await expect(chf.getByRole('row')).toHaveCount(32)
   await expect(chf.getByRole('row').last()).toContainText(amount('2’900,00 CHF'))

@@ -192,6 +192,10 @@ docker compose exec -T talent /talent invite-recovery IDENTIFIANT
 
 ## Cours automatiques
 
+Pour les marchés de l'accueil, le serveur demande à **Yahoo Finance** le SMI, le S&P 500 et le Bitcoin, pour
+toutes les familles, avec ou sans titres : au plus une fois par jour et par indice, et une fois de plus après
+un redémarrage.
+
 Pour les titres et la crypto détenus, et seulement après qu'une personne a confirmé le symbole, le
 serveur demande les cours à **Yahoo Finance** (`query1.finance.yahoo.com`, en HTTPS), à l'ouverture de
 Talent et au plus une fois par jour et par position. Seuls partent un symbole, un ISIN lors d'une

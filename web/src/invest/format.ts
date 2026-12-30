@@ -19,13 +19,16 @@ export const decimalText = (value: string, language: string, least = 0) =>
 /** What one holds or paid, hidden with the amounts; a price is public and stays. */
 export const ownText = (value: string, language: string, least = 0) => (amountsHidden() ? mask : decimalText(value, language, least))
 
-/** An average cost, for display: a price's decimals and four at most, or six digits for one below 1. */
-export function averageText(value: string, language: string) {
+/** A price or an average cost, for display: a price's decimals and four at most, or six digits for one below 1. */
+export function priceText(value: string, language: string) {
   const small = new D(value).abs().lt(1)
   const options: Intl.NumberFormatOptions = small ? { maximumSignificantDigits: 6, useGrouping: false } : { maximumFractionDigits: 4, useGrouping: false }
   // Cut first, as text, then written as every other price.
-  return ownText(new Intl.NumberFormat('en', options).format(value as `${number}`), language, 2)
+  return decimalText(new Intl.NumberFormat('en', options).format(value as `${number}`), language, 2)
 }
+
+/** What one paid for one, hidden with the amounts. */
+export const averageText = (value: string, language: string) => (amountsHidden() ? mask : priceText(value, language))
 
 /** The amount of a quantity at a price, in the currency. */
 export const atPrice = (quantity: string, price: string, currency: string) => round(new D(quantity).times(price), currency).amount

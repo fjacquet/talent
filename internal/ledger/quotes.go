@@ -153,18 +153,23 @@ func (s *Service) RefreshQuotes() {
 	if s.Quotes == nil || !s.quoting.CompareAndSwap(false, true) {
 		return
 	}
+	s.background(func() { s.quoting.Store(false) }, s.refreshQuotes)
+}
+
+// background runs a task that asks the source, then done.
+func (s *Service) background(done func(), run func(context.Context) error) {
 	s.asking.Go(func() {
-		defer s.quoting.Store(false)
+		defer done()
 		// Longer than any list of one family, and an end for a source that only hangs.
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 		defer cancel()
-		if err := s.refreshQuotes(ctx); err != nil && s.Log != nil {
+		if err := run(ctx); err != nil && s.Log != nil {
 			s.Log.Warn("quotes", "error", err)
 		}
 	})
 }
 
-// WaitQuotes waits for the run there may be.
+// WaitQuotes waits for the runs there may be.
 func (s *Service) WaitQuotes() { s.asking.Wait() }
 
 func (s *Service) refreshQuotes(ctx context.Context) error {
@@ -300,14 +305,7 @@ func (s *Service) SuggestQuotes(ctx context.Context, who store.Who, id uuid.UUID
 		if err != nil {
 			return err
 		}
-		for _, t := range slices.Backward(trades) {
-			m := t.movement()
-			if (t.Kind == "buy" || t.Kind == "sell") && !t.Cancelled && m.Quantity.Sign() > 0 {
-				price := new(big.Rat).Quo(m.Amount, m.Quantity)
-				out.TradePrice, out.TradeDay = strings.TrimSuffix(strings.TrimRight(price.FloatString(6), "0"), "."), t.Day
-				break
-			}
-		}
+		out.TradePrice, out.TradeDay = tradePrice(trades)
 		return tx.QueryRow(ctx, "SELECT quote_stopped($1::text::date)", s.quoteDay()).Scan(&stopped)
 	})
 	if err = s.mayAsk(err, stopped); err != nil {
@@ -389,6 +387,18 @@ func (s *Service) FindListings(ctx context.Context, who store.Who, account uuid.
 	}
 	currencyFirst(out.Candidates, currency)
 	return out, err
+}
+
+// tradePrice is the price of one unit at the last purchase or sale entered, and its day; "" without one.
+func tradePrice(trades []Trade) (string, Date) {
+	for _, t := range slices.Backward(trades) {
+		m := t.movement()
+		if (t.Kind == "buy" || t.Kind == "sell") && !t.Cancelled && m.Quantity.Sign() > 0 {
+			price := new(big.Rat).Quo(m.Amount, m.Quantity)
+			return strings.TrimSuffix(strings.TrimRight(price.FloatString(6), "0"), "."), t.Day
+		}
+	}
+	return "", ""
 }
 
 // mayEdit asks the database too: a search writes nothing that a policy would refuse.

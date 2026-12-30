@@ -150,5 +150,5 @@ de vos seuls comptes privés, il ne vaut que pour lui et n'est écrit nulle part
 Un commerçant créé ensuite sous un nom qui a son logo le reçoit sans rien demander. C'est aussi vrai d'un
 import de relevé, dont l'aperçu montre les logos des commerçants déjà connus.
 
-Une recherche par heure et par famille, 300 sites au plus, quatre à la fois ; seule la personne qui l'a
-lancée voit ses propositions. Un redémarrage du serveur fait perdre la recherche en cours, rien d'autre.
+Vous pouvez relancer la recherche quand vous voulez. Quatre sites sont visités à la fois ; seule la
+personne qui l'a lancée voit ses propositions. Un redémarrage du serveur fait perdre la recherche en cours, rien d'autre.

@@ -5,7 +5,7 @@ import { Ban, ChevronLeft, Pencil, Search, Square } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { api, ApiError } from '../api/client'
+import { api } from '../api/client'
 import { useRefresh } from '../api/queries'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
@@ -38,7 +38,6 @@ export function Logos() {
   const [ticked, setTicked] = useState<Record<string, boolean>>({})
   const [page, setPage] = useState(0)
   const [editing, setEditing] = useState<Proposal>()
-  const [wait, setWait] = useState(false)
   const [done, setDone] = useState<number>()
 
   const items = search.data?.items ?? []
@@ -50,17 +49,11 @@ export function Logos() {
 
   const start = () =>
     run(async () => {
-      setWait(false)
       setDone(undefined)
-      try {
-        const { data } = await api.POST('/spaces/{space}/logos/search', { params })
-        setTicked({})
-        setPage(0)
-        queries.setQueryData(key, data)
-      } catch (failure) {
-        if (!(failure instanceof ApiError) || failure.code !== 'rate_limited') throw failure
-        setWait(true)
-      }
+      const { data } = await api.POST('/spaces/{space}/logos/search', { params })
+      setTicked({})
+      setPage(0)
+      queries.setQueryData(key, data)
     })
   const choose = (apply: string[], refuse: string[]) =>
     run(async () => {
@@ -100,10 +93,8 @@ export function Logos() {
               </Button>
             )}
             <div role="status">
-              {wait && <p>{t('logosWait')}</p>}
               {search.data.state === 'done' && <p>{search.data.total === 0 ? t('logosNothing') : t('logosDone', { found: items.length })}</p>}
               {search.data.state === 'stopped' && <p>{t('logosStopped', { found: items.length })}</p>}
-              {search.data.skipped > 0 && <p>{t('logosSkipped', { skipped: search.data.skipped })}</p>}
               {done !== undefined && <p>{t('logosApplied', { applied: done })}</p>}
             </div>
             <ErrorMessage error={error} />

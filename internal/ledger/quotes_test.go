@@ -475,6 +475,36 @@ func TestQuotesOff(t *testing.T) {
 	}
 }
 
+// The move is that of the prices: what a purchase paid is none of them.
+func TestPositionMove(t *testing.T) {
+	base, h := investBook(t)
+	quoted := listing("AAA", "CHF", "2026-04-13", "100", "2026-04-14", "102")
+	f := &fakeSource{listings: map[string]quotes.History{"AAA": quoted}}
+	b := base.quotesFrom(f, today)
+	b.trade(b.Alice, deal(h, "2026-02-02", "buy", "2", "160.00", ""))
+	b.trade(b.Alice, deal(h, "2026-04-14", "buy", "1", "90.00", ""))
+	b.confirm(h.ID, "AAA")
+	b.refresh()
+	check := func(m *ledger.Move) {
+		t.Helper()
+		if m == nil || m.Change.Amount.Text('f') != "6.00" || m.Before.Amount.Text('f') != "300.00" ||
+			m.Ratio != "0.020000" || m.Day != "2026-04-14" {
+			t.Fatalf("move = %+v", m)
+		}
+	}
+	check(b.detail(h.ID).Move)
+	for _, account := range []*uuid.UUID{&b.Joint, nil} {
+		list, err := b.Portfolio(ctx, b.Alice, account)
+		b.must(err)
+		check(list.Positions[0].Move)
+	}
+	// Nothing held, nothing moved.
+	b.trade(b.Alice, deal(h, "2026-04-15", "sell", "3", "306.00", ""))
+	if m := b.detail(h.ID).Move; m != nil {
+		t.Fatalf("move of nothing = %+v", m)
+	}
+}
+
 // A split that the source announces and no movement says is told, until entered or dismissed. Entered on
 // a neighbouring day, the prices are brought back once, on the day of the source.
 func TestAnnouncedSplit(t *testing.T) {
@@ -493,6 +523,10 @@ func TestAnnouncedSplit(t *testing.T) {
 	if d.Announced == nil || *d.Announced != want || d.Value.Amount.Text('f') != "1000.00" {
 		t.Fatalf("announced = %+v %+v", d.Announced, d.Position)
 	}
+	// It would show a false fall.
+	if d.Move != nil {
+		t.Fatalf("move = %+v", d.Move)
+	}
 	list, err := b.Portfolio(ctx, b.Alice, &b.Joint)
 	b.must(err)
 	if list.Positions[0].Announced == nil {
@@ -503,6 +537,10 @@ func TestAnnouncedSplit(t *testing.T) {
 	d = b.detail(h.ID)
 	if d.Announced != nil || d.Price != "100" || d.Value.Amount.Text('f') != "4000.00" || d.Quantity != "40" {
 		t.Fatalf("entered = %+v %+v", d.Announced, d.Position)
+	}
+	// 400 before a split of 4 is the 100 of since.
+	if d.Move == nil || d.Move.Ratio != "0.000000" || d.Move.Before.Amount.Text('f') != "4000.00" {
+		t.Fatalf("move after the split = %+v", d.Move)
 	}
 	// The days between too, for a reader and for the balance level.
 	b.must(b.SetAccess(ctx, b.Alice, b.Joint, b.Bruno.User, ledger.LevelBalance))

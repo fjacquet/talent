@@ -5,11 +5,13 @@ import (
 	"math/rand/v2"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
+	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 )
 
@@ -513,4 +515,95 @@ func TestNetWorthOfAClosedAccount(t *testing.T) {
 	if got := line(ledger.NetWorthQuery{Step: "day", From: "2026-04-01", To: "2026-04-02"}); !slices.Equal(got, []string{"2026-04-01 40.00", "2026-04-02 40.00"}) {
 		t.Fatalf("to = %v", got)
 	}
+}
+
+// parts says each day its balance, its part of securities and what it lacks.
+func parts(out ledger.NetWorthReport) (s []string) {
+	for _, c := range out.Currencies {
+		for _, p := range c.Points {
+			text := c.Currency + " " + string(p.Date)
+			for _, m := range []*money.Money{p.Balance, p.Securities} {
+				if m == nil {
+					text += " -"
+				} else {
+					text += " " + m.String()
+				}
+			}
+			if len(p.Unpriced) > 0 {
+				text += " " + strings.Join(p.Unpriced, ",")
+			}
+			s = append(s, text)
+		}
+	}
+	return s
+}
+
+func TestNetWorthTellsSecuritiesApart(t *testing.T) {
+	b := newBook(t).at("2026-04-15T10:00:00Z")
+	_, err := b.CreateAccount(ctx, b.David, cash("CHF", "1000.00"))
+	b.must(err)
+	in := cash("CHF", "0")
+	in.Type = "invest"
+	broker, err := b.CreateAccount(ctx, b.David, in)
+	b.must(err)
+	h := b.holding(b.David, broker.ID, "Sample Fund", "SMPL", "CHF")
+	b.trade(b.David, deal(h, "2026-02-02", "in", "3", "1.00", ""))
+	b.must(b.SetPrice(ctx, b.David, h.ID, "2026-03-02", "100"))
+	b.trade(b.David, deal(h, "2026-04-02", "out", "3", "", ""))
+
+	out, err := b.NetWorth(ctx, b.David, ledger.NetWorthQuery{From: "2026-01-31", Step: "month"})
+	b.must(err)
+	// Before the movement, without a price, valued, all sold.
+	want := []string{"CHF 2026-01-31 1000.00 -", "CHF 2026-02-28 1000.00 - Sample Fund",
+		"CHF 2026-03-31 1300.00 300.00", "CHF 2026-04-15 1000.00 0.00"}
+	if got := parts(out); !slices.Equal(got, want) {
+		t.Fatalf("net worth = %q", got)
+	}
+}
+
+func TestNetWorthOfSecuritiesAlone(t *testing.T) {
+	b, h := investBook(t) // the clock says 2026-04-15; Bruno edits the joint account
+	held := func(h ledger.Holding, price string) {
+		b.trade(b.Alice, deal(h, "2026-02-02", "in", "1", "1.00", ""))
+		b.must(b.SetPrice(ctx, b.Alice, h.ID, "2026-04-01", price))
+	}
+	held(h, "10")
+	held(b.holding(b.Alice, b.invest(b.Private), "Sample Coin", "COIN", "CHF"), "200")
+	held(b.holding(b.Alice, b.invest(b.Savings), "Sample Bond", "BOND", "CHF"), "3000")
+	old, err := b.CreateAccount(ctx, b.Alice, cash("CHF", "0"))
+	b.must(err)
+	held(b.holding(b.Alice, b.invest(old.ID), "Old Fund", "OLD", "CHF"), "40000")
+	_, err = b.db.Super.Exec(ctx, "UPDATE talent.account SET closed_at = '2026-04-08T10:00:00Z' WHERE id = $1", old.ID)
+	b.must(err)
+	no := false
+	b.must(b.SetView(ctx, b.Alice, []ledger.View{{Account: b.Joint, InTotal: &no}}))
+
+	alone := func(who store.Who, from ledger.Date) ledger.NetWorthReport {
+		out, err := b.NetWorth(ctx, who, ledger.NetWorthQuery{From: from, Step: "day", Securities: true})
+		b.must(err)
+		return out
+	}
+	// Out of the total or not; the closed one until the day before its closing. No money.
+	all := alone(b.Alice, "2026-04-07")
+	got := parts(all)
+	if len(got) != 9 || got[0] != "CHF 2026-04-07 43210.00 -" || got[1] != "CHF 2026-04-08 3210.00 -" || got[8] != "CHF 2026-04-15 3210.00 -" || all.LeftOut != 0 {
+		t.Fatalf("Alice = %q, %d", got, all.LeftOut)
+	}
+	portfolio, err := b.Portfolio(ctx, b.Alice, nil)
+	b.must(err)
+	total := amount("CHF", "0")
+	for _, p := range portfolio.Positions {
+		total, err = total.Add(*p.Value)
+		b.must(err)
+	}
+	if last := all.Currencies[0].Points[8].Balance; last.String() != total.String() {
+		t.Fatalf("last point %s, portfolio %s", last, total)
+	}
+	// Bruno: neither Alice's private account, nor the one at the balance level, which is only counted.
+	seen := alone(b.Bruno, "2026-04-15")
+	if got := parts(seen); !slices.Equal(got, []string{"CHF 2026-04-15 10.00 -"}) || seen.LeftOut != 1 {
+		t.Fatalf("Bruno = %q, %d", got, seen.LeftOut)
+	}
+	_, err = b.NetWorth(ctx, b.Alice, ledger.NetWorthQuery{Step: "day", Securities: true, Account: &b.Joint})
+	invalidField(t, err, "securities")
 }

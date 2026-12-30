@@ -1,6 +1,7 @@
 package invest
 
 import (
+	"cmp"
 	"errors"
 	"math/big"
 	"math/rand/v2"
@@ -363,5 +364,56 @@ func TestCurve(t *testing.T) {
 	}
 	if got := Curve(nil, nil, "2026-04-30"); len(got) != 0 {
 		t.Fatalf("curve of nothing = %v", got)
+	}
+}
+
+func TestMoved(t *testing.T) {
+	two := []Price{{Day: "2026-04-13", Price: rat("100")}, {Day: "2026-04-14", Price: rat("102")}}
+	tenfold := trade("2026-04-14", "split", "10", "0", "0")
+	for name, c := range map[string]struct {
+		trades []Trade
+		prices []Price
+		today  string
+		crypto bool
+		want   string
+	}{
+		"two prices":              {prices: two, want: "0.020000"},
+		"a purchase between":      {trades: []Trade{trade("2026-04-13", "buy", "1", "90", "0")}, prices: two, want: "0.020000"},
+		"a purchase the last day": {trades: []Trade{trade("2026-04-14", "buy", "1", "90", "0")}, prices: two, want: "0.020000"},
+		"a split":                 {trades: []Trade{tenfold}, prices: []Price{two[0], {Day: "2026-04-14", Price: rat("10.2")}}, want: "0.020000"},
+		"a price after the day":   {prices: append([]Price{{Day: "2026-04-17", Price: rat("1")}}, two...), want: "0.020000"},
+		"one price":               {prices: two[1:]},
+		"an old last price":       {prices: two, today: "2026-04-30"},
+		"six weeks apart":         {prices: []Price{{Day: "2026-03-02", Price: rat("100")}, two[1]}},
+		"five days of a crypto":   {prices: []Price{{Day: "2026-04-09", Price: rat("100")}, two[1]}, crypto: true},
+		"another currency":        {prices: []Price{two[0], {Day: "2026-04-14", Price: rat("102"), Currency: "EUR"}}},
+	} {
+		last, before, ok := Moved(entered(c.trades), c.prices, "2026-04-16", cmp.Or(c.today, "2026-04-15"), c.crypto)
+		got := ""
+		if ok {
+			got = new(big.Rat).Sub(new(big.Rat).Quo(last.Price, before.Price), rat("1")).FloatString(6)
+		}
+		if got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+func TestGain(t *testing.T) {
+	for _, c := range []struct{ quantity, last, before, want string }{
+		{"3", "102", "100", "6.00 300.00 0.020000"},
+		{"3", "99", "100", "-3.00 300.00 -0.010000"},
+		// The ratio is that of the prices, whatever the amounts round to.
+		{"0.001", "102", "100", "0.00 0.10 0.020000"},
+		{"1000000000000000000", "102", "100", ""},
+	} {
+		change, before, ratio, ok := Gain(rat(c.quantity), rat(c.last), rat(c.before), "CHF")
+		got := ""
+		if ok {
+			got = change.Amount.Text('f') + " " + before.Amount.Text('f') + " " + ratio
+		}
+		if got != c.want {
+			t.Errorf("%v: %q, want %q", c, got, c.want)
+		}
 	}
 }

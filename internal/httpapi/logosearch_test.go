@@ -108,9 +108,9 @@ func (s *searchWorld) spend(account, payee, category string) string {
 }
 
 type searchResult struct {
-	State                string
-	Total, Done, Skipped int
-	Items                []struct {
+	State       string
+	Total, Done int
+	Items       []struct {
 		ID, Name, Site string
 		Sure           bool
 		Operations     int
@@ -187,7 +187,7 @@ func TestSearchProposesAndApplies(t *testing.T) {
 
 	s.view(s.ann, "POST", 202)
 	got := s.finished(s.ann)
-	if got.State != "done" || got.Total != got.Done || got.Skipped != 0 {
+	if got.State != "done" || got.Total != got.Done {
 		t.Fatalf("%+v", got)
 	}
 	// Sure ones first, by number of operations; the guess last.
@@ -281,10 +281,7 @@ func TestSearchProposesAndApplies(t *testing.T) {
 		t.Fatal("a logo with no picture")
 	}
 
-	// One run an hour and family; refused names do not come back.
-	s.ann.problem(s.ann.do("POST", s.base+"/logos/search", nil), 429, "rate_limited")
-	s.bea.problem(s.bea.do("POST", s.base+"/logos/search", nil), 429, "rate_limited")
-	s.pass(time.Hour)
+	// Another run may start at once; refused names do not come back.
 	s.view(s.ann, "POST", 202)
 	if got := s.finished(s.ann); !slices.Equal(got.names(), []string{"Kiosk Exemple"}) || !got.Items[0].Sure {
 		t.Fatalf("%+v", got)
@@ -321,7 +318,6 @@ func TestSearchKeepsPrivatePayeesPrivate(t *testing.T) {
 	if n := s.count("SELECT count(*) FROM talent.known_site WHERE label <> 'migros'"); n != 0 {
 		t.Fatal("a private payee was written where the family reads")
 	}
-	s.pass(time.Hour)
 	web.sites = nil
 	s.view(s.bea, "POST", 202)
 	if v := s.finished(s.bea); v.Total != 0 || len(web.all()) != 0 {
@@ -330,11 +326,9 @@ func TestSearchKeepsPrivatePayeesPrivate(t *testing.T) {
 
 	// Refused for good, a private payee stays without, and nothing is written for the family.
 	s.spend(s.private, "Found Other SA", "Courses")
-	s.pass(time.Hour)
 	s.view(s.ann, "POST", 202)
 	got = s.finished(s.ann)
 	s.ann.want(s.ann.do("POST", s.base+"/logos/search/apply", map[string]any{"apply": []string{}, "refuse": []string{got.Items[0].ID}}), 200)
-	s.pass(time.Hour)
 	if v := s.view(s.ann, "POST", 202); v.Total != 0 {
 		t.Fatalf("%+v", v)
 	}
@@ -343,7 +337,8 @@ func TestSearchKeepsPrivatePayeesPrivate(t *testing.T) {
 	}
 }
 
-func TestSearchStopRestartAndLimits(t *testing.T) {
+func TestSearchStopAndRestart(t *testing.T) {
+	const names = 20
 	release := make(chan struct{})
 	var held atomic.Bool
 	var at, most atomic.Int32
@@ -363,7 +358,7 @@ func TestSearchStopRestartAndLimits(t *testing.T) {
 		}
 		return fakeVisit(ctx, site)
 	})
-	for i := range logoSites + 5 {
+	for i := range names {
 		s.ann.want(s.ann.do("PUT", s.base+"/known-labels",
 			`{"kind":"name","sense":"expense","label":"found`+strconv.Itoa(i)+`.example.org","category_id":"`+s.categories["Courses"]+`"}`), 204)
 	}
@@ -372,7 +367,10 @@ func TestSearchStopRestartAndLimits(t *testing.T) {
 	for at.Load() < logoWorkers {
 		time.Sleep(time.Millisecond)
 	}
-	s.ann.problem(s.ann.do("POST", s.base+"/logos/search", nil), 429, "rate_limited")
+	// A second press joins the run: no visit more, as the count below says.
+	if v := s.view(s.ann, "POST", 202); v.State != "running" {
+		t.Fatalf("%+v", v.State)
+	}
 	// Béa stops nothing of Ann's.
 	s.bea.want(s.bea.do("DELETE", s.base+"/logos/search", nil), 204)
 	if v := s.view(s.ann, "GET", 200); v.State != "running" {
@@ -386,8 +384,7 @@ func TestSearchStopRestartAndLimits(t *testing.T) {
 	if v.State != "stopped" || v.Done != 0 || visits.Load() != logoWorkers || most.Load() != logoWorkers {
 		t.Fatalf("%s %d: %d visits, %d at once", v.State, v.Done, visits.Load(), most.Load())
 	}
-	// Stopped or not, the hour is taken; a restart forgets the run.
-	s.ann.problem(s.ann.do("POST", s.base+"/logos/search", nil), 429, "rate_limited")
+	// A restart forgets the run.
 	held.Store(false)
 	s.serve(s.web)
 	if v := s.view(s.ann, "GET", 200); v.State != "none" {
@@ -395,8 +392,8 @@ func TestSearchStopRestartAndLimits(t *testing.T) {
 	}
 	visits.Store(0)
 	s.view(s.ann, "POST", 202)
-	if v := s.finished(s.ann); v.Done != logoSites+5 || v.Skipped != 5 || len(v.Items) != logoSites || visits.Load() != logoSites {
-		t.Fatalf("done %d, skipped %d, %d items, %d visits", v.Done, v.Skipped, len(v.Items), visits.Load())
+	if v := s.finished(s.ann); v.Done != names || len(v.Items) != names || visits.Load() != names {
+		t.Fatalf("done %d, %d items, %d visits", v.Done, len(v.Items), visits.Load())
 	}
 }
 

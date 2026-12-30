@@ -4,6 +4,7 @@ import { ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { Balance } from '../accounts/Balance'
+import { heldCurrencies } from '../accounts/total'
 import { api } from '../api/client'
 import type { accountsQuery } from '../api/queries'
 import type { components } from '../api/schema'
@@ -14,7 +15,8 @@ import { useOffline } from '../offline/Offline'
 import { Button } from '../ui/Button'
 import { Curve } from '../ui/Curve'
 import { Money } from '../ui/Money'
-import { drawn, knownDays, type Point } from '../ui/points'
+import { Spark } from '../ui/Spark'
+import type { Point } from '../ui/points'
 import { useWide } from '../ui/useWide'
 
 type Accounts = Awaited<ReturnType<ReturnType<typeof accountsQuery>['queryFn']>>
@@ -63,14 +65,17 @@ export function Situation({ today, accounts }: { today: string; accounts: Accoun
     ...(accounts.totals_out_of_range ?? []).map((currency) => ({ currency })),
   ]
   const failed = !offline && (situation.error ?? history.error)
+  // A currency in which nothing is held says its figure, without a curve under it.
+  const held = heldCurrencies(accounts.accounts)
+  const curves = totals.filter((total) => held.has(total.currency)).length
 
   const rows = (
-    <ul className="sit-rows">
+    <ul className={curves === 1 ? 'sit-rows one' : 'sit-rows'}>
       {totals.map(({ currency, amount }) => {
         const change = !offline && since! < today ? situation.data?.currencies.find((c) => c.currency === currency)?.change : undefined
         const line = offline ? undefined : history.data?.currencies.find((l) => l.currency === currency)
         return (
-          <li key={currency}>
+          <li key={currency} className={held.has(currency) ? 'drawn' : undefined}>
             <p className="sit-figures">
               <Balance currency={currency} amount={amount} emphasis />
               {/* Its place is kept while it is on its way. */}
@@ -85,7 +90,7 @@ export function Situation({ today, accounts }: { today: string; accounts: Accoun
                 </span>
               )}
             </p>
-            {!offline && (wide ? <Year line={line} /> : <Spark line={line} />)}
+            {!offline && held.has(currency) && (wide ? <Year line={line} /> : <Spark points={pointsOf(line)} />)}
           </li>
         )
       })}
@@ -135,25 +140,8 @@ export function Situation({ today, accounts }: { today: string; accounts: Accoun
   )
 }
 
+/* The year of one currency: on a phone the block leads to the report where it is read. */
 const pointsOf = (line?: Line): Point[] => line?.points.map((p) => ({ day: p.date, value: p.balance?.amount })) ?? []
-
-/** The year of one currency at a glance. It is read nowhere: the block leads to the report that is. */
-function Spark({ line }: { line?: Line }) {
-  const points = pointsOf(line)
-  if (knownDays(points) < 2) return <span className="spark" />
-  const { real, low, high } = drawn(points)
-  const from = Date.parse(points[0].day)
-  const span = Date.parse(points[points.length - 1].day) - from || 1
-  const x = (day: string) => ((Date.parse(day) - from) / span) * 100
-  const y = (value: number) => (high === low ? 15 : 2 + ((high - value) / (high - low)) * 26)
-  return (
-    <svg className="spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">
-      {real.map((run) => (
-        <polyline key={run[0][0]} points={run.map(([day, value]) => `${x(day)},${y(value)}`).join(' ')} />
-      ))}
-    </svg>
-  )
-}
 
 /** The same year on a computer, where any day of it is read, as in the reports. */
 function Year({ line }: { line?: Line }) {

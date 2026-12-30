@@ -286,6 +286,33 @@ func Old(day, today string, crypto bool) bool {
 	return n > 5
 }
 
+// Moved is the last two prices of one currency up to day, brought to one unit held today. A purchase or a
+// sale is no price here: of the trades only the splits count. Not ok without two, or when one is too old.
+func Moved(trades []Trade, prices []Price, day, today string, crypto bool) (last, before Price, ok bool) {
+	splits := slices.DeleteFunc(slices.Clone(trades), func(t Trade) bool { return t.Kind != "split" })
+	curve := Curve(splits, prices, day)
+	if len(curve) < 2 {
+		return Price{}, Price{}, false
+	}
+	last, before = curve[len(curve)-1], curve[len(curve)-2]
+	if Old(last.Day, today, crypto) || Old(before.Day, last.Day, crypto) {
+		return Price{}, Price{}, false
+	}
+	return last, before, true
+}
+
+// Gain is what quantity won from before to last, what it was worth before, and the move of the price as a
+// ratio of six decimals. Not ok when no amount can hold one of the two.
+func Gain(quantity, last, before *big.Rat, currency string) (change, was money.Money, ratio string, ok bool) {
+	change, err1 := Round(new(big.Rat).Mul(quantity, new(big.Rat).Sub(last, before)), currency)
+	was, err2 := Round(new(big.Rat).Mul(quantity, before), currency)
+	if err1 != nil || err2 != nil {
+		return money.Money{}, money.Money{}, "", false
+	}
+	ratio = new(big.Rat).Sub(new(big.Rat).Quo(last, before), big.NewRat(1, 1)).FloatString(6)
+	return change, was, ratio, true
+}
+
 var plain = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?$`)
 
 // Decimal reads an unsigned decimal of at most places decimals, and at most 15 digits before the point.

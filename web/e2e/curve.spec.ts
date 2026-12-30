@@ -1,7 +1,7 @@
 // Reading a curve: any day of it by mouse, finger or keyboard, without getting in the way of the page.
 import type { Page } from '@playwright/test'
 import { accessible, account, call, day, operation, spaceId, start } from './app'
-import { expect, test, title } from './fixtures'
+import { expect, test, title, toScreen } from './fixtures'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
 
@@ -120,6 +120,95 @@ test('any day of the net worth, by mouse, keyboard and finger', async ({ page, s
   await accessible(page, 'reports with a curve')
 })
 
+test('a clear curve: a thin line at any width, a scale, and its highest and lowest written on it', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  const id = (await account(page, space, 'Courant', 'CHF', '1000')).id
+  await operation(page, space, id, '-300', 'CHF', { date: ago(250) })
+  await operation(page, space, id, '2000', 'CHF', { date: ago(100) })
+  await page.goto('/reports/net-worth')
+  const card = page.locator('.history-card')
+  const curve = card.getByRole('img')
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 })
+    // One unit of the drawing for each pixel: a line of 2 is 2 pixels wide.
+    await expect
+      .poll(() => curve.evaluate((e: SVGSVGElement) => Math.abs(e.viewBox.baseVal.width - e.getBoundingClientRect().width)))
+      .toBeLessThan(1)
+    await expect(curve.locator('polyline').first()).toHaveCSS('stroke-width', '2px')
+    expect(await curve.locator('text.tick').count()).toBeGreaterThanOrEqual(3)
+    expect(await curve.locator('text.month').count()).toBeGreaterThanOrEqual(2)
+    await expect(curve.locator('text.peak')).toHaveText([/^Au plus haut 2.700,00\sCHF$/, /^Au plus bas 700,00\sCHF$/])
+    // Nowhere else: neither under the drawing nor over the card.
+    await expect(card.getByText(/Au plus (haut|bas)/)).toHaveCount(2)
+    await expect(page.getByText(/2.700,00\sCHF/).and(page.locator('.page-head *'))).toHaveCount(0)
+    // No text leaves the card, none lies on another.
+    const said = await card.evaluate((e) => {
+      const frame = e.getBoundingClientRect()
+      const boxes = [...e.querySelectorAll('svg text')].map((t) => t.getBoundingClientRect())
+      return {
+        outside: boxes.filter((b) => b.left < frame.left || b.right > frame.right).length,
+        over: boxes.filter((a, i) => boxes.slice(i + 1).some((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)).length,
+      }
+    })
+    expect(said).toEqual({ outside: 0, over: 0 })
+    await accessible(page, `a clear curve at ${width}`)
+  }
+})
+
+test('accounts and securities in two layers', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  await account(page, space, 'Courant', 'CHF', '1000')
+  const invest = (await account(page, space, 'Titres', 'CHF', '0', 'invest')).id
+  const holding = crypto.randomUUID()
+  await call(page, 'POST', `/spaces/${space}/holdings`, { id: holding, account_id: invest, name: 'Fonds', symbol: 'FDS', nature: 'security', currency: 'CHF' })
+  await call(page, 'POST', `/spaces/${space}/trades`, {
+    id: crypto.randomUUID(), holding_id: holding, day: ago(200), kind: 'in', quantity: '3', amount: { amount: '300', currency: 'CHF' },
+  })
+  await call(page, 'PUT', `/spaces/${space}/holdings/${holding}/prices`, { day: ago(200), price: '100' })
+  await page.goto('/reports/net-worth')
+  const card = page.locator('.history-card')
+  const parts = card.locator('.curve-parts')
+  const range = card.getByRole('slider')
+  await expect(card.locator('.now')).toContainText(/1.300,00\sCHF/)
+  await expect(parts).toHaveText(/^Comptes 1.000,00\sCHFTitres 300,00\sCHF$/)
+  await expect(range).toHaveAttribute('aria-valuetext', /1.300,00\sCHF, Comptes 1.000,00\sCHF, Titres 300,00\sCHF/)
+  await expect(card.locator('polygon.layer')).toHaveCount(2)
+  await expect(card.locator('text.peak')).toHaveCount(2)
+  await expect(card.locator('text.tick').filter({ hasText: /^0$/ })).toHaveCount(1)
+  await shot(page, 'net-worth-layers')
+  await range.focus()
+  await page.keyboard.press('Home')
+  await expect(parts).toHaveText(/^Comptes 1.000,00\sCHFTitres 0,00\sCHF$/)
+  await page.getByRole('button', { name: 'Masquer les montants' }).click()
+  await expect(parts).not.toContainText('1')
+  await expect(range).not.toHaveAttribute('aria-valuetext', /1.000,00/)
+  await accessible(page, 'a curve in two layers')
+})
+
+test('a currency at zero has no curve and keeps its figures', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  await account(page, space, 'Courant', 'CHF', '1000')
+  await account(page, space, 'Vacances', 'EUR', '0')
+  // Made by the API under the page already open on "/": only a reload reads them.
+  await page.reload()
+  const rows = page.locator('.sit-rows li')
+  await expect(rows).toHaveCount(2)
+  const euros = rows.filter({ hasText: 'EUR' })
+  await expect(euros).toContainText(/0,00\sEUR/)
+  await expect(euros.locator('.spark, .year')).toHaveCount(0)
+  await expect(rows.filter({ hasText: 'CHF' }).locator('.spark')).toHaveCount(1)
+  await toScreen(page, '/check')
+  await expect(page.locator('.totals')).toContainText(/0,00\sEUR/)
+  await toScreen(page, '/reports/net-worth')
+  await expect(page.locator('.history-card')).toHaveCount(1)
+  await expect(page.locator('.history-card')).toContainText('CHF')
+  await toScreen(page, '/accounts')
+  await expect(page.locator('.totals')).toContainText(/0,00\sEUR/)
+})
+
 test('no curve under two known days', async ({ page, server, authenticator: _ }) => {
   await start(page, server)
   const space = await spaceId(page)
@@ -152,7 +241,13 @@ test('a price carried on is read with the day it is of', async ({ page, server, 
   await expect(curve.locator('.curve-known')).toContainText('cours du')
   await expect(curve.locator('.curve-change')).toContainText(/\+10.000,00\sCHF \(\+25\s?%\)/)
   await expect(curve.getByRole('slider')).toHaveAttribute('aria-valuetext', /50.000,00 CHF, cours du/)
-  await shot(page, 'price')
+  // A price is public: its scale stays with the amounts hidden.
+  expect(await curve.locator('text.tick').count()).toBeGreaterThanOrEqual(3)
+  await shot(page, 'price', '.price-curve')
+  await page.getByRole('button', { name: 'Masquer les montants' }).click()
+  expect(await curve.locator('text.tick').count()).toBeGreaterThanOrEqual(3)
+  await expect(curve.locator('text.peak')).toHaveCount(2)
+  await page.getByRole('button', { name: 'Masquer les montants' }).click()
   await accessible(page, 'position with a curve')
   // A month holds the one price known before it, carried: no line.
   await curve.getByRole('radio', { name: '1 mois' }).check()

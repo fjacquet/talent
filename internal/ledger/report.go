@@ -219,6 +219,8 @@ type NetWorthPoint struct {
 	Date Date `json:"date"`
 	// Balance is absent when nothing of the currency is known: positions without any price, and no money.
 	Balance *money.Money `json:"balance,omitempty"`
+	// Securities is the part of Balance made of positions: absent when none is valued on that day.
+	Securities *money.Money `json:"securities,omitempty"`
 	// Unpriced names the holdings that the figure lacks on that day.
 	Unpriced []string `json:"unpriced,omitempty"`
 }
@@ -298,11 +300,13 @@ func ends(from, to time.Time, months int) (days []time.Time) {
 }
 
 // NetWorthQuery asks the history from From to To by Step: of the accounts counted in the total, or of
-// Account alone.
+// Account alone. With Securities it is the value of the positions alone, of every account of securities,
+// in the total or not; Account does not go with it.
 type NetWorthQuery struct {
-	From, To Date
-	Step     string
-	Account  *uuid.UUID
+	From, To   Date
+	Step       string
+	Account    *uuid.UUID
+	Securities bool
 }
 
 // The day an account was closed, in the space's time zone.
@@ -320,6 +324,15 @@ func scope(n int) string {
 	return " WHERE a.space_id = " + curSpace + " AND CASE WHEN " + id + " IS NULL THEN " + inTotal + " ELSE a.id = " + id + " END"
 }
 
+// scope is that of the lines asked for, q.Account being the parameter n: with Securities, null there, it is
+// every account of securities.
+func (q NetWorthQuery) scope(n int) string {
+	if q.Securities {
+		return " WHERE a.space_id = " + curSpace + " AND a.type = 'invest' AND $" + strconv.Itoa(n) + "::uuid IS NULL"
+	}
+	return scope(n)
+}
+
 // atRead keeps those of counted that the caller reads.
 func (s *Service) atRead() string {
 	if s.SkipAccessChecks {
@@ -329,9 +342,9 @@ func (s *Service) atRead() string {
 }
 
 // leftOut counts the accounts of the line seen at the balance level only, and open after day.
-func leftOut(ctx context.Context, tx pgx.Tx, day time.Time, account *uuid.UUID) (n int, err error) {
-	err = tx.QueryRow(ctx, "SELECT count(*)"+counted+scope(2)+" AND x.level = 1 AND (a.closed_at IS NULL OR "+
-		closedOn+" > $1::date)", day, account).Scan(&n)
+func leftOut(ctx context.Context, tx pgx.Tx, day time.Time, q NetWorthQuery) (n int, err error) {
+	err = tx.QueryRow(ctx, "SELECT count(*)"+counted+q.scope(2)+" AND x.level = 1 AND (a.closed_at IS NULL OR "+
+		closedOn+" > $1::date)", day, q.Account).Scan(&n)
 	return n, err
 }
 
@@ -361,9 +374,9 @@ func (s *Service) balancesOf(condition string) string {
 
 // securities reads the accounts of securities of the line that the caller reads, with their opening day
 // and their closing day, "" when open, and what their positions are computed from.
-func (s *Service) securities(ctx context.Context, tx pgx.Tx, account *uuid.UUID) (map[uuid.UUID][2]string, map[uuid.UUID][]*held, error) {
+func (s *Service) securities(ctx context.Context, tx pgx.Tx, q NetWorthQuery) (map[uuid.UUID][2]string, map[uuid.UUID][]*held, error) {
 	rows, err := tx.Query(ctx, "SELECT a.id, p.opening_date::text, coalesce("+closedOn+"::text, '')"+counted+
-		" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id"+scope(1)+s.atRead()+" AND a.type = 'invest'", account)
+		" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id"+q.scope(1)+s.atRead()+" AND a.type = 'invest'", q.Account)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -396,7 +409,7 @@ func (s *Service) NetWorth(ctx context.Context, who store.Who, q NetWorthQuery) 
 		if err != nil || len(days) == 0 {
 			return err
 		}
-		if out.LeftOut, err = leftOut(ctx, tx, days[0], q.Account); err != nil {
+		if out.LeftOut, err = leftOut(ctx, tx, days[0], q); err != nil {
 			return err
 		}
 		// Balances and the values of positions count what is dated up to tomorrow: with no day asked for,
@@ -409,15 +422,17 @@ func (s *Service) NetWorth(ctx context.Context, who store.Who, q NetWorthQuery) 
 			}
 			upTo = string(day)
 		}
-		points, err := s.moneyPoints(ctx, tx, days, upTo, q.Account)
-		if err != nil {
-			return err
+		points := netPoints{}
+		if !q.Securities {
+			if points, err = s.moneyPoints(ctx, tx, days, upTo, q.Account); err != nil {
+				return err
+			}
 		}
 		texts := make([]string, len(days))
 		for i, d := range days {
 			texts[i] = d.Format(time.DateOnly)
 		}
-		if err := s.addPositions(ctx, tx, points, texts, upTo, q.Account); err != nil {
+		if err := s.addPositions(ctx, tx, points, texts, upTo, q); err != nil {
 			return err
 		}
 		out.Currencies, out.OutOfRange = netWorthLines(points, texts)
@@ -431,6 +446,9 @@ func (q NetWorthQuery) check() error {
 	from, to, step := q.From, q.To, q.Step
 	if _, ok := stepDays[step]; !ok && stepMonths[step] == 0 && step != "auto" {
 		return invalid("step")
+	}
+	if q.Securities && q.Account != nil {
+		return invalid("securities")
 	}
 	for _, d := range []struct {
 		day   Date
@@ -506,7 +524,7 @@ func (s *Service) firstDay(ctx context.Context, tx pgx.Tx, q NetWorthQuery, aske
 		}
 	} else if q.Step == "auto" {
 		err := tx.QueryRow(ctx, "SELECT coalesce(min(p.opening_date), $1::date)"+counted+
-			" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id"+scope(2)+s.atRead(), last, q.Account).Scan(&first)
+			" JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id"+q.scope(2)+s.atRead(), last, q.Account).Scan(&first)
 		if err != nil {
 			return first, err
 		}
@@ -546,6 +564,9 @@ type netPoint struct {
 	sum      apdSum
 	known    bool
 	unpriced []string
+	// securities is the part of sum made of positions, and valued says that there is one to tell.
+	securities apdSum
+	valued     bool
 }
 
 // netPoints are per currency and day.
@@ -588,9 +609,9 @@ func (s *Service) moneyPoints(ctx context.Context, tx pgx.Tx, days []time.Time, 
 
 // addPositions adds to the points what the positions of the same accounts were worth at the end of each
 // day of texts, the last taking what is dated up to upTo.
-func (s *Service) addPositions(ctx context.Context, tx pgx.Tx, points netPoints, texts []string, upTo string, account *uuid.UUID) error {
+func (s *Service) addPositions(ctx context.Context, tx pgx.Tx, points netPoints, texts []string, upTo string, q NetWorthQuery) error {
 	// The positions of the same accounts, over the days each was open.
-	open, of, err := s.securities(ctx, tx, account)
+	open, of, err := s.securities(ctx, tx, q)
 	if err != nil {
 		return err
 	}
@@ -612,6 +633,9 @@ func (s *Service) addPositions(ctx context.Context, tx pgx.Tx, points netPoints,
 					p := points.at(values[i].Currency, day)
 					p.sum.add(*values[i])
 					p.known = true
+					p.securities.add(*values[i])
+					// Alone, the balance is that part already.
+					p.valued = !q.Securities
 				}
 			}
 		}
@@ -634,17 +658,24 @@ func netWorthLines(points netPoints, texts []string) ([]NetWorthLine, []string) 
 			if p == nil {
 				p = &netPoint{}
 			}
-			var balance *money.Money
-			if p.known {
-				m, ok := p.sum.money(currency)
-				if !ok {
-					bad[currency] = true
+			point := NetWorthPoint{Date: Date(day)}
+			for _, figure := range []struct {
+				there bool
+				sum   *apdSum
+				into  **money.Money
+			}{{p.known, &p.sum, &point.Balance}, {p.valued, &p.securities, &point.Securities}} {
+				if !figure.there {
 					continue
 				}
-				balance = &m
+				if m, ok := figure.sum.money(currency); ok {
+					*figure.into = &m
+				} else {
+					bad[currency] = true
+				}
 			}
 			slices.Sort(p.unpriced)
-			lines[currency] = append(lines[currency], NetWorthPoint{Date(day), balance, p.unpriced})
+			point.Unpriced = p.unpriced
+			lines[currency] = append(lines[currency], point)
 		}
 	}
 	currencies := []NetWorthLine{}

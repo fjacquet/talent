@@ -174,7 +174,7 @@ test('securities: every account on one page, as rows on a phone and as a sorted 
   const holding = async (account_id: string, name: string, symbol: string, currency: string) =>
     (await call(page, 'POST', `/spaces/${space}/holdings`, { id: crypto.randomUUID(), account_id, name, symbol, nature: 'security', currency })).id
   const buy = async (holding_id: string, quantity: string, amount: string, currency: string) =>
-    call(page, 'POST', `/spaces/${space}/trades`, { id: crypto.randomUUID(), holding_id, day: day(), kind: 'buy', quantity, amount: { amount, currency } })
+    call(page, 'POST', `/spaces/${space}/trades`, { id: crypto.randomUUID(), holding_id, day: day(-1), kind: 'buy', quantity, amount: { amount, currency } })
   const broker = (await account(page, space, 'Courtage', 'CHF', '5000', 'invest')).id
   const savings = (await account(page, space, 'Placements', 'CHF', '5000', 'invest')).id
   const fund = await holding(broker, 'Fonds Exemple', 'FEX', 'CHF')
@@ -191,10 +191,23 @@ test('securities: every account on one page, as rows on a phone and as a sorted 
   await expect(rows.first()).toContainText('Courtage')
   await expect(rows.last()).toContainText('Placements')
   // 1300 and 400 of value, 300 gained on a cost of 1400.
-  await expect(page.locator('.market')).toContainText(amount('1 700,00 CHF'))
+  // The value is said once, by the curve.
+  await expect(page.locator('.history-card')).toContainText(amount('1 700,00 CHF'))
+  await expect(page.locator('.market')).not.toContainText(amount('1 700,00 CHF'))
   await expect(page.locator('.market')).toContainText(amount('+300,00 CHF'))
   await expect(page.locator('.market')).toContainText(/\+21,4\s%/)
   await expect(page.getByText('Cours fournis par Yahoo Finance')).toHaveCount(0)
+  await expect(page.getByRole('slider')).toHaveCount(1)
+  // 1300 of 1700 and the rest; 300 gained and nothing.
+  const shares = page.locator('.breakdown .card').first()
+  await expect(shares.getByRole('listitem')).toHaveText([/Fonds Exemple.*76,5\s%/, /Société Exemple.*23,5\s%/])
+  const gains = page.locator('.breakdown .card').last()
+  await expect(gains.getByRole('listitem')).toHaveText([/Fonds Exemple.*\+300,00/, /Société Exemple.*0,00/])
+  await expect(gains.locator('svg.bar')).toHaveCount(2)
+  await page.getByRole('button', { name: 'Masquer les montants' }).click()
+  await expect(gains.locator('svg.bar')).toHaveCount(0)
+  await expect(shares).toContainText(/76,5\s%/)
+  await page.getByRole('button', { name: 'Masquer les montants' }).click()
   await rows.first().click()
   await expect(title(page, 'Fonds Exemple')).toBeVisible()
 
@@ -212,4 +225,15 @@ test('securities: every account on one page, as rows on a phone and as a sorted 
   await page.reload()
   await expect(names).toHaveText(['Société Exemple', 'Fonds Exemple'])
   await check(page, 'portfolio')
+
+  // Without quotes the server offers nothing: said here as one with quotes would.
+  const choose = page.getByRole('button', { name: 'Choisir les cours (2)' })
+  await expect(choose).toHaveCount(0)
+  await page.route('**/spaces/*/portfolio', async (route) => {
+    const json = await (await route.fetch()).json()
+    await route.fulfill({ json: { ...json, positions: json.positions.map((p: object) => ({ ...p, quotes_on: true })) } })
+  })
+  await page.reload()
+  await choose.click()
+  await expect(page.getByRole('dialog')).toContainText('Choisir la cotation')
 })

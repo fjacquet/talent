@@ -6,40 +6,30 @@ import (
 	"net/http"
 	"slices"
 	"sync"
-	"time"
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/logo"
+	"github.com/fjacquet/talent/internal/store"
 )
 
 // The search for the sites and logos of many names. It lives in memory: a restart loses the run, and
 // nothing else. It holds names that its starter alone may see, so no one else reads it.
 
-const (
-	logoWorkers = 4
-	// logoSites bounds the sites that one run visits.
-	logoSites = 300
-	// logoEvery is the wait between two runs of one space.
-	logoEvery = time.Hour
-)
+const logoWorkers = 4
 
 type logoRuns struct {
-	mu  sync.Mutex
-	now func() time.Time
-	of  map[uuid.UUID]*logoRun // by space
+	mu sync.Mutex
+	of map[store.Who]*logoRun
 }
 
 // logoRun is one search; the mutex of logoRuns guards all that changes.
 type logoRun struct {
-	owner   uuid.UUID
-	started time.Time
-	cancel  context.CancelFunc
-	state   string
-	total   int
-	done    int
-	skipped int
-	items   []*proposal
+	cancel context.CancelFunc
+	state  string
+	total  int
+	done   int
+	items  []*proposal
 }
 
 type proposal struct {
@@ -53,11 +43,10 @@ type proposal struct {
 }
 
 type searchView struct {
-	State   string     `json:"state"`
-	Total   int        `json:"total"`
-	Done    int        `json:"done"`
-	Skipped int        `json:"skipped"`
-	Items   []proposal `json:"items"`
+	State string     `json:"state"`
+	Total int        `json:"total"`
+	Done  int        `json:"done"`
+	Items []proposal `json:"items"`
 }
 
 // view copies what may be read; r may be nil. The mutex is held.
@@ -66,7 +55,7 @@ func view(r *logoRun) searchView {
 	if r == nil {
 		return out
 	}
-	out.State, out.Total, out.Done, out.Skipped = r.state, r.total, r.done, r.skipped
+	out.State, out.Total, out.Done = r.state, r.total, r.done
 	for _, p := range r.items {
 		out.Items = append(out.Items, *p)
 	}
@@ -75,20 +64,8 @@ func view(r *logoRun) searchView {
 	return out
 }
 
-// own is the run of this space if the caller started it. The mutex is held.
-func (a *api) own(r *http.Request) *logoRun {
-	who := membership(r).who
-	if run := a.runs.of[who.Space]; run != nil && run.owner == who.User {
-		return run
-	}
-	return nil
-}
-
-// running says whether a new run of this space has to wait. The mutex is held.
-func (a *api) running(space uuid.UUID) bool {
-	run := a.runs.of[space]
-	return run != nil && (run.state == "running" || a.runs.now().Sub(run.started) < logoEvery)
-}
+// own is the caller's run in this space, or nil. The mutex is held.
+func (a *api) own(r *http.Request) *logoRun { return a.runs.of[membership(r).who] }
 
 func (a *api) startLogoSearch(w http.ResponseWriter, r *http.Request) {
 	who := membership(r).who
@@ -99,17 +76,17 @@ func (a *api) startLogoSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	a.runs.mu.Lock()
 	defer a.runs.mu.Unlock()
-	if a.running(who.Space) {
-		WriteProblem(w, http.StatusTooManyRequests, "rate_limited", "")
+	// A second press joins the run that goes on.
+	if run := a.own(r); run != nil && run.state == "running" {
+		writeJSON(w, http.StatusAccepted, view(run))
 		return
 	}
-	run := &logoRun{owner: who.User, started: a.runs.now(), state: "done", total: len(wanted), cancel: func() {}}
-	// Nothing to look up takes nothing of the hour.
+	run := &logoRun{state: "done", total: len(wanted), cancel: func() {}}
+	a.runs.of[who] = run
 	if len(wanted) > 0 {
 		var ctx context.Context
 		ctx, run.cancel = context.WithCancel(context.Background())
 		run.state = "running"
-		a.runs.of[who.Space] = run
 		go a.search(ctx, run, wanted)
 	}
 	writeJSON(w, http.StatusAccepted, view(run))
@@ -126,23 +103,20 @@ func (a *api) search(ctx context.Context, run *logoRun, wanted []ledger.Wanted) 
 	defer run.cancel()
 	var mu sync.Mutex
 	sites := map[string]*visited{}
-	// visit gives nil once the run has asked all the sites it may.
 	visit := func(site string) *visited {
 		mu.Lock()
 		v := sites[site]
-		if v == nil && len(sites) < logoSites {
+		if v == nil {
 			v = &visited{}
 			sites[site] = v
 		}
 		mu.Unlock()
-		if v != nil {
-			// The other names of this site wait here: one request at a time for a site.
-			v.once.Do(func() {
-				if image, titles, err := a.visit(ctx, site); err == nil {
-					v.image, v.titles = image, titles
-				}
-			})
-		}
+		// The other names of this site wait here: one request at a time for a site.
+		v.once.Do(func() {
+			if image, titles, err := a.visit(ctx, site); err == nil {
+				v.image, v.titles = image, titles
+			}
+		})
 		return v
 	}
 	look := func(rank int) {
@@ -151,18 +125,13 @@ func (a *api) search(ctx context.Context, run *logoRun, wanted []ledger.Wanted) 
 		}
 		n := wanted[rank]
 		var found *proposal
-		skipped := false
 		keep := func(site string, sure bool, image []byte) {
 			found = &proposal{ID: uuid.New(), Name: n.Name, Site: site, Sure: sure, Operations: n.Operations, rank: rank,
 				choice: ledger.LogoChoice{Key: n.Key, Payees: n.Payees, Family: n.Family, Site: site, Image: image}}
 		}
 		for _, site := range n.Sure {
-			if v := visit(site); v == nil {
-				skipped = true
-			} else if v.image != nil && found == nil {
+			if v := visit(site); v.image != nil {
 				keep(site, true, v.image)
-			}
-			if found != nil {
 				break
 			}
 		}
@@ -170,9 +139,7 @@ func (a *api) search(ctx context.Context, run *logoRun, wanted []ledger.Wanted) 
 			if found != nil || ctx.Err() != nil {
 				break
 			}
-			if v := visit(g.Site); v == nil {
-				skipped = true
-			} else if v.image != nil && ledger.Titled(v.titles, g.Words) {
+			if v := visit(g.Site); v.image != nil && ledger.Titled(v.titles, g.Words) {
 				keep(g.Site, false, v.image)
 			}
 		}
@@ -184,8 +151,6 @@ func (a *api) search(ctx context.Context, run *logoRun, wanted []ledger.Wanted) 
 		run.done++
 		if found != nil {
 			run.items = append(run.items, found)
-		} else if skipped {
-			run.skipped++
 		}
 	}
 	next := make(chan int)

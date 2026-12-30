@@ -184,6 +184,11 @@ func (s *Service) regulars(ctx context.Context, tx pgx.Tx, today time.Time) ([]R
 		return nil, err
 	}
 
+	// The row-level conditions make the planner expect one row, with fresh statistics or not: it crosses all
+	// the payments with all the payees. Without nested loops it joins by hash, whatever it expects.
+	if _, err := tx.Exec(ctx, "SET LOCAL enable_nestloop = off"); err != nil {
+		return nil, err
+	}
 	rows, err = tx.Query(ctx, `SELECT o.id, o.account_id, o.op_date::text, o.amount::text, o.currency, t.id, t.name,
 		EXISTS (SELECT FROM schedule_occurrence m JOIN schedule se ON se.space_id = m.space_id AND se.id = m.schedule_id
 		  WHERE m.space_id = o.space_id AND m.operation_id = o.id`+s.readableSeries("se")+`)
@@ -212,6 +217,9 @@ func (s *Service) regulars(ctx context.Context, tx pgx.Tx, today time.Time) ([]R
 		names[pair[1]], scheduled[p.id] = name, written
 		return nil
 	}); err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, "SET LOCAL enable_nestloop = on"); err != nil {
 		return nil, err
 	}
 

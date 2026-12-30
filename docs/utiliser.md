@@ -64,16 +64,27 @@ L'accueil répond d'abord à ces questions.
   qui est dépensé et ce qui est [encore prévu](budgets.md). Une ligne dépasse quand les deux ensemble
   passent son montant, report compris.
 
+- **Ma bourse** : par devise, la valeur, la variation depuis le cours précédent, la courbe d'un an et les
+  trois titres qui ont le plus bougé. Voir [Ma bourse](titres.md#sur-laccueil).
+- **Les marchés** : le SMI, le S&P 500 et le Bitcoin à leur dernière clôture. Voir
+  [Les marchés](titres.md#les-marches).
+
 Sur un téléphone, l'accueil s'arrête là, avec le lien **À faire** (« 5 choses à faire ») et, quand un rappel
-tombe, **À venir** (trois échéances au plus). Les comptes, la bourse et les dernières opérations sont dans
+tombe, **À venir** (trois échéances au plus). Les comptes et les dernières opérations sont dans
 **Vérifier**, ou dans les espaces avec le menu complet.
 
 Sur un ordinateur, les blocs disent plus : la courbe de l'année, chaque ligne de budget avec le dépensé, le
 prévu et le montant, ce qui est à mettre de côté ce mois et les remboursements attendus. S'y ajoutent les
-comptes passés sous leur [solde minimal](echeances.md#solde-minimal), la prévoyance, **Ma bourse** (les cinq
-plus grosses positions de chaque devise), les dépenses et les revenus du mois, ce qui vient dans les quinze
+comptes passés sous leur [solde minimal](echeances.md#solde-minimal), la prévoyance,
+les dépenses et les revenus du mois, ce qui vient dans les quinze
 jours et les dernières opérations. Sans réseau, **Ma situation** ne montre que le total, sans évolution, et
-les blocs du reste à vivre, du budget et de la bourse n'y sont pas.
+les blocs du reste à vivre, du budget, de la bourse et des marchés n'y sont pas.
+
+**Pas de courbe pour ce qui vaut zéro** : une devise dont le total est de zéro aujourd'hui, et où aucun
+compte ni titre compté ne vaut autre chose, n'a pas de courbe sur l'accueil, dans le patrimoine ni dans Ma
+bourse. Ses chiffres restent écrits, même à zéro. 10 000 sur un compte et 10 000 de dette font zéro mais
+gardent leur courbe. Un titre sans cours n'est pas un zéro : sa devise reste, et le dit. Si tout est à zéro,
+la devise du premier compte garde sa courbe. Son passé reste sur la page de ses comptes.
 
 ## Le reste à vivre
 
@@ -184,7 +195,10 @@ façon.
 - **Dessous, ce jour-là** : trois opérations au plus et **Voir les … opérations** (sous un cours, ce sont
   les mouvements du titre). Quand un point couvre
   plusieurs jours, la période est dite, par exemple « du 3 au 9 mars ».
-- **Tableau des chiffres** reprend les valeurs de la courbe (un cours donne son plus haut et son plus bas).
+- **Sur la courbe** : une échelle, les mois, et le plus haut et le plus bas de la période. Un cumul et un
+  graphique par mois les donnent dessous. Montants masqués, l'échelle, le plus haut et le plus bas le sont
+  aussi ; un cours reste affiché.
+- **Tableau des chiffres** reprend les valeurs de la courbe.
 
 Il faut deux jours connus pour tracer une ligne. Sans réseau, il n'y a pas de courbe. Là où l'on peut
 choisir le type de graphique (**Sankey** ou **Barres**, **Cumul** ou **Par mois**), l'appareil retient

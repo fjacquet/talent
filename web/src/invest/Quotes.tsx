@@ -157,8 +157,30 @@ export async function refreshWithCloses(refresh: () => Promise<unknown>) {
 
 type Listed = Pick<Position, 'id' | 'name' | 'currency' | 'quote_symbol'>
 
+/** « Choisir les cours » for those held, asked for when a listing is chosen and without one. With `said`, why. */
+export function ChooseListings({ positions, said }: { positions: Position[]; said?: boolean }) {
+  const { t } = useTranslation()
+  // Taken when the button is pressed: the list changes under a choice.
+  const [queue, setQueue] = useState<Position[]>()
+  const undecided = positions.filter((p) => p.quotes_on && !p.quote_symbol && /[1-9]/.test(p.quantity))
+  const button = undecided.length > 0 && <Button onPress={() => setQueue(undecided)}>{t('quoteChooseAll', { n: undecided.length })}</Button>
+  return (
+    <>
+      {said && button ? (
+        <Card>
+          <p>{t('marketUndecided', { count: undecided.length })}</p>
+          {button}
+        </Card>
+      ) : (
+        button
+      )}
+      {queue && <QuoteQueue positions={queue} onClose={() => setQueue(undefined)} />}
+    </>
+  )
+}
+
 /** The choice for each of several positions in turn: one tap each, skipped or stopped at will. */
-export function QuoteQueue({ positions, onClose }: { positions: Listed[]; onClose: () => void }) {
+function QuoteQueue({ positions, onClose }: { positions: Listed[]; onClose: () => void }) {
   const [at, setAt] = useState(0)
   const next = () => (at + 1 < positions.length ? setAt(at + 1) : onClose())
   return <QuoteDialog key={positions[at].id} holding={positions[at]} onClose={onClose} onDone={next} onSkip={next} />

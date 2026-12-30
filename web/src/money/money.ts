@@ -32,6 +32,9 @@ const decimals = new Map(
 
 export const currencies = [...decimals.keys()]
 
+/** What a formatted number reads as, with the minus sign of the amounts, not a hyphen. */
+export const written = (parts: Intl.NumberFormatPart[]) => parts.map((p) => (p.type === 'minusSign' ? '−' : p.value)).join('')
+
 export function scaleOf(currency: string): number {
   const d = decimals.get(currency)
   if (d === undefined) throw new MoneyError('currency')

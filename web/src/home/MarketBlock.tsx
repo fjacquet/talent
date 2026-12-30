@@ -1,44 +1,36 @@
-// The securities of every account that one reads: what they are worth and gained, per currency.
+// The securities of every account that one reads, per currency: what they are worth, how they moved and
+// which moved most.
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import type { Account } from '../api/queries'
 import { useSession } from '../auth/session'
-import { MarketFigures } from '../invest/AllPositions'
-import { Row } from '../invest/Portfolio'
-import { allPositionsQuery } from '../invest/queries'
+import { today } from '../lib/dateInput'
+import { allPositionsQuery, securitiesQuery } from '../invest/queries'
+import { MarketValue } from '../invest/MarketValue'
 import { markets } from '../invest/sums'
+import { yearBefore } from '../reports/NetWorth'
+import { Change } from '../ui/Change'
 import { Pending } from '../ui/Pending'
-import { useWide } from '../ui/useWide'
-
-/** On a computer, the largest positions of each currency: nothing is converted to compare them. */
-const largest = 5
+import { knownDays } from '../ui/points'
+import { Spark } from '../ui/Spark'
 
 export function MarketBlock({ accounts }: { accounts: Account[] }) {
   const { t } = useTranslation()
   const { space } = useSession()
-  const wide = useWide()
   const query = useQuery(allPositionsQuery(space.id))
-  // Without an account of securities there is nothing to keep a place for.
-  if (query.data ? !query.data.positions.length : !accounts.some((a) => a.type === 'invest' && !a.closed)) return null
   const list = query.data ? markets(query.data.positions) : []
-  const names = new Map(accounts.map((a) => [a.id, a.name]))
+  const history = useQuery({ ...securitiesQuery(space.id, yearBefore(today())), enabled: list.length > 0 })
+  // Without an account of securities there is nothing to keep a place for.
+  if (query.data ? !list.length : !accounts.some((a) => a.type === 'invest' && !a.closed)) return null
+  const unpriced = list.reduce((n, m) => n + m.unpriced, 0)
   const left = query.data?.left_out ?? 0
-  const notes = [
-    ...[
-      ['marketUnpriced', list.reduce((n, m) => n + m.unpriced, 0)] as const,
-      ['marketWithoutGain', list.reduce((n, m) => n + m.withoutGain, 0)] as const,
-    ].flatMap(([key, count]) => (count ? [t(key, { count })] : [])),
-    ...(left ? [t('withoutBalanceOnly', { count: left })] : []),
-  ].join(' · ')
-  const figures = (
-    <>
-      {list.map((market) => (
-        <MarketFigures key={market.currency} market={market} notes={false} />
-      ))}
-      {notes && <p className="hint">{notes}</p>}
-    </>
-  )
+  const notes = [unpriced && t('marketUnpriced', { count: unpriced }), left && t('withoutBalanceOnly', { count: left })]
+    .filter(Boolean)
+    .join(' · ')
+  const pointsOf = (currency: string) =>
+    history.data?.currencies.find((l) => l.currency === currency)?.points.map((p) => ({ day: p.date, value: p.balance?.amount })) ?? []
+  const drawn = list.some((m) => knownDays(pointsOf(m.currency)) > 1)
   return (
     <section className="home-market" aria-labelledby="home-market">
       <div className="section-head">
@@ -49,26 +41,32 @@ export function MarketBlock({ accounts }: { accounts: Account[] }) {
       </div>
       {!query.data ? (
         <Pending queries={[query]} />
-      ) : wide ? (
-        <>
-          <div className="card">{figures}</div>
-          <ul className="card list">
-            {list.flatMap((market) =>
-              market.positions
-                .filter((p) => p.value)
-                .slice(0, largest)
-                .map((p) => (
-                  <li key={p.id}>
-                    <Row position={p} account={names.get(p.account_id)} />
-                  </li>
-                )),
-            )}
-          </ul>
-        </>
       ) : (
-        <Link to="/portfolio" className="card market-link">
-          {figures}
-        </Link>
+        <div className="card">
+          {list.map((m) => (
+            <div key={m.currency} className="market">
+              <MarketValue market={m} />
+              {m.moved !== undefined && (
+                <p>
+                  <Change ratio={m.moved} /> <span className="hint">{t('marketSincePrice')}</span>
+                </p>
+              )}
+              <Spark points={pointsOf(m.currency)} />
+              {m.movers.length > 0 && (
+                <ul className="list">
+                  {m.movers.map((p) => (
+                    <li key={p.id} className="mover">
+                      <span>{p.name}</span>
+                      <Change ratio={Number(p.move!.ratio)} />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ))}
+          {drawn && <p className="hint">{t('marketCurveNote')}</p>}
+          {notes && <p className="hint">{notes}</p>}
+        </div>
       )}
     </section>
   )

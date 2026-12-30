@@ -19,6 +19,7 @@ import { Figures } from '../ui/Figures'
 import { Money } from '../ui/Money'
 import { Pending } from '../ui/Pending'
 import { monthWithin, pointOn, type Period, type Point } from '../ui/points'
+import { moneyTick } from '../ui/scale'
 import { ThatDay } from '../ui/ThatDay'
 import { useChart } from '../ui/useChart'
 import { names, type Filtering } from './FilterBar'
@@ -166,6 +167,7 @@ function Running({ filters }: { filters: Filtering }) {
             behind={byMonths ? undefined : behind}
             running={{ change }}
             bars={byMonths}
+            tick={moneyTick(i18n.language)}
           >
             {(since, to) => {
               if (budget) {
@@ -207,6 +209,8 @@ function Running({ filters }: { filters: Filtering }) {
             <p className="hint">{t('beforePeriod', { from: day(other!.from), to: day(other!.to) })}</p>
           )}
           <Figures
+            // Totals and months have no highest nor lowest written on the drawing.
+            extremes
             title={title}
             column={t(byMonths ? 'runningByMonth' : 'running')}
             currency={money}

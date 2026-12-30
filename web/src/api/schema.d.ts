@@ -4052,7 +4052,7 @@ export interface paths {
         put?: never;
         /**
          * Look for the sites and logos of the names without one, in the background
-         * @description The payees the caller sees that have no logo and the known names, grouped by cleaned name. A name of a category of persons (transfers, family, salary, pension, loans, allowances, gifts) is never turned into an address. No name is sent anywhere: only the sites found are visited, 300 at most a run, four at once. One run an hour and space (429). It is kept in memory, for its starter alone.
+         * @description The payees the caller sees that have no logo and the known names, grouped by cleaned name. A name of a category of persons (transfers, family, salary, pension, loans, allowances, gifts) is never turned into an address. No name is sent anywhere: only the sites found are visited, four at once. While one's own run goes on, it is the answer. It is kept in memory, for its starter alone.
          */
         post: {
             parameters: {
@@ -4069,7 +4069,6 @@ export interface paths {
                 401: components["responses"]["Unauthenticated"];
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
-                429: components["responses"]["RateLimited"];
             };
         };
         /** Stop one's own search; what it found stays */
@@ -4573,9 +4572,11 @@ export interface paths {
                 query: {
                     /** @description That account alone, in the total or not; 404 when one does not read it */
                     account?: string;
+                    /** @description The value of the positions alone, without any money: every account of securities one reads, in the total or not, a closed one until the day before its closing. Not with account */
+                    securities?: "true";
                     /** @description auto: the finest of day, week, month and quarter that keeps at most 400 points */
                     step: "day" | "week" | "month" | "quarter" | "year" | "auto";
-                    /** @description Absent: the twelve steps that end at to, the last 31 days or 53 weeks, or with auto the earliest opening of the accounts counted; at most 400 days or weeks */
+                    /** @description Absent: the twelve steps that end at to, the last 31 days or 53 weeks, or with auto the earliest opening of the accounts of the line; at most 400 days or weeks */
                     from?: string;
                     /** @description Absent or later than today: today. Only when absent does the last point also take in what is dated tomorrow, as balances do */
                     to?: string;
@@ -4867,6 +4868,46 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["Portfolio"];
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/markets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The market indices shipped with the program, the same for every family, with about a month of closes. They are asked of the source once a day, in the background: the answer never waits for it */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Markets"];
                     };
                 };
                 401: components["responses"]["Unauthenticated"];
@@ -9199,12 +9240,14 @@ export interface components {
                     date: string;
                     /** @description Absent when nothing of the currency is known: positions without any price and no money, or no account open on that day */
                     balance?: components["schemas"]["Money"];
+                    /** @description The part of balance made of positions, zero once all is sold. Absent when no position is valued on that day, and with securities=true, where balance is that part */
+                    securities?: components["schemas"]["Money"];
                     /** @description Holdings without a price on that day, not counted */
                     unpriced?: string[];
                 }[];
             }[];
             out_of_range?: string[];
-            /** @description Accounts of which one sees the balance alone */
+            /** @description Accounts of which one sees the balance alone; with securities=true, those of securities */
             left_out: number;
         };
         UndoPreview: {
@@ -9834,11 +9877,46 @@ export interface components {
                 /** Format: uuid */
                 trade_id?: string;
             };
+            /** @description What the quantity held today moved between the last two prices; absent when not known */
+            move?: {
+                change: components["schemas"]["Money"];
+                /** @description Value at the price before */
+                before: components["schemas"]["Money"];
+                /** @description Last price over the one before, minus one, six decimals */
+                ratio: string;
+                /**
+                 * Format: date
+                 * @description Day of the last price
+                 */
+                day: string;
+            };
         };
         Portfolio: {
             positions: components["schemas"]["Position"][];
             /** @description Accounts of securities seen at the balance level only; 0 for one account */
             left_out: number;
+        };
+        Markets: {
+            /** @description The indices are being asked: read again */
+            pending: boolean;
+            /** @description Those with something to show */
+            markets: {
+                symbol: string;
+                name: string;
+                /**
+                 * Format: date
+                 * @description Of the last close
+                 */
+                day: string;
+                /** @description The last close over the one before, minus one, with six decimals */
+                ratio: string;
+                /** @description About a month, oldest first; levels of an index, not amounts */
+                closes: {
+                    /** Format: date */
+                    day: string;
+                    price: string;
+                }[];
+            }[];
         };
         Situation: {
             /** Format: date */
@@ -9903,6 +9981,19 @@ export interface components {
                 entered_day?: string;
                 /** Format: uuid */
                 trade_id?: string;
+            };
+            /** @description What the quantity held today moved between the last two prices; absent when not known */
+            move?: {
+                change: components["schemas"]["Money"];
+                /** @description Value at the price before */
+                before: components["schemas"]["Money"];
+                /** @description Last price over the one before, minus one, six decimals */
+                ratio: string;
+                /**
+                 * Format: date
+                 * @description Day of the last price
+                 */
+                day: string;
             };
             trades: components["schemas"]["Trade"][];
             prices: {
@@ -10407,8 +10498,6 @@ export interface components {
                     /** @description The names to look up */
                     total: number;
                     done: number;
-                    /** @description Names left for another run by the limit of sites */
-                    skipped: number;
                     items: components["schemas"]["LogoProposal"][];
                 };
             };

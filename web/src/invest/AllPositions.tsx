@@ -8,29 +8,35 @@ import { accountsQuery } from '../api/queries'
 import { useSession } from '../auth/session'
 import { canEdit } from '../operations/actions'
 import { writtenDate } from '../operations/fields'
-import { D } from '../money/money'
+import { D, written } from '../money/money'
 import { Page } from '../shell/Page'
 import { Card } from '../ui/Card'
 import { Money } from '../ui/Money'
 import { Pending, Stale } from '../ui/Pending'
 import { useWide } from '../ui/useWide'
-import { averageText, decimalText, ownText } from './format'
+import { averageText, ownText, priceText } from './format'
+import { MarketCurve } from './MarketCurve'
+import { MarketValue } from './MarketValue'
+import { Breakdown } from './Breakdown'
 import { Row } from './Portfolio'
 import { allPositionsQuery, type Position } from './queries'
-import { QuoteSource, SplitWarning } from './Quotes'
+import { ChooseListings, QuoteSource, SplitWarning } from './Quotes'
 import { markets, share, type Market } from './sums'
 
 function Share({ of }: { of: number }) {
   const { i18n } = useTranslation()
-  return <>{new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' }).format(of)}</>
+  return <>{written(new Intl.NumberFormat(i18n.language, { style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero' }).formatToParts(of))}</>
 }
 
-/** The value of a currency, its gain and what either lacks. */
-export function MarketFigures({ market: m, notes = true }: { market: Market; notes?: boolean }) {
+/** The value of a currency unless the curve says it, its gain and what either lacks. */
+function MarketFigures({ market: m, drawn }: { market: Market; drawn: boolean }) {
   const { t } = useTranslation()
+  // A missing price is said, curve or not.
+  const said = drawn && m.positions.some((p) => p.value)
+  if (said && m.gain === undefined && !m.unpriced && !m.withoutGain) return null
   return (
-    <div className="market">
-      <Money value={m.value} currency={m.currency} emphasis />
+    <Card className="market">
+      {!said && <MarketValue market={m} />}
       {m.gain !== undefined && (
         <p>
           {t('marketGain')} <Money value={m.gain} currency={m.currency} signed />
@@ -43,9 +49,9 @@ export function MarketFigures({ market: m, notes = true }: { market: Market; not
           )}
         </p>
       )}
-      {notes && m.unpriced > 0 && <p className="hint">{t('marketUnpriced', { count: m.unpriced })}</p>}
-      {notes && m.withoutGain > 0 && <p className="hint">{t('marketWithoutGain', { count: m.withoutGain })}</p>}
-    </div>
+      {m.unpriced > 0 && <p className="hint">{t('marketUnpriced', { count: m.unpriced })}</p>}
+      {m.withoutGain > 0 && <p className="hint">{t('marketWithoutGain', { count: m.withoutGain })}</p>}
+    </Card>
   )
 }
 
@@ -92,7 +98,7 @@ const columns: Column[] = [
     cell: (p, c) =>
       p.price && (
         <>
-          {`${decimalText(p.price, c.language, 2)} ${p.price_currency ?? p.currency}`}
+          {`${priceText(p.price, c.language)} ${p.price_currency ?? p.currency}`}
           <span className="hint">{[writtenDate(p.price_day!), p.old_price && c.oldPrice].filter(Boolean).join(' · ')}</span>
         </>
       ),
@@ -149,6 +155,7 @@ export function AllPositions() {
     setParams({ sort: next.key, dir: descending ? 'desc' : 'asc' }, { replace: true })
   }
   const list = query.data?.positions
+  const shown = markets(list ?? [])
   const context: Context = {
     language: i18n.language,
     accounts: new Map(accounts.data?.accounts.map((a) => [a.id, a.name])),
@@ -168,13 +175,13 @@ export function AllPositions() {
         <Pending queries={[query, accounts]} />
       ) : (
         <>
-          {!list.length && <p className="card">{t('noMarket')}</p>}
-          {markets(list).map((m) => (
+          {!shown.length && <p className="card">{t('noMarket')}</p>}
+          <ChooseListings positions={list.filter(editable)} said />
+          {shown.map((m) => (
             <section key={m.currency} aria-labelledby={`market-${m.currency}`}>
               <h2 id={`market-${m.currency}`}>{m.currency}</h2>
-              <Card>
-                <MarketFigures market={m} />
-              </Card>
+              <MarketCurve currency={m.currency}>{(drawn) => <MarketFigures market={m} drawn={drawn} />}</MarketCurve>
+              <Breakdown market={m} />
               {table ? (
                 <div className="card positions-table">
                   <table aria-labelledby={`market-${m.currency}`}>

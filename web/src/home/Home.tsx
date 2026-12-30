@@ -23,6 +23,7 @@ import { useWide } from '../ui/useWide'
 import { BudgetBlock } from './BudgetBlock'
 import { ProvisionLine } from './ProvisionLine'
 import { MarketBlock } from './MarketBlock'
+import { Markets } from './Markets'
 import { MonthCard } from './MonthCard'
 import { Situation } from './Situation'
 import { Expected } from './Expected'
@@ -126,10 +127,11 @@ export function Home() {
         )}
         {wide && <PensionLine data={accounts.data} />}
       </div>
-      {/* A column of its own on a computer. */}
-      {wide && !offline && (
+      {/* A column of its own on a computer; on a phone, after the budget. */}
+      {!offline && (
         <div className="home-col">
           <MarketBlock accounts={accounts.data.accounts} />
+          <Markets />
         </div>
       )}
       <div className="home-col">

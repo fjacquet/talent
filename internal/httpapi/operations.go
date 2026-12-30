@@ -281,6 +281,13 @@ func (a *api) netWorth(w http.ResponseWriter, r *http.Request) {
 	if query.Account, ok = queryID(w, r, "account"); !ok {
 		return
 	}
+	if q.Has("securities") {
+		if q.Get("securities") != "true" {
+			WriteProblem(w, http.StatusBadRequest, "invalid_request", "securities")
+			return
+		}
+		query.Securities = true
+	}
 	report, err := a.ledger.NetWorth(r.Context(), membership(r).who, query)
 	a.reply(w, http.StatusOK, report, err)
 }

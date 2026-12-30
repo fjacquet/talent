@@ -1,9 +1,11 @@
-// Under a curve: the highest and lowest of its values, and all of them in a table.
+// Under a curve: all of its values in a table, and the highest and lowest where the drawing does not say them.
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Money } from './Money'
 
-export function Figures({ title, column, currency, rows, day }: {
+export function Figures({ title, column, currency, rows, day, extremes }: {
+  /** Says the highest and lowest of the values. */
+  extremes?: boolean
   title: string
   /** The head of the column of values. */
   column: string
@@ -18,12 +20,16 @@ export function Figures({ title, column, currency, rows, day }: {
   const values = known.map(Number)
   return (
     <>
-      <p className="hint">
-        {t('highest')} <Money value={known[values.indexOf(Math.max(...values))]} currency={currency} />
-      </p>
-      <p className="hint">
-        {t('lowest')} <Money value={known[values.indexOf(Math.min(...values))]} currency={currency} />
-      </p>
+      {extremes && (
+        <>
+          <p className="hint">
+            {t('highest')} <Money value={known[values.indexOf(Math.max(...values))]} currency={currency} />
+          </p>
+          <p className="hint">
+            {t('lowest')} <Money value={known[values.indexOf(Math.min(...values))]} currency={currency} />
+          </p>
+        </>
+      )}
       <FiguresTable
         title={title}
         column={column}
