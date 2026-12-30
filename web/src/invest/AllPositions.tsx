@@ -17,6 +17,7 @@ import { useWide } from '../ui/useWide'
 import { averageText, decimalText, ownText } from './format'
 import { MarketCurve } from './MarketCurve'
 import { MarketValue } from './MarketValue'
+import { Breakdown } from './Breakdown'
 import { Row } from './Portfolio'
 import { allPositionsQuery, type Position } from './queries'
 import { QuoteSource, SplitWarning } from './Quotes'
@@ -179,6 +180,7 @@ export function AllPositions() {
             <section key={m.currency} aria-labelledby={`market-${m.currency}`}>
               <h2 id={`market-${m.currency}`}>{m.currency}</h2>
               <MarketCurve currency={m.currency}>{(drawn) => <MarketFigures market={m} drawn={drawn} />}</MarketCurve>
+              <Breakdown market={m} />
               {table ? (
                 <div className="card positions-table">
                   <table aria-labelledby={`market-${m.currency}`}>

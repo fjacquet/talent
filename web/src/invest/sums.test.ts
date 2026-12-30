@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Position } from './queries'
-import { markets, share } from './sums'
+import { gains, markets, share, shares } from './sums'
 
 const chf = (amount: string) => ({ amount, currency: 'CHF' })
 const usd = (amount: string) => ({ amount, currency: 'USD' })
@@ -75,5 +75,48 @@ describe('the move of a market', () => {
     expect(of([moving('a', '1.00', '0.00', '0.010000')]).moved).toBeUndefined()
     const other = { change: usd('5.00'), before: usd('10.00'), ratio: '0.500000', day: '2026-01-05' }
     expect(of([position('a', { value: chf('1.00'), move: other })])).toEqual({ moved: undefined, movers: [] })
+  })
+})
+
+describe('shares', () => {
+  const of = (list: Position[]) => shares(markets(list)[0]).map((s) => [s.position?.name ?? s.others, s.share])
+  const worth = (name: string, value: string) => position(name, { value: chf(value) })
+  it('is over the priced positions alone, the largest first', () => {
+    expect(of([worth('a', '25.00'), worth('b', '75.00'), worth('sold', '0.00'), position('c', {})])).toEqual([
+      ['b', 0.75],
+      ['a', 0.25],
+    ])
+  })
+  it('names ten and puts the others together, to one in all', () => {
+    const list = Array.from({ length: 13 }, (_, i) => worth(`p${i}`, `${100 - i}.00`))
+    const said = shares(markets(list)[0])
+    expect(said).toHaveLength(11)
+    expect(said[10]).toMatchObject({ others: 3 })
+    expect(said.reduce((total, s) => total + s.share, 0)).toBeCloseTo(1, 12)
+  })
+  it('is empty with nothing priced', () => {
+    expect(of([position('a', {})])).toEqual([])
+  })
+})
+
+describe('gains', () => {
+  const of = (list: Position[]) => gains(markets(list)[0]).map((g) => [g.position.name, g.ratio])
+  const gaining = (name: string, gain: string) => held(name, '100.00', '100.00', gain)
+  it('goes from the largest gain to the largest loss, on one scale', () => {
+    expect(of([gaining('a', '-40.00'), gaining('b', '20.00'), gaining('c', '0.00'), position('d', { value: chf('1.00') })])).toEqual([
+      ['b', 0.5],
+      ['c', 0],
+      ['a', -1],
+    ])
+  })
+  it('takes the largest loss as its scale when all lose, and none when nothing moved', () => {
+    expect(of([gaining('a', '-10.00'), gaining('b', '-5.00')])).toEqual([
+      ['b', -0.5],
+      ['a', -1],
+    ])
+    expect(of([gaining('a', '0.00')])).toEqual([['a', 0]])
+  })
+  it('is empty with nothing priced', () => {
+    expect(of([position('a', {})])).toEqual([])
   })
 })

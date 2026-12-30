@@ -56,3 +56,29 @@ export function markets(positions: Position[]): Market[] {
     .map(([currency, list]) => market(currency, list))
     .filter((m) => m.unpriced || !new D(m.value).isZero())
 }
+
+/** How many positions a chart of shares names: the others stand together. */
+const named = 10
+
+/** Each position's part of the value of its market, the largest first. */
+export function shares({ positions }: Market): { position?: Position; others?: number; share: number }[] {
+  // The positions come by size, those without a price last.
+  const priced = positions.filter((p) => p.value && !new D(p.value.amount).isZero())
+  const sum = (list: Position[]) => list.reduce((total, p) => total.plus(p.value!.amount), new D(0))
+  const total = sum(priced)
+  const of = (part: Position[]) => sum(part).div(total).toNumber()
+  const rest = priced.slice(named)
+  return [
+    ...priced.slice(0, named).map((position) => ({ position, share: of([position]) })),
+    ...(rest.length ? [{ others: rest.length, share: of(rest) }] : []),
+  ]
+}
+
+/** The known gains, the largest first, the largest loss last; ratio places each on one scale, from -1 to 1. */
+export function gains({ positions, currency }: Market) {
+  const list = positions
+    .flatMap((position) => (position.unrealised?.currency === currency ? [{ position, amount: new D(position.unrealised.amount) }] : []))
+    .sort((a, b) => b.amount.cmp(a.amount))
+  const most = list.reduce((max, g) => D.max(max, g.amount.abs()), new D(0))
+  return list.map(({ position, amount }) => ({ position, ratio: most.isZero() ? 0 : amount.div(most).toNumber() }))
+}

@@ -103,6 +103,11 @@ vous ne voyez que le solde n'y est pas, et les positions vendues non plus : une 
 disparaît. Sur ordinateur, c'est un tableau : touchez un titre de colonne pour trier, et encore pour
 inverser. Sans réseau, la page ne s'affiche pas.
 
+À partir de deux positions, deux cartes la complètent : **Répartition** donne la part de chacune dans la
+valeur (les dix plus grosses, les autres ensemble), **Gains** met les gains à droite de zéro et les pertes à
+gauche, sur la même échelle. Montants masqués, les parts restent et les barres des gains ne sont plus
+dessinées.
+
 ### Sur l'accueil
 
 Le bloc **Ma bourse** est sur l'[accueil](utiliser.md#laccueil), téléphone compris. Par devise : la valeur,

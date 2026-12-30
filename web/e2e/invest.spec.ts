@@ -198,6 +198,16 @@ test('securities: every account on one page, as rows on a phone and as a sorted 
   await expect(page.locator('.market')).toContainText(/\+21,4\s%/)
   await expect(page.getByText('Cours fournis par Yahoo Finance')).toHaveCount(0)
   await expect(page.getByRole('slider')).toHaveCount(1)
+  // 1300 of 1700 and the rest; 300 gained and nothing.
+  const shares = page.locator('.breakdown .card').first()
+  await expect(shares.getByRole('listitem')).toHaveText([/Fonds Exemple.*76,5\s%/, /Société Exemple.*23,5\s%/])
+  const gains = page.locator('.breakdown .card').last()
+  await expect(gains.getByRole('listitem')).toHaveText([/Fonds Exemple.*\+300,00/, /Société Exemple.*0,00/])
+  await expect(gains.locator('svg.bar')).toHaveCount(2)
+  await page.getByRole('button', { name: 'Masquer les montants' }).click()
+  await expect(gains.locator('svg.bar')).toHaveCount(0)
+  await expect(shares).toContainText(/76,5\s%/)
+  await page.getByRole('button', { name: 'Masquer les montants' }).click()
   await rows.first().click()
   await expect(title(page, 'Fonds Exemple')).toBeVisible()
 
