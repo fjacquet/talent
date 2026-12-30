@@ -11,7 +11,8 @@ beforeAll(async () => {
   await initI18n('fr')
 })
 
-const text = (html: string) => html.replace(/<[^>]*>/g, '').replace(/\s/g, ' ')
+// What stands between the tags: React escapes a « < » or « > » of a text or of an attribute.
+const text = (html: string) => Array.from(html.matchAll(/>([^<]+)/g), (m) => m[1]).join('').replace(/\s/g, ' ')
 
 describe('Money', () => {
   const render = (value: string, currency: string, signed?: boolean) =>

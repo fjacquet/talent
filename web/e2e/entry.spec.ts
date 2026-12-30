@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { account, call, categories, day, drawnPng, operation, spaceId, start } from './app'
 import { button, installed, keepNothing, expect, signIn, test, title, toScreen } from './fixtures'
+import { amount } from './amount'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
 
@@ -23,8 +24,6 @@ const save = (page: Page) => button(page, 'Enregistrer')
 const category = (page: Page, name: string) => page.getByRole('radio', { name, exact: true })
 const pick = (page: Page, name: string) => page.locator('.cats label').filter({ hasText: name }).click()
 const payee = (page: Page) => page.getByLabel('Chez qui ?')
-/** Amounts as read: any kind of space is a space. */
-const amount = (text: string) => new RegExp(text.replace(/[+.]/g, '\\$&').replace(/ /g, '\\s'))
 
 async function books(page: Page, server: Parameters<typeof start>[1]) {
   await start(page, server)

@@ -2,10 +2,10 @@
 // sharing, and a savings goal.
 import { accessible, account, call, categories, day, member, operation, share, spaceId, start } from './app'
 import { button, expect, test, title, toScreen } from './fixtures'
+import { amount } from './amount'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
 
-const amount = (text: string) => new RegExp(text.replace(/[+.()]/g, '\\$&').replace(/ /g, '\\s').replace(/’/g, '.'))
 /** A day of the month `back` months ago. */
 const monthsAgo = (back: number) => {
   const d = new Date()

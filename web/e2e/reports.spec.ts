@@ -3,11 +3,10 @@ import type { Page } from '@playwright/test'
 import { accessible, account, call, categories, day, member, operation, share, spaceId, start } from './app'
 import { expect, test, title, type Server } from './fixtures'
 import { shiftMonth } from '../src/lib/dateInput'
+import { amount } from './amount'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
 
-/** Amounts as read: any kind of space is a space, any apostrophe too. */
-const amount = (text: string) => new RegExp(text.replace(/[+.()]/g, '\\$&').replace(/ /g, '\\s').replace(/’/g, '.'))
 const report = (page: Page, currency: string) => page.locator('.report').filter({ has: page.getByRole('heading', { name: currency, exact: true }) })
 const line = (page: Page, name: string) => report(page, 'CHF').getByRole('link', { name: new RegExp(`^${name}`) })
 const summary = (page: Page) => page.locator('.summary')

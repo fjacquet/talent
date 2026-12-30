@@ -4,6 +4,7 @@
 import type { Page } from '@playwright/test'
 import { accessible, account, call, spaceId, start } from './app'
 import { button, expect, test, title } from './fixtures'
+import { amount } from './amount'
 
 test.use({ locale: 'fr-CH', serviceWorkers: 'block' })
 
@@ -22,7 +23,6 @@ async function check(page: Page, screen: string) {
 }
 
 const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10)
-const amount = (text: string) => new RegExp(text.replace(/[+.]/g, '\\$&').replace(/ /g, '\\s'))
 
 test('quotes: the listing is chosen once, the source is named, another currency is not converted', async ({ page, server, authenticator: _ }) => {
   test.setTimeout(240_000)

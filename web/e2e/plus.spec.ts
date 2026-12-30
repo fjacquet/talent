@@ -3,6 +3,7 @@
 import type { Page } from '@playwright/test'
 import { accessible, account, call, spaceId, start } from './app'
 import { button, expect, test, title } from './fixtures'
+import { amount } from './amount'
 
 test.use({ locale: 'fr-CH', serviceWorkers: 'block', viewport: { width: 390, height: 844 } })
 
@@ -13,8 +14,6 @@ async function check(page: Page, screen: string) {
   await page.setViewportSize({ width: 390, height: 844 })
   if (shots) await page.screenshot({ path: `${shots}/${screen}.png`, fullPage: true })
 }
-
-const amount = (text: string) => new RegExp(text.replace(/[+.]/g, '\\$&').replace(/ /g, '\\s'))
 
 async function source(page: Page) {
   const listing = { symbol: 'BTC-CHF', name: 'Bitcoin', exchange: 'CCC', currency: 'CHF', nature: 'crypto' }

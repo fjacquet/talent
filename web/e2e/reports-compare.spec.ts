@@ -2,10 +2,10 @@
 import type { Page } from '@playwright/test'
 import { accessible, account, call, categories, member, operation, share, spaceId, start } from './app'
 import { button, expect, test, title, type Server } from './fixtures'
+import { amount } from './amount'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
 
-const amount = (text: string) => new RegExp(text.replace(/[+.()]/g, '\\$&').replace(/ /g, '\\s').replace(/’/g, '.'))
 const shots = process.env.TALENT_SHOTS
 const card = (page: Page, currency: string) => page.locator('.report').filter({ has: page.getByRole('heading', { name: currency, exact: true }) })
 const row = (page: Page, name: string) => card(page, 'CHF').getByRole('row').filter({ has: page.getByRole('rowheader', { name, exact: true }) })

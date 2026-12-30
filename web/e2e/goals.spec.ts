@@ -1,10 +1,9 @@
 // Goals that share an account are divided by the person: no franc counts twice.
 import { accessible, account, spaceId, start } from './app'
 import { button, expect, test } from './fixtures'
+import { amount } from './amount'
 
 test.use({ locale: 'fr-CH', viewport: { width: 390, height: 844 } })
-
-const amount = (text: string) => new RegExp(text.replace(/ /g, '\\s').replace(/’/g, '.'))
 
 test('two goals on one account are divided, and what is left is taken in one press', async ({ page, server, authenticator: _ }) => {
   await start(page, server)
