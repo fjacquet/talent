@@ -9,6 +9,7 @@ import { sections } from '../accounts/arrange'
 import { Balance, Positions, Totals } from '../accounts/Balance'
 import { Below } from '../accounts/Minimum'
 import { PensionLine } from '../accounts/Pension'
+import { heldTotals } from '../accounts/total'
 import { accountsQuery, categoriesQuery } from '../api/queries'
 import { useSession } from '../auth/session'
 import { Estimate, NetworkLink, useOffline } from '../offline/Offline'
@@ -33,7 +34,7 @@ export function Check() {
   const named = groups.some((s) => s.group)
 
   return (
-    <Page title={t('navCheck')} head={data && <Totals totals={data.totals} outOfRange={data.totals_out_of_range} unpriced={data.unpriced} />}>
+    <Page title={t('navCheck')} head={data && <Totals totals={heldTotals(data)} outOfRange={data.totals_out_of_range} unpriced={data.unpriced} />}>
       {!data || !categories.data ? (
         <Pending queries={[accounts, categories]} />
       ) : data.accounts.length === 0 ? (

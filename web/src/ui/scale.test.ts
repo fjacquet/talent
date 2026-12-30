@@ -1,6 +1,6 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { carried } from './points'
-import { monthMarks, ticks } from './scale'
+import { moneyTick, monthMarks, ticks } from './scale'
 
 const days = (from: string, to: string) => carried([{ day: from, value: '1' }], from, to).map((p) => p.day)
 const marked = (from: string, to: string, most: number) => monthMarks(days(from, to), most).map((m) => m.day)
@@ -52,4 +52,12 @@ it('marks years beyond two years', () => {
   expect(monthMarks(days('2023-05-10', '2026-08-01'), 12)).toEqual(januaries)
   expect(marked('2015-05-10', '2026-08-01', 4)).toEqual(['2016-01-01', '2019-01-01', '2022-01-01', '2025-01-01'])
   expect(monthMarks(days('2024-01-01', '2026-01-01'), 12)[1]).toEqual({ day: '2024-04-01', label: 'month' })
+})
+
+it('writes the scale of amounts, and none while they are hidden', () => {
+  expect(moneyTick('en')!(20000)).toBe('20,000')
+  expect(moneyTick('en')!(0.0022)).toBe('0.0022')
+  vi.stubGlobal('document', { documentElement: { dataset: { amounts: 'hidden' } } })
+  expect(moneyTick('en')).toBeUndefined()
+  vi.unstubAllGlobals()
 })

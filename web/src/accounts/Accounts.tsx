@@ -18,6 +18,7 @@ import { AccountMark } from './AccountMark'
 import { arrangement, moved, sections } from './arrange'
 import { Balance, Positions, Totals } from './Balance'
 import { PensionLine } from './Pension'
+import { heldTotals } from './total'
 
 export function Accounts() {
   const { t } = useTranslation()
@@ -50,7 +51,7 @@ export function Accounts() {
           : []),
       ]
     : []
-  const head = data && <Totals totals={data.totals} outOfRange={data.totals_out_of_range} unpriced={data.unpriced} />
+  const head = data && <Totals totals={heldTotals(data)} outOfRange={data.totals_out_of_range} unpriced={data.unpriced} />
 
   return (
     <Page title={t('navAccounts')} head={head} actions={actions}>

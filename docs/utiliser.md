@@ -184,7 +184,10 @@ façon.
 - **Dessous, ce jour-là** : trois opérations au plus et **Voir les … opérations** (sous un cours, ce sont
   les mouvements du titre). Quand un point couvre
   plusieurs jours, la période est dite, par exemple « du 3 au 9 mars ».
-- **Tableau des chiffres** reprend les valeurs de la courbe (un cours donne son plus haut et son plus bas).
+- **Sur la courbe** : une échelle, les mois, et le plus haut et le plus bas de la période. Un cumul et un
+  graphique par mois les donnent dessous. Montants masqués, l'échelle, le plus haut et le plus bas le sont
+  aussi ; un cours reste affiché.
+- **Tableau des chiffres** reprend les valeurs de la courbe.
 
 Il faut deux jours connus pour tracer une ligne. Sans réseau, il n'y a pas de courbe. Là où l'on peut
 choisir le type de graphique (**Sankey** ou **Barres**, **Cumul** ou **Par mois**), l'appareil retient

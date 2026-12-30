@@ -876,15 +876,6 @@ h4 {
 }
 
 /* One figure a currency under the title: smaller than a single one. */
-.net-now .money.big {
-  font-size: 1.9rem;
-}
-
-.net-now .hint {
-  display: block;
-  color: var(--on-brand-soft);
-}
-
 .hero .money,
 .hero .out-of-range {
   white-space: normal;
@@ -1024,8 +1015,15 @@ h4 {
 }
 
 /* The large curve of a computer, on the green: figures of the day above, small. */
-.year:empty {
-  aspect-ratio: 320 / 185;
+.year {
+  container-type: inline-size;
+}
+
+/* Held while on its way: the height of the drawing, as Curve.tsx gives it, and of the two lines around it. */
+.year:empty::before {
+  content: '';
+  display: block;
+  height: calc(clamp(160px, 44cqi, 320px) + 2.65rem);
 }
 
 /* The day read and its value on one line, over the drawing. */
@@ -1069,6 +1067,10 @@ h4 {
 
 .situation .line-chart circle {
   fill: var(--accent);
+}
+
+.situation .line-chart stop {
+  stop-color: var(--accent);
 }
 
 .situation .line-chart .cursor {
@@ -3850,6 +3852,13 @@ fieldset.card.doubt.answered {
   overflow: visible;
 }
 
+/* The height that Curve.tsx draws for, held before it has measured: a list under it is come back to in place. */
+.curve > .line-chart {
+  aspect-ratio: 1 / 0.44;
+  min-height: 160px;
+  max-height: 320px;
+}
+
 .line-chart polyline {
   fill: none;
   stroke: var(--link);
@@ -3858,6 +3867,29 @@ fieldset.card.doubt.answered {
 
 .line-chart circle {
   fill: var(--link);
+}
+
+.line-chart stop {
+  stop-color: var(--link);
+}
+
+.line-chart .grid {
+  stroke: var(--line);
+}
+
+.line-chart text {
+  fill: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A halo of the card around the highest and lowest: read across a line or the grid. */
+.line-chart .peak {
+  fill: var(--text);
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--card);
+  stroke-width: 4;
 }
 
 /* Hollow: told from a purchase without its colour. */
