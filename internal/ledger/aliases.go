@@ -56,18 +56,15 @@ type (
 	UndoPreview     = entries.UndoPreview
 	Nullable[T any] = entries.Nullable[T]
 
-	Budget         = budgets.Budget
-	BudgetInput    = budgets.BudgetInput
-	BudgetPatch    = budgets.BudgetPatch
-	BudgetProposal = budgets.BudgetProposal
-	GoalBook       = budgets.GoalBook
-	GoalInput      = budgets.GoalInput
-	LineAmount     = budgets.LineAmount
-	LineAmounts    = budgets.LineAmounts
-	LineInput      = budgets.LineInput
-	LinePatch      = budgets.LinePatch
-	Payment        = budgets.Payment
-	RunningQuery   = budgets.RunningQuery
+	Budget       = budgets.Budget
+	BudgetInput  = budgets.BudgetInput
+	BudgetPatch  = budgets.BudgetPatch
+	GoalBook     = budgets.GoalBook
+	GoalInput    = budgets.GoalInput
+	LineInput    = budgets.LineInput
+	LinePatch    = budgets.LinePatch
+	Payment      = budgets.Payment
+	RunningQuery = budgets.RunningQuery
 )
 
 // Set gives a field of a patch a value; nil clears it.
