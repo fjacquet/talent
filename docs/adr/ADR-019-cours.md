@@ -19,12 +19,21 @@ sans titres. Le serveur demande ces trois symboles fixes, listés dans un fichie
 une fois par jour et par indice pour toutes les familles, et une fois de plus après un redémarrage. Les
 clôtures restent en mémoire, sans table. `TALENT_QUOTES=off` arrête aussi ces demandes.
 
-Le 30 décembre 2026 aussi : pour un titre détenu qui a un ISIN et pas de cotation, le serveur la choisit
-quand il n'y a pas de doute, pour que son cours se mette à jour. L'ISIN part alors sans qu'on appuie sur
-un bouton, avec la date d'un prix connu, à l'ouverture des positions par une personne qui peut modifier le
-compte. La cotation retenue est dans la monnaie du titre et son cours de ce jour-là est à 5 % au plus de
-ce prix, sans division depuis. Dans le doute, rien : une mauvaise cotation fausse le patrimoine, et une
-autre monnaie déplacerait la valeur vers un autre total. Jamais sur le seul symbole.
+Le 30 décembre 2026 aussi : pour un titre détenu qui a un ISIN et pas de cotation, le serveur la choisit,
+pour que son cours se mette à jour. L'ISIN part alors sans qu'on appuie sur un bouton, avec la date d'un
+prix connu, à l'ouverture des positions par une personne qui peut modifier le compte. Il retient, dans
+l'ordre : une cotation dans la monnaie du titre dont le cours de ce jour-là est à 5 % au plus de ce prix ;
+sinon la première que donne la recherche par ISIN, quelle que soit sa monnaie. Une mauvaise cotation
+fausse le patrimoine : un symbole deviné n'est retenu que si le cours concorde. Rien si la nature diffère
+ou si une division est en doute, et un choix fait par une personne n'est jamais changé.
+
+La recherche par ISIN ne donne qu'une cotation, souvent à Londres, alors qu'un même fonds peut être coté à
+Zurich en francs sous la même racine. Pour un titre en francs sans réponse en francs, le serveur essaie
+donc la racine suivie de `.SW`. La racine seule ne prouve rien (deux fonds différents peuvent la
+partager) : d'où le contrôle du cours. Le dialogue « Choisir la cotation » la propose aussi.
+
+La première version de cette règle, le même jour, ne choisissait jamais une autre monnaie. Elle est
+remplacée : le cours et la monnaie vrais sont montrés et comptés tels quels, sans aucune conversion.
 
 ## Conséquences
 

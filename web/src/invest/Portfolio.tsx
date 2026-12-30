@@ -91,6 +91,8 @@ export function Row({ position: p, account }: { position: Position; account?: st
           `${ownText(p.quantity, i18n.language)} ${p.symbol}`,
           p.price && `${priceText(p.price, i18n.language)} ${p.price_currency ?? p.currency}, ${writtenDate(p.price_day!)}`,
           p.old_price && t('oldPrice'),
+          // A price in another currency than the cost: why no gain is shown.
+          p.price_currency && p.cost && t('twoCurrencies', { cost: p.cost.currency, price: p.price_currency }),
         ]
           .filter(Boolean)
           .join(' · ')}

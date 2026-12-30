@@ -83,7 +83,9 @@ après un redémarrage. Seuls partent le symbole de l'indice (trois symboles fix
 Pour un titre détenu qui a un ISIN mais pas de cotation, **son ISIN part sans qu'on appuie sur un
 bouton**, pour [choisir sa cotation](titres.md#les-cours-automatiques) : quand une personne qui a le droit
 « Édition » sur le compte ouvre les positions, au plus une fois par jour et par position (et de nouveau
-après un redémarrage), avec la date d'un prix connu. **Pas de cours pour ce titre** l'arrête.
+après un redémarrage), avec la date d'un prix connu. **Pas de cours pour ce titre** l'arrête. Pour un titre
+en francs sans réponse en francs, le serveur demande aussi le même code à la bourse suisse (suivi de `.SW`),
+de lui-même comme dans « Choisir la cotation ».
 
 Pour les autres titres, rien ne part avant qu'une personne cherche une cotation : en ajoutant un
 titre à un compte, ou sur la page d'un titre. Partent alors le texte cherché (un symbole ou un ISIN, celui du titre

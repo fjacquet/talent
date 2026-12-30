@@ -212,6 +212,7 @@ export function AllPositions() {
                                       </span>
                                     ),
                                 )}
+                                {p.price_currency && p.cost && <p className="hint">{t('twoCurrencies', { cost: p.cost.currency, price: p.price_currency })}</p>}
                                 <SplitWarning position={p} editable={editable(p)} />
                               </th>
                             ) : (

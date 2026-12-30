@@ -167,17 +167,26 @@ plus une fois par jour et par position, et seulement pour les titres détenus (l
 jour. Un titre ajouté par son symbole a déjà sa cotation.
 
 Pour un titre détenu qui a un ISIN mais pas de cotation (importé d'un relevé, par exemple), Talent la
-choisit **de lui-même quand il n'y a pas de doute**. Quand une personne qui a le droit « Édition » ouvre
-les positions, il envoie l'ISIN à Yahoo Finance, au plus une fois par jour et par position (et de nouveau
-après un redémarrage). Il retient la première cotation, dans la monnaie du titre, dont le cours au jour
-d'un prix connu (le dernier achat ou la dernière vente, sinon le dernier cours saisi ou venu d'un fichier)
-s'en écarte de 5 % au plus. Sans prix connu, sans cotation qui convienne, ou si une division est venue
-depuis, rien n'est choisi. Le choix paraît dans l'historique sous le nom de cette personne, et **Changer**
-le corrige.
+choisit **de lui-même**. Quand une personne qui a le droit « Édition » ouvre les positions, il envoie
+l'ISIN à Yahoo Finance, au plus une fois par jour et par position (et de nouveau après un redémarrage).
+Il retient, dans cet ordre :
+
+1. une cotation dans la monnaie du titre, dont le cours au jour d'un prix connu (le dernier achat ou la
+   dernière vente, sinon le dernier cours saisi ou venu d'un fichier) s'en écarte de 5 % au plus. Pour un
+   titre en francs sans cotation en francs parmi les réponses, il essaie aussi la bourse suisse (le même
+   code suivi de `.SW`) : ce code n'est qu'une supposition, retenue seulement si le cours concorde ;
+2. sinon la première cotation que donne la recherche par l'ISIN, **quelle que soit sa monnaie** : l'ISIN
+   prouve que c'est le même titre, et son cours et sa monnaie sont comptés tels quels, sans conversion.
+
+Sans prix connu, sans réponse, si la nature diffère (titre ou crypto) ou si une division est venue depuis,
+rien n'est choisi. Le choix paraît dans l'historique sous le nom de cette personne, et **Changer** le
+corrige. Une cotation choisie par une personne n'est jamais changée.
 
 Pour les autres, une fois par position : sur la page du titre, **Choisir la cotation**. Talent cherche par
 l'ISIN, sinon par le symbole, et montre pour chaque cotation son nom, sa place, sa monnaie et son
-dernier cours ; celle de la monnaie du compte vient en premier. Comparez avec le prix de votre dernier
+dernier cours ; celle de la monnaie du compte vient en premier. Pour un titre en francs cherché par
+l'ISIN, sans réponse en francs, il propose aussi celle de la bourse suisse (`.SW`) : comparez son cours,
+car le même code peut désigner un autre fonds. Comparez avec le prix de votre dernier
 mouvement, puis touchez la bonne. Si rien ne convient, saisissez le symbole tel que Yahoo Finance
 l'écrit (par exemple `NESN.SW` ou `BTC-USD`). **Changer** corrige un mauvais choix, et **Pas de cours
 pour ce titre** arrête les demandes. Ce choix demande le droit « Édition ». Quand plusieurs titres d'un
@@ -188,7 +197,8 @@ l'autre : un geste par titre, avec **Passer** et **Arrêter**.
   cours remontent au premier mouvement ; ensuite, seuls les jours manquants sont demandés.
 - Un cours saisi ou venu d'un fichier l'emporte sur le cours automatique du même jour.
 - Le cours garde la monnaie de sa cotation : la valeur est dans cette monnaie, **sans conversion**. Si
-  le coût est dans une autre, la page montre les deux sans calculer de gain. Les cours en pence sont
+  le coût est dans une autre, la page du titre et les listes montrent les deux et disent qu'aucun gain
+  n'est calculé. Les cours en pence sont
   ramenés en livres.
 - Quand Yahoo Finance annonce une division qu'aucun mouvement ne dit, la page du titre et celle du
   compte l'affichent (« Yahoo Finance annonce une division 4 pour 1 le 5 mars ») : la valeur peut être

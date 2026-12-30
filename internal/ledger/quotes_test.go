@@ -461,6 +461,40 @@ func TestSuggestQuotes(t *testing.T) {
 	}
 }
 
+// The listing on the Swiss exchange that the search by ISIN leaves out is offered too, first.
+func TestSuggestQuotesTriesTheSwissExchange(t *testing.T) {
+	base, h := investBook(t)
+	f := &fakeSource{found: map[string][]string{"CH0000000001": {"INV.L"}, "SMPL": {"SMPL.L"}},
+		listings: map[string]quotes.History{
+			"INV.L":   listing("INV.L", "USD", "2026-04-14", "8"),
+			"INV.SW":  listing("INV.SW", "CHF", "2026-04-14", "7"),
+			"SMPL.L":  listing("SMPL.L", "GBP", "2026-04-14", "2"),
+			"SMPL.SW": listing("SMPL.SW", "CHF", "2026-04-14", "3"),
+		}}
+	b := base.quotesFrom(f, today)
+	suggest := func() ([]string, []string) {
+		t.Helper()
+		out, err := b.SuggestQuotes(ctx, b.Alice, h.ID, "")
+		b.must(err)
+		return symbols(out.Candidates), f.take()
+	}
+	// Not for a search by symbol: the root is proven by the ISIN alone.
+	if got, asked := suggest(); !slices.Equal(got, []string{"SMPL.L"}) || !slices.Equal(asked, []string{"SMPL.L 2026-04-01", "search SMPL"}) {
+		t.Fatalf("%v, asked %v", got, asked)
+	}
+	_, err := b.UpdateHolding(ctx, b.Alice, h.ID, ledger.HoldingPatch{ISIN: ref("CH0000000001")})
+	b.must(err)
+	if got, asked := suggest(); !slices.Equal(got, []string{"INV.SW", "INV.L"}) ||
+		!slices.Equal(asked, []string{"INV.L 2026-04-01", "INV.SW 2026-04-01", "search CH0000000001"}) {
+		t.Fatalf("%v, asked %v", got, asked)
+	}
+	// In another currency than the francs, it is not offered.
+	f.listings["INV.SW"] = listing("INV.SW", "USD", "2026-04-14", "7")
+	if got, _ := suggest(); !slices.Equal(got, []string{"INV.L"}) {
+		t.Fatalf("%v", got)
+	}
+}
+
 func TestQuotesOff(t *testing.T) {
 	base, h := investBook(t)
 	b := base.at(today)
