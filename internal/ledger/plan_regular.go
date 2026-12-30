@@ -5,15 +5,10 @@ package ledger
 // is stored.
 
 import (
-	"cmp"
 	"context"
-	"maps"
-	"slices"
-	"strings"
 	"time"
 	"uuid"
 
-	"github.com/cockroachdb/apd/v3"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -57,112 +52,6 @@ type paid struct {
 	id     uuid.UUID
 	on     Date
 	amount money.Money
-}
-
-// near reports that a is within 25 % of b.
-func near(a, b money.Money) bool {
-	var gap, margin apd.Decimal
-	if _, err := exact.Sub(&gap, &a.Amount, &b.Amount); err != nil {
-		return false
-	}
-	if _, err := exact.Mul(&margin, &b.Amount, apd.New(25, -2)); err != nil {
-		return false
-	}
-	return gap.Abs(&gap).Cmp(&margin) <= 0
-}
-
-// findRegular decides which of the payments to one payee from one account, oldest first, come back.
-// They are told apart by their amounts first: each joins the chain whose last amount is the closest.
-func findRegular(list []paid, today Date) (out []Regular, err error) {
-	var chains [][]paid
-	for _, p := range list {
-		best := -1
-		var closest apd.Decimal
-		for i, c := range chains {
-			// Two payments of one day are two things: the premiums of two people at one insurer.
-			last := c[len(c)-1].amount
-			if c[len(c)-1].on == p.on || !near(p.amount, last) {
-				continue
-			}
-			var gap apd.Decimal
-			if _, err := exact.Sub(&gap, &p.amount.Amount, &last.Amount); err != nil {
-				return nil, err
-			}
-			if gap.Abs(&gap); best < 0 || gap.Cmp(&closest) < 0 {
-				best, closest = i, gap
-			}
-		}
-		if best < 0 {
-			chains = append(chains, []paid{p})
-		} else {
-			chains[best] = append(chains[best], p)
-		}
-	}
-	for _, chain := range chains {
-		for _, r := range rhythms {
-			// The end of the chain that keeps this step: what came before a pause does not count.
-			from := len(chain) - 1
-			for from > 0 {
-				if d := daysApart(chain[from-1].on, chain[from].on); d < r.from || d > r.to {
-					break
-				}
-				from--
-			}
-			run := chain[from:]
-			if len(run) < r.fewest || amongOthers(list, run) {
-				continue
-			}
-			last := run[len(run)-1]
-			on, err := time.Parse(time.DateOnly, string(last.on))
-			if err != nil {
-				return nil, err
-			}
-			after := func(steps int) Date {
-				return Date(Rule{Every: r.months, Unit: "month"}.nth(on, steps).Format(time.DateOnly))
-			}
-			// Two steps without a payment: it has stopped.
-			if today > after(2) {
-				continue
-			}
-			x := Regular{Operation: last.id, Every: r.months, Last: last.amount, LastOn: last.on, Next: after(1)}
-			x.Missing = today > addDays(x.Next, missingAfter)
-			if before := run[len(run)-2].amount; last.amount.Amount.Cmp(&before.Amount) > 0 {
-				x.Before = &before
-			}
-			if x.Yearly, err = times(last.amount, int64(12/r.months), 1); err != nil {
-				return nil, err
-			}
-			out = append(out, x)
-		}
-	}
-	return out, nil
-}
-
-// amongOthers reports that, while run lasted, the payee was also paid about the same outside it: a
-// shop visited often, where a few visits are a month apart by chance. What is paid on the same days as run
-// goes along with it.
-func amongOthers(list, run []paid) bool {
-	in := map[uuid.UUID]bool{}
-	for _, p := range run {
-		in[p.id] = true
-	}
-	return slices.ContainsFunc(list, func(p paid) bool {
-		return !in[p.id] && p.on >= run[0].on && p.on <= run[len(run)-1].on &&
-			!slices.ContainsFunc(run, func(q paid) bool { return q.on == p.on }) &&
-			slices.ContainsFunc(run, func(q paid) bool { return near(p.amount, q.amount) })
-	})
-}
-
-// times is m multiplied by num/den, rounded to its currency.
-func times(m money.Money, num, den int64) (money.Money, error) {
-	var x apd.Decimal
-	if _, err := exact.Mul(&x, &m.Amount, apd.New(num, 0)); err != nil {
-		return money.Money{}, err
-	}
-	if _, err := exact.Quo(&x, &x, apd.New(den, 0)); err != nil {
-		return money.Money{}, err
-	}
-	return money.Round(x, m.Currency)
 }
 
 // regulars lists the payments of the accounts the caller reads that come back, are not in a schedule
@@ -231,31 +120,7 @@ func (s *Service) regulars(ctx context.Context, tx pgx.Tx, today time.Time) ([]R
 	if err != nil {
 		return nil, err
 	}
-	day := Date(today.Format(time.DateOnly))
-	out := []Regular{}
-	for key, all := range payments {
-		if ignored[key] {
-			continue
-		}
-		found, err := findRegular(all, day)
-		if err != nil {
-			return nil, err
-		}
-		for _, r := range found {
-			r.Account, r.Payee, r.Name = key[0], key[1], names[key[1]]
-			signed := r.Last.Neg()
-			last := past{account: r.Account, payee: &r.Payee, amount: signed.Amount}
-			if scheduled[r.Operation] || slices.ContainsFunc(running, last.is) {
-				continue
-			}
-			out = append(out, r)
-		}
-	}
-	slices.SortFunc(out, func(a, b Regular) int {
-		return cmp.Or(cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), a.Account.Compare(b.Account),
-			a.Last.Amount.Cmp(&b.Last.Amount), a.Operation.Compare(b.Operation))
-	})
-	return out, nil
+	return proposed(payments, names, scheduled, ignored, running, Date(today.Format(time.DateOnly)))
 }
 
 // perYear is how many times a year a rule of each unit comes, every 1.
@@ -272,42 +137,12 @@ func (s *Service) Regulars(ctx context.Context, who store.Who) (out RegularBook,
 		if out.Regulars, err = s.regulars(ctx, tx, today); err != nil {
 			return err
 		}
-		totals := map[string]money.Money{}
-		add := func(m money.Money) error {
-			if sum, ok := totals[m.Currency]; ok {
-				if m, err = sum.Add(m); err != nil {
-					return err
-				}
-			}
-			totals[m.Currency] = m
-			return nil
-		}
-		for _, r := range out.Regulars {
-			if err := add(r.Yearly); err != nil {
-				return err
-			}
-		}
 		series, err := s.loadSeries(ctx, tx, uuid.Nil())
 		if err != nil {
 			return err
 		}
-		day := Date(today.Format(time.DateOnly))
-		for _, se := range series {
-			if se.To != nil || se.Template.Amount.Amount.Sign() >= 0 || se.Rule.ended(day) {
-				continue
-			}
-			year, err := times(se.Template.Amount.Neg(), perYear[se.Rule.Unit], int64(se.Rule.Every))
-			if err != nil {
-				return err
-			}
-			if err := add(year); err != nil {
-				return err
-			}
-		}
-		for _, currency := range slices.Sorted(maps.Keys(totals)) {
-			out.Yearly = append(out.Yearly, totals[currency])
-		}
-		return nil
+		out.Yearly, err = yearly(out.Regulars, series, Date(today.Format(time.DateOnly)))
+		return err
 	})
 	return out, err
 }
