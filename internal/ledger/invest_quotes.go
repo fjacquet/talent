@@ -78,7 +78,8 @@ type SplitFact struct {
 }
 
 // SplitFactsTx reads those the caller reads that match condition, per holding, oldest first; it filters by
-// what the caller reads itself.
+// what the caller reads itself. condition is SQL of the program, never of a request, joined by AND: an OR in
+// it must be inside parentheses.
 func (s *Service) SplitFactsTx(ctx context.Context, tx pgx.Tx, condition string, of any) (map[uuid.UUID][]SplitFact, error) {
 	rows, err := tx.Query(ctx, "SELECT p.holding_id, p.day::text, trim_scale(p.numerator)::text, trim_scale(p.denominator)::text,"+
 		" p.dismissed, m.trade, m.entered_day::text, m.counts::text FROM quote_split p"+

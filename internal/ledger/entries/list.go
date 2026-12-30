@@ -87,7 +87,8 @@ type where struct {
 	Args []any
 }
 
-// Add appends a condition in which ? stands for v.
+// Add appends a condition in which ? stands for v. condition is SQL of the program, never of a request, joined
+// by AND: an OR in it must be inside parentheses.
 func (w *where) Add(condition string, v any) {
 	w.Args = append(w.Args, v)
 	w.SQL.WriteString(" AND " + strings.ReplaceAll(condition, "?", "$"+strconv.Itoa(len(w.Args))))

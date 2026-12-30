@@ -714,8 +714,8 @@ type LoanDue struct {
 	Day     terms.Date `json:"day"`
 }
 
-// LoansDueTx says it of the open loans among accounts. It asks for no level: Todo passes it the accounts that
-// the caller may edit, and one out of sight is not found.
+// LoansDueTx says it of the open loans among accounts. It asks for no level: the caller must pass only
+// accounts that it may edit.
 func (s *Service) LoansDueTx(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID, today terms.Date) ([]LoanDue, error) {
 	out := []LoanDue{}
 	rows, err := tx.Query(ctx, `SELECT a.id FROM account a JOIN loan l ON l.space_id = a.space_id AND l.account_id = a.id

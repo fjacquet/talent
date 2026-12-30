@@ -642,7 +642,7 @@ func importBalances(ctx context.Context, tx pgx.Tx, d *importDraft) ([]ImportBal
 
 // ImportOfTx is the standing import that made the action seq, with the openings it moved; nil when the action
 // is not an import. An import is seen by its author only, as is their undo. It checks no right on accounts:
-// CheckImportTx does.
+// CheckImportTx looks at them, and its verdict must be heeded.
 func ImportOfTx(ctx context.Context, tx pgx.Tx, seq int64) (id *uuid.UUID, moved []accounts.MovedOpening, err error) {
 	var found uuid.UUID
 	err = tx.QueryRow(ctx, "SELECT id FROM import WHERE space_id = "+base.CurSpace+" AND seq = $1 AND state = 'done'", seq).Scan(&found)
