@@ -1,0 +1,151 @@
+package ledger
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"unicode/utf8"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/store"
+	"github.com/fjacquet/talent/statement"
+	"github.com/jackc/pgx/v5"
+)
+
+// The category that a bank's text calls for, from the known names and words of the family (ADR-012).
+
+type knownRule struct {
+	kind, sense, label, written, categorySense string
+	category                                   uuid.UUID
+}
+
+type inSense struct{ sense, name string }
+
+// votes counts the known names by category.
+type votes map[uuid.UUID]int
+
+// winner is the category of at least percent of the names, when there are least of them.
+func (v votes) winner(least, percent int) *uuid.UUID {
+	all := 0
+	for _, n := range v {
+		all += n
+	}
+	for id, n := range v {
+		if all >= least && n*100 >= percent*all {
+			return &id
+		}
+	}
+	return nil
+}
+
+type knownNames struct {
+	exact    map[inSense]uuid.UUID
+	cleaned  map[inSense]votes
+	families map[inSense]votes // by the words that names begin with
+	words    []knownRule       // the first one found counts
+}
+
+// beginnings are the first words of a name, then one less each time. One that says nothing, an article or
+// a letter, names no family.
+func beginnings(name string) (list []string) {
+	words := strings.Fields(name)
+	for n := len(words); n > 0; n-- {
+		if slices.ContainsFunc(words[:n], func(w string) bool { return utf8.RuneCountInString(w) > 2 && !particles[w] }) {
+			list = append(list, strings.Join(words[:n], " "))
+		}
+	}
+	return list
+}
+
+func cleanKey(text string) string { return labelKey(statement.Alike(text)) }
+
+func newKnownNames(rules []knownRule) *knownNames {
+	k := &knownNames{map[inSense]uuid.UUID{}, map[inSense]votes{}, map[inSense]votes{}, nil}
+	vote := func(in map[inSense]votes, key inSense, category uuid.UUID) {
+		if in[key] == nil {
+			in[key] = votes{}
+		}
+		in[key][category]++
+	}
+	for _, r := range rules {
+		if r.kind == "word" {
+			k.words = append(k.words, r)
+			continue
+		}
+		k.exact[inSense{r.sense, r.label}] = r.category
+		name := cleanKey(r.written)
+		vote(k.cleaned, inSense{r.sense, name}, r.category)
+		for _, b := range beginnings(name) {
+			vote(k.families, inSense{r.sense, b}, r.category)
+		}
+	}
+	return k
+}
+
+// guess looks for the whole text among the known names, then for the names that read the same once
+// cleaned, then for the family of names that begin alike, then for a known word. Of two texts, the first
+// decides within a step.
+func (k *knownNames) guess(sense string, texts ...string) *uuid.UUID {
+	for _, text := range texts {
+		if id, ok := k.exact[inSense{sense, labelKey(text)}]; ok {
+			return &id
+		}
+	}
+	for _, text := range texts {
+		if id := k.cleaned[inSense{sense, cleanKey(text)}].winner(1, 100); id != nil {
+			return id
+		}
+	}
+	for _, text := range texts {
+		for _, b := range beginnings(cleanKey(text)) {
+			if id := k.families[inSense{sense, b}].winner(3, 90); id != nil {
+				return id
+			}
+		}
+	}
+	for _, text := range texts {
+		// Zurich is an insurance, and a town.
+		spaced := " " + labelKey(statement.WithoutTown(strings.TrimSpace(text))) + " "
+		for _, w := range k.words {
+			if (w.categorySense == sense || w.categorySense == "both") && strings.Contains(spaced, " "+w.label+" ") {
+				return &w.category
+			}
+		}
+	}
+	return nil
+}
+
+func loadKnown(ctx context.Context, tx pgx.Tx) (*knownNames, error) {
+	rows, err := tx.Query(ctx, `SELECT k.kind, k.sense, k.label, k.written, c.sense, k.category_id
+		FROM known_label k JOIN category c ON c.space_id = k.space_id AND c.id = k.category_id
+		WHERE k.space_id = `+curSpace+` ORDER BY k.position, k.label`)
+	if err != nil {
+		return nil, err
+	}
+	rules, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (r knownRule, err error) {
+		err = row.Scan(&r.kind, &r.sense, &r.label, &r.written, &r.categorySense, &r.category)
+		return r, err
+	})
+	return newKnownNames(rules), err
+}
+
+// Guess is the category that a text calls for, in each direction.
+type Guess struct {
+	Expense *uuid.UUID `json:"expense,omitempty"`
+	Income  *uuid.UUID `json:"income,omitempty"`
+}
+
+// GuessCategory says what the known names and words make of a text.
+func (s *Service) GuessCategory(ctx context.Context, who store.Who, text string) (g Guess, err error) {
+	if !searchable(text) {
+		return g, invalid("prefix")
+	}
+	err = s.read(ctx, who, func(tx pgx.Tx) error {
+		known, err := loadKnown(ctx, tx)
+		if err == nil {
+			g = Guess{known.guess("expense", text), known.guess("income", text)}
+		}
+		return err
+	})
+	return g, err
+}

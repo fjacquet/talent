@@ -79,7 +79,7 @@ func parseCamtCSV(b *builder, data []byte) error {
 		}
 		row := Row{
 			Line: rec.line, BookedOn: date, ValueOn: value, Amount: amount, Currency: cur,
-			Payee: CleanPayee(name), Text: text,
+			Payee: CleanPayee(name), Named: unsaid(name, text), Text: text,
 		}
 		// The reference of the bank, which its own camt.053 file gives too. "Reference" may name a whole
 		// message, so it identifies nothing.

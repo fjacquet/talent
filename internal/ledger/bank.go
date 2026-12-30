@@ -30,11 +30,14 @@ type LinkedLine struct {
 	Text   string      `json:"text"`
 }
 
+// bankSaid is the text of a bank line, after the name that the file gives apart when the text lacks it.
+const bankSaid = `CASE WHEN strpos(regexp_replace(lower(l.text), '\s+', ' ', 'g'), lower(coalesce(l.payee, ''))) > 0 THEN l.text ELSE l.payee || ' · ' || l.text END`
+
 // bankText is what the lines linked to the operation say, the first of them above all, or nil.
 func bankText(ctx context.Context, tx pgx.Tx, o Operation) (*BankText, error) {
 	operation := o.ID
 	var out BankText
-	err := tx.QueryRow(ctx, `SELECT l.text, coalesce(i.file_name, ''), coalesce(i.done_at::date::text, '')
+	err := tx.QueryRow(ctx, `SELECT `+bankSaid+`, coalesce(i.file_name, ''), coalesce(i.done_at::date::text, '')
 		FROM allocation a
 		JOIN bank_line l ON l.space_id = a.space_id AND l.id = a.line_id
 		LEFT JOIN import i ON i.space_id = l.space_id AND i.id = l.import_id
@@ -61,7 +64,7 @@ func bankText(ctx context.Context, tx pgx.Tx, o Operation) (*BankText, error) {
 
 // linkedLines are the bank lines on each of the operations, which all hold the currency, oldest first.
 func linkedLines(ctx context.Context, tx pgx.Tx, operations []uuid.UUID, currency string) (map[uuid.UUID][]LinkedLine, error) {
-	rows, err := tx.Query(ctx, `SELECT a.operation_id, l.id, coalesce(l.booked_on, l.operated_on, l.value_on)::text, a.amount::text, l.amount::text, l.text
+	rows, err := tx.Query(ctx, `SELECT a.operation_id, l.id, coalesce(l.booked_on, l.operated_on, l.value_on)::text, a.amount::text, l.amount::text, `+bankSaid+`
 		FROM allocation a JOIN bank_line l ON l.space_id = a.space_id AND l.id = a.line_id
 		WHERE a.space_id = `+curSpace+` AND a.operation_id = ANY($1) ORDER BY 3, l.id`, operations)
 	if err != nil {

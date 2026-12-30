@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/csv"
 	"encoding/hex"
 	"errors"
@@ -73,7 +74,9 @@ type Row struct {
 	Kind                          string           // "", "exchange", "transfer"
 	// Merchant is the name of the shop that a card paid, only where the file itself says so; else "".
 	// It alone may be shown to an AI service.
-	Merchant string    `json:",omitempty"`
+	Merchant string `json:",omitempty"`
+	// Named is the party as the file writes it, where Payee is cleaned and Text does not say it.
+	Named    string    `json:",omitempty"`
 	At       string    // RFC 3339 without zone, when the file gives a time
 	Pending  string    // not empty: not booked, with why
 	Parts    []Part    // a grouped entry: at least two, their sum is Amount
@@ -302,7 +305,35 @@ var (
 	cardMask      = regexp.MustCompile(`(?i)\s*(\d{4,6})?(X{4,}|\*{4,})[\s-]*\d{0,4}\b`)
 	// a shop or terminal number after a name, with the town that may follow it
 	shopNumber = regexp.MustCompile(`^(.*\p{L}{2}.*?)(?:-\d{2,}|\s+\d{4,})(?:[\s,]+[\p{L}. -]+)?$`)
+	// the same where more may be lost: names are compared by it, never written
+	anyNumber = regexp.MustCompile(`^(.*?\p{L}{2}.*?)(?:-\d{2,}|\s+\d{4,})\b.*$`)
+	// The town and the country that a card payment writes after the name. A closed list: SA, AG, CO, SE and LI are
+	// countries too, but far more often the end of a company or of a person.
+	townCountry = regexp.MustCompile(`(?i)^(.*\S)\s*,[^,]*\s(?:AT|BE|CA|CH|CY|CZ|DE|DK|ES|FR|GB|GR|HK|IE|IT|LU|NL|PL|PT|US)$`)
+
+	//go:embed intermediaries.txt
+	intermediaryNames string
+	intermediary      = starred(intermediaryNames)
 )
+
+// starred finds one of the names of a list, a line each, and the star after it, before a name: a number is none.
+func starred(list string) *regexp.Regexp {
+	var names []string
+	for line := range strings.Lines(list) {
+		if line = strings.TrimSpace(line); line != "" && line[0] != '#' {
+			names = append(names, regexp.QuoteMeta(line))
+		}
+	}
+	return regexp.MustCompile(`(?i)^(?:` + strings.Join(names, "|") + `)\s*\*\s*(\S*\p{L}.*)$`)
+}
+
+// WithoutTown leaves out the ", town country" at the end of a bank's text.
+func WithoutTown(text string) string {
+	if m := townCountry.FindStringSubmatch(text); m != nil {
+		return m[1]
+	}
+	return text
+}
 
 // shopName is Merchant of a card payment whose shop the file names apart, as the file gives it: who reads
 // it counts its words before any cleaning. TWINT pays persons as well.
@@ -313,6 +344,24 @@ func shopName(name string, texts ...string) string {
 	return strings.TrimSpace(name)
 }
 
+// unsaid is the name that a file gives apart, unless its text holds it.
+func unsaid(name, text string) string {
+	if strings.Contains(strings.ToLower(text), strings.ToLower(name)) {
+		return ""
+	}
+	return name
+}
+
+// Alike is what the names of the shops of one chain have in common: without the number of the shop nor its
+// town. Two names are compared by it; it is never shown or kept, since it says less than the name.
+func Alike(name string) string {
+	s := CleanPayee(WithoutTown(strings.TrimSpace(name)))
+	if m := anyNumber.FindStringSubmatch(s); m != nil {
+		s = m[1]
+	}
+	return s
+}
+
 // CleanPayee turns a bank's text into a name to read. When unsure it keeps the text.
 func CleanPayee(text string) string {
 	s := strings.Join(strings.Fields(text), " ")
@@ -320,6 +369,7 @@ func CleanPayee(text string) string {
 	if t := strings.TrimSpace(cardMask.ReplaceAllString(s, "")); t != "" {
 		s = t
 	}
+	s = intermediary.ReplaceAllString(s, "$1")
 	if m := shopNumber.FindStringSubmatch(s); m != nil {
 		s = strings.TrimSpace(m[1])
 	}

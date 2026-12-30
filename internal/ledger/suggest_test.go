@@ -39,7 +39,7 @@ func TestSuggestionsSendMerchantsOfCardPaymentsAlone(t *testing.T) {
 		// Shops, one named after its owner included: it is the name of the shop.
 		{"Jean Modele Auto", "Jean Modele Auto"}, {"Jean Modele Sport", "Jean Modele Sport"},
 		{"Cabinet Jean Modele", "Cabinet Jean Modele"}, {"Cabinet medical Modele", "Cabinet medical Modele"},
-		{"SumUp *Modele Coiffure", "SumUp Modele Coiffure"}, {"Modele", "Modele"}, {"Migros", "Migros"},
+		{"SumUp *Modele Coiffure", "Modele Coiffure"}, {"Modele", "Modele"}, {"Migros", "Migros"},
 		{"Boulangerie Modele Lausanne", "Boulangerie Modele Lausanne"}, {"Restaurant Du Lac", "Restaurant Du Lac"},
 		{"Kiosque Exemple, Lausanne", "Kiosque Exemple"}, {"Pizzeria CH9300762011623852957", "Pizzeria"},
 		// A member of the family.

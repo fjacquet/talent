@@ -420,7 +420,7 @@ func (b *builder) entry(st *Statement, line int, e camtEntry) {
 	if name == "" {
 		name = row.Text
 	}
-	row.Payee = CleanPayee(name)
+	row.Payee, row.Named = CleanPayee(name), unsaid(name, row.Text)
 	row.Merchant = e.shop(texts)
 
 	if a := amounts.Instructed.Amount; a.Value != "" && a.Currency != e.Amount.Currency {

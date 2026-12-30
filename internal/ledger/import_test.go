@@ -601,6 +601,28 @@ func TestCategoryOfAnImportedRow(t *testing.T) {
 	}
 }
 
+// The name of a payee is short; the shop and its town are still found by what the bank wrote.
+func TestSearchReadsWhatTheBankWrote(t *testing.T) {
+	b := newBook(t)
+	p, _ := b.load(b.Alice, camt(ibanJoint, 100000, 1, 31, []bankEntry{{2, -5000, "R1", "PMT CARTE COOP-2231 MONTREUX"}, {5, -700, "R2", "PMT CARTE BAKER"}}))
+	if p.Rows[0].Payee != "Coop" {
+		t.Fatalf("payee = %q", p.Rows[0].Payee)
+	}
+	found := func(who store.Who, text string) int {
+		page, err := b.ListOperations(ctx, who, ledger.ListFilter{Text: text})
+		b.must(err)
+		return page.Count
+	}
+	for text, want := range map[string]int{"montreux": 1, "2231": 1, "coop": 1, "pmt carte": 2, "sion": 0} {
+		if got := found(b.Alice, text); got != want {
+			t.Errorf("%q: %d found, want %d", text, got, want)
+		}
+	}
+	if got := found(b.Bruno, "montreux"); got != 0 {
+		t.Errorf("the account is private to its author, and %d found by another", got)
+	}
+}
+
 func TestReferenceUsedAgainForAnotherAmountIsNotLost(t *testing.T) {
 	b := newBook(t)
 	b.load(b.Alice, camt(ibanJoint, 100000, 1, 31, january[:1]))

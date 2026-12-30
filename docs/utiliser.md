@@ -303,7 +303,7 @@ ni des majuscules, et par montant :
 
 | Vous tapez | Vous trouvez |
 | --- | --- |
-| `coop` | « coop » dans le tiers ou la note |
+| `coop` | « coop » dans le tiers, la note ou le texte de la banque (celui-ci seulement en ligne) |
 | `49,90` ou `1'200` | ce texte, ou exactement ce montant |
 | `> 50`, `>= 50`, `< 50`, `<= 50`, `= 50` | les montants comparés à 50 |
 | `50..100` | de 50 à 100 |
