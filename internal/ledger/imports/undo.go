@@ -157,7 +157,10 @@ func (s *Service) CheckImportTx(ctx context.Context, tx pgx.Tx, seq int64, id uu
 		-- Nor past what was entered since: the operations of the import are gone or restored by then.
 		OR EXISTS (SELECT FROM unnest($3::uuid[], $4::text[]) s(account, day) JOIN operation o
 		  ON o.space_id = `+base.CurSpace+` AND o.account_id = s.account AND o.booked_on < s.day::date
-		  WHERE o.id <> ALL(coalesce($5::uuid[], '{}')))`,
+		  WHERE o.id <> ALL(coalesce($5::uuid[], '{}')))
+		-- Nor past the start of a validated statement (trigger check_opening).
+		OR EXISTS (SELECT FROM unnest($3::uuid[], $4::text[]) s(account, day) JOIN statement st
+		  ON st.space_id = `+base.CurSpace+` AND st.account_id = s.account AND st.state = 'done' AND st.from_on < s.day::date)`,
 		accounts, orEmpty(restoredTo), starts, days, ids).Scan(&closed, &moved); err != nil {
 		return p, nil, err
 	}

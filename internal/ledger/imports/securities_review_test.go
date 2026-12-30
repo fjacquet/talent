@@ -367,8 +367,9 @@ func movedBack(t *testing.T) (ledgertest.Book, uuid.UUID, ledger.ImportResult) {
 	return b, in.ID, r
 }
 
-// undoRefused checks that the preview says why, that the undo refuses, and that it works once clear has run.
-func undoRefused(t *testing.T, b ledgertest.Book, account uuid.UUID, r ledger.ImportResult, reason, code string, clear func()) {
+// undoRefused checks that the preview says why, that the undo refuses, and that it works once clear has
+// run: the account is back to its start.
+func undoRefused(t *testing.T, b ledgertest.Book, account uuid.UUID, r ledger.ImportResult, start, reason, code string, clear func()) {
 	t.Helper()
 	b.Must(b.DB.App.Read(ctx, b.Alice, func(tx pgx.Tx) error {
 		var seq int64
@@ -384,7 +385,7 @@ func undoRefused(t *testing.T, b ledgertest.Book, account uuid.UUID, r ledger.Im
 	ledgertest.Code(t, b.UndoImport(ctx, b.Alice, r.ID), code)
 	clear()
 	b.Must(b.UndoImport(ctx, b.Alice, r.ID))
-	if a := ledgertest.Find(t, b.Accounts(b.Alice), account); a.OpeningDate != "2026-03-01" {
+	if a := ledgertest.Find(t, b.Accounts(b.Alice), account); a.OpeningDate != start {
 		t.Fatalf("after the undo = %+v", a)
 	}
 }
@@ -393,7 +394,7 @@ func undoRefused(t *testing.T, b ledgertest.Book, account uuid.UUID, r ledger.Im
 func TestImportUndoneOnAClosedAccount(t *testing.T) {
 	b, account, r := movedBack(t)
 	b.Must(b.CloseAccount(ctx, b.Alice, account))
-	undoRefused(t, b, account, r, "account_closed", "undo_account_closed", func() {
+	undoRefused(t, b, account, r, "2026-03-01", "account_closed", "undo_account_closed", func() {
 		b.Must(b.ReopenAccount(ctx, b.Alice, account))
 	})
 }
@@ -402,7 +403,25 @@ func TestImportUndoneOnAClosedAccount(t *testing.T) {
 func TestImportUndoneWithAnOperationBeforeTheFormerStart(t *testing.T) {
 	b, account, r := movedBack(t)
 	op := b.Enter(account, "-10", "", "2026-02-01")
-	undoRefused(t, b, account, r, "account_changed", "undo_changed", func() {
+	undoRefused(t, b, account, r, "2026-03-01", "account_changed", "undo_changed", func() {
 		b.Remove(b.Alice, op.ID, op.Version)
+	})
+}
+
+// Nor past the start of a statement validated since, even one that holds nothing of the import.
+func TestImportUndoneAfterAStatementBeforeTheFormerStart(t *testing.T) {
+	b := ledgertest.New(t)
+	_, first := b.Load(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 100000, 10, 31, ledgertest.January))
+	account := first.Accounts[0].Account
+	_, r := b.Load(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 100000, 1, 31, ledgertest.January))
+	if a := ledgertest.Find(t, b.Accounts(b.Alice), account); r.Added != 2 || a.OpeningDate != "2026-01-01" {
+		t.Fatalf("result = %+v, account = %+v", r, a)
+	}
+	v := b.Open(account, ledger.StatementInput{To: "2026-01-01", Closing: ledgertest.Amount("CHF", "1000.00")})
+	v, err := b.CloseStatement(ctx, b.Alice, v.ID)
+	b.Must(err)
+	undoRefused(t, b, account, r, "2026-01-10", "account_changed", "undo_changed", func() {
+		_, err := b.UnlockStatement(ctx, b.Alice, v.ID)
+		b.Must(err)
 	})
 }
