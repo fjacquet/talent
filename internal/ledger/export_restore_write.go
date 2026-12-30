@@ -7,6 +7,7 @@ import (
 	"slices"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
@@ -134,9 +135,9 @@ func (r *restoring) accounts() error {
 				opening = &sum
 			}
 		}
-		in := AccountInput{Name: x.Name, Type: x.Type, Currency: x.Currency, IBAN: x.IBAN, Note: x.Note,
+		in := accounts.AccountInput{Name: x.Name, Type: x.Type, Currency: x.Currency, IBAN: x.IBAN, Note: x.Note,
 			OpeningBalance: *opening, OpeningDate: date, Pension: x.Pension}
-		if err := in.check(); err != nil {
+		if err := in.Check(); err != nil {
 			return fmt.Errorf("account %s: %w", x.ID, err)
 		}
 		exec("SELECT create_account($1, $2, $3, $4, nullif($5, ''), nullif($6, ''), $7::text::numeric, $8::text::date)",
@@ -276,7 +277,7 @@ func (r *restoring) operations(ctx context.Context) error {
 func (r *restoring) trades() error {
 	d, exec := r.d, r.exec
 	for _, t := range d.Trades {
-		if err := checkDate(string(t.Day), "day"); err != nil {
+		if err := accounts.CheckDate(string(t.Day), "day"); err != nil {
 			return fmt.Errorf("trade %s: %w", t.ID, err)
 		}
 		exec(`INSERT INTO trade (space_id, id, holding_id, account_id, currency, day, kind, quantity, per, amount, fee,

@@ -7,6 +7,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
@@ -434,7 +435,7 @@ func (s *Service) OperationFromLine(ctx context.Context, who store.Who, id uuid.
 	if err != nil {
 		return out, err
 	}
-	if err := checkNote(in.Note); err != nil {
+	if err := accounts.CheckNote(in.Note); err != nil {
 		return out, err
 	}
 	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {

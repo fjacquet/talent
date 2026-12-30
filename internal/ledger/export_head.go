@@ -6,6 +6,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
@@ -42,7 +43,7 @@ func namingIn(logos *[]*ExportLogo) func(id *uuid.UUID, site string) *ExportLogo
 func (s *Service) exportPeople(ctx context.Context, tx pgx.Tx, doc *Document) (err error) {
 	query := asking(ctx, tx, &err)
 	query(func(rows pgx.Rows) (err error) {
-		doc.Members, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Member])
+		doc.Members, err = pgx.CollectRows(rows, pgx.RowToStructByPos[accounts.Member])
 		return err
 		// No moment of recovery: the history says each of them.
 	}, `SELECT u.id, u.name, m.role, NULL::timestamptz FROM membership m JOIN app_user u ON u.id = m.user_id
@@ -146,14 +147,14 @@ func (s *Service) exportPayees(ctx context.Context, tx pgx.Tx, doc *Document, lo
 // exportAccounts reads the accounts as the person sees each, and names their pictures.
 func (s *Service) exportAccounts(ctx context.Context, tx pgx.Tx, doc *Document, logos *[]*ExportLogo) (err error) {
 	logo := namingIn(logos)
-	accounts, err := s.accounts(ctx, tx, uuid.Nil())
+	held, err := s.AccountsTx(ctx, tx, uuid.Nil())
 	if err != nil {
 		return err
 	}
 	query := asking(ctx, tx, &err)
 	// What the API never shows in full, for who reads the account.
 	iban, closed := map[uuid.UUID]string{}, map[uuid.UUID]*time.Time{}
-	rights := map[uuid.UUID][]Right{}
+	rights := map[uuid.UUID][]accounts.Right{}
 	var account uuid.UUID
 	var text string
 	var at *time.Time
@@ -181,13 +182,13 @@ func (s *Service) exportAccounts(ctx context.Context, tx pgx.Tx, doc *Document, 
 	var level int
 	query(func(rows pgx.Rows) error {
 		_, err := pgx.ForEachRow(rows, []any{&account, &user, &level}, func() error {
-			rights[account] = append(rights[account], Right{user, terms.LevelNames[level]})
+			rights[account] = append(rights[account], accounts.Right{User: user, Level: terms.LevelNames[level]})
 			return nil
 		})
 		return err
 	}, "SELECT account_id, user_id, level FROM account_access WHERE space_id = "+base.CurSpace+mine+" ORDER BY account_id, level DESC, user_id")
 	doc.Accounts = []ExportAccount{}
-	for _, a := range accounts {
+	for _, a := range held {
 		out := ExportAccount{ID: a.ID, Name: a.Name, Type: a.Type, Currency: a.Currency, Closed: a.Closed, Level: a.Level, Pension: a.Pension,
 			Balance: a.Balance, Note: a.Note, OpeningBalance: a.OpeningBalance, OpeningDate: a.OpeningDate, Group: a.Group,
 			Position: a.Position, Hidden: a.Hidden, InTotal: a.InTotal, Logo: logo(a.Logo, a.LogoSite), Rights: rights[a.ID], Minimum: a.Minimum,

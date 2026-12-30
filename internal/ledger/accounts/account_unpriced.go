@@ -1,4 +1,4 @@
-package ledger
+package accounts
 
 import (
 	"cmp"
@@ -11,6 +11,6 @@ type Unpriced struct {
 	Name     string `json:"name,omitempty"`
 }
 
-func compareUnpriced(a, b Unpriced) int {
+func CompareUnpriced(a, b Unpriced) int {
 	return cmp.Or(cmp.Compare(a.Currency, b.Currency), cmp.Compare(a.Name, b.Name))
 }

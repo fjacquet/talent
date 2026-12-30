@@ -11,6 +11,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
@@ -512,7 +513,7 @@ func (s *Service) taxLoans(ctx context.Context, tx pgx.Tx, open []taxAccountRow,
 // account under the category of its interest.
 func (s *Service) taxLoan(ctx context.Context, tx pgx.Tx, a taxAccountRow, balance money.Money,
 	start, upTo terms.Date) (loan taxLoan, outOfRange []string, err error) {
-	if loan.due, err = dueOf(Account{Currency: a.Currency, Balance: &balance}); err != nil {
+	if loan.due, err = dueOf(accounts.Account{Currency: a.Currency, Balance: &balance}); err != nil {
 		return loan, nil, err
 	}
 	terms, err := s.loanTerms(ctx, tx, a.ID, a.Currency)

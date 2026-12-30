@@ -10,6 +10,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
@@ -134,7 +135,7 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 		}
 	}
 	for _, m := range d.moves {
-		if err := s.moveOpening(ctx, tx, seq, m.account, m.balance, m.date); err != nil {
+		if err := s.MoveOpeningTx(ctx, tx, seq, m.account, m.balance, m.date); err != nil {
 			return out, err
 		}
 	}
@@ -639,7 +640,7 @@ func importBalances(ctx context.Context, tx pgx.Tx, d *importDraft) ([]ImportBal
 
 // importOf is the standing import that made the action seq, with the openings it moved; nil when the
 // action is not an import. An import is seen by its author only, as is their undo.
-func importOf(ctx context.Context, tx pgx.Tx, seq int64) (id *uuid.UUID, moved []movedOpening, err error) {
+func importOf(ctx context.Context, tx pgx.Tx, seq int64) (id *uuid.UUID, moved []accounts.MovedOpening, err error) {
 	var found uuid.UUID
 	err = tx.QueryRow(ctx, "SELECT id FROM import WHERE space_id = "+base.CurSpace+" AND seq = $1 AND state = 'done'", seq).Scan(&found)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -648,6 +649,6 @@ func importOf(ctx context.Context, tx pgx.Tx, seq int64) (id *uuid.UUID, moved [
 	if err != nil {
 		return nil, nil, err
 	}
-	moved, err = openingsOf(ctx, tx, seq)
+	moved, err = accounts.OpeningsOfTx(ctx, tx, seq)
 	return &found, moved, err
 }
