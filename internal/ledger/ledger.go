@@ -16,6 +16,7 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/plan"
 	"github.com/fjacquet/talent/internal/ledger/reports"
 	"github.com/fjacquet/talent/internal/ledger/securities"
+	"github.com/fjacquet/talent/internal/ledger/tax"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
@@ -32,6 +33,7 @@ type (
 	securitiesService = securities.Service
 	reportsService    = reports.Service
 	planService       = plan.Service
+	taxService        = tax.Service
 )
 
 // Service writes and reads on the talent_app pool, always on behalf of someone.
@@ -46,6 +48,7 @@ type Service struct {
 	*securitiesService
 	*reportsService
 	*planService
+	*taxService
 	// CopyLimit is the most operations in a copy; 0 means 20 000. Smaller in tests.
 	CopyLimit int
 	db        *base.DB
@@ -72,6 +75,7 @@ func New(db *store.Store, now func() time.Time) *Service {
 	}
 	s.reportsService = reports.New(books, s.entriesService, s.securitiesService)
 	s.planService = plan.New(books, s.namesService, s.entriesService, s.budgetsService)
+	s.taxService = tax.New(books, s.namesService, s.entriesService, s.claimsService, s.loansService, s.securitiesService, s.reportsService)
 	return s
 }
 

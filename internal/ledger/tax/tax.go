@@ -1,4 +1,4 @@
-package ledger
+package tax
 
 import (
 	"context"
@@ -218,7 +218,7 @@ func (s *Service) taxContributions(ctx context.Context, tx pgx.Tx, year int) ([]
 // one amount per currency. Of an expense split over several categories, no more than their part counts.
 func (s *Service) taxExpected(ctx context.Context, tx pgx.Tx, from, to terms.Date, accounts, categories []uuid.UUID) (
 	expected []money.Money, outOfRange []string, err error) {
-	list, err := s.ClaimsTx(ctx, tx, uuid.Nil())
+	list, err := s.claims.ClaimsTx(ctx, tx, uuid.Nil())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -306,7 +306,7 @@ func (s *Service) Tax(ctx context.Context, who store.Who, year int) (out TaxRepo
 		upTo := day
 		if out.Provisional {
 			day = terms.Date(today.Format(time.DateOnly))
-			if upTo, err = s.LatestTx(ctx, tx); err != nil {
+			if upTo, err = s.entries.LatestTx(ctx, tx); err != nil {
 				return err
 			}
 		}
@@ -387,7 +387,7 @@ func (s *Service) taxCategories(ctx context.Context, tx pgx.Tx) (map[string][]uu
 		return nil, err
 	}
 	out := map[string][]uuid.UUID{}
-	for id, heading := range names.TaxHeadings(list, s.ProposedHeadings(list)) {
+	for id, heading := range names.TaxHeadings(list, s.names.ProposedHeadings(list)) {
 		out[heading] = append(out[heading], id)
 	}
 	return out, nil
@@ -446,7 +446,7 @@ func (s *Service) taxBalances(ctx context.Context, tx pgx.Tx, accounts []uuid.UU
 	if err != nil {
 		return nil, nil, err
 	}
-	rows, err := tx.Query(ctx, s.BalancesOfTx(" WHERE a.space_id = "+base.CurSpace+" AND a.id = ANY($3)")+
+	rows, err := tx.Query(ctx, s.reports.BalancesOfTx(" WHERE a.space_id = "+base.CurSpace+" AND a.id = ANY($3)")+
 		"SELECT id, currency, balance::text FROM o", []time.Time{at}, string(upTo), accounts)
 	if err != nil {
 		return nil, nil, err
@@ -476,19 +476,19 @@ func (s *Service) taxHoldings(ctx context.Context, tx pgx.Tx, open []taxAccountR
 			names[a.ID], ids = a.Name, append(ids, a.ID)
 		}
 	}
-	list, err := s.HoldingsTx(ctx, tx, "h.account_id = ANY($1)", ids)
+	list, err := s.sec.HoldingsTx(ctx, tx, "h.account_id = ANY($1)", ids)
 	if err != nil {
 		return nil, nil, TaxMissing{}, err
 	}
-	trades, err := s.TradesTx(ctx, tx, "t.account_id = ANY($1)", ids)
+	trades, err := s.sec.TradesTx(ctx, tx, "t.account_id = ANY($1)", ids)
 	if err != nil {
 		return nil, nil, TaxMissing{}, err
 	}
-	prices, err := s.StoredPricesTx(ctx, tx, "p.account_id = ANY($1)", ids)
+	prices, err := s.sec.StoredPricesTx(ctx, tx, "p.account_id = ANY($1)", ids)
 	if err != nil {
 		return nil, nil, TaxMissing{}, err
 	}
-	splits, err := s.SplitFactsTx(ctx, tx, "p.account_id = ANY($1)", ids)
+	splits, err := s.sec.SplitFactsTx(ctx, tx, "p.account_id = ANY($1)", ids)
 	if err != nil {
 		return nil, nil, TaxMissing{}, err
 	}
@@ -521,7 +521,7 @@ func (s *Service) taxLoan(ctx context.Context, tx pgx.Tx, a taxAccountRow, balan
 	if loan.due, err = loans.DueOf(accounts.Account{Currency: a.Currency, Balance: &balance}); err != nil {
 		return loan, nil, err
 	}
-	terms, err := s.TermsTx(ctx, tx, a.ID, a.Currency)
+	terms, err := s.loans.TermsTx(ctx, tx, a.ID, a.Currency)
 	if err != nil {
 		return loan, nil, err
 	}

@@ -1,4 +1,4 @@
-package ledger
+package tax
 
 import (
 	"slices"
@@ -7,6 +7,7 @@ import (
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/claims"
+	"github.com/fjacquet/talent/internal/ledger/securities"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 )
@@ -113,16 +114,16 @@ func TestTaxWithExpected(t *testing.T) {
 
 func TestTaxSecurities(t *testing.T) {
 	account := uuid.NewV7()
-	h := Holding{ID: uuid.NewV7(), Account: account, Name: "Fund", Nature: "security", Currency: "CHF"}
-	old := Holding{ID: uuid.NewV7(), Account: account, Name: "Sold before", Nature: "security", Currency: "CHF"}
-	trade := func(h Holding, day terms.Date, kind, quantity, amount string) Trade {
-		return Trade{ID: uuid.NewV7(), Holding: h.ID, Day: day, Kind: kind, Quantity: quantity, Amount: chf(t, amount), Fee: chf(t, "0")}
+	h := securities.Holding{ID: uuid.NewV7(), Account: account, Name: "Fund", Nature: "security", Currency: "CHF"}
+	old := securities.Holding{ID: uuid.NewV7(), Account: account, Name: "Sold before", Nature: "security", Currency: "CHF"}
+	trade := func(h securities.Holding, day terms.Date, kind, quantity, amount string) securities.Trade {
+		return securities.Trade{ID: uuid.NewV7(), Holding: h.ID, Day: day, Kind: kind, Quantity: quantity, Amount: chf(t, amount), Fee: chf(t, "0")}
 	}
-	trades := []Trade{trade(old, "2028-01-10", "buy", "1", "10"), trade(old, "2028-02-10", "sell", "1", "11"),
+	trades := []securities.Trade{trade(old, "2028-01-10", "buy", "1", "10"), trade(old, "2028-02-10", "sell", "1", "11"),
 		trade(h, "2029-01-10", "buy", "3", "30"), trade(h, "2029-02-01", "dividend", "0", "2"),
 		trade(h, "2030-02-01", "dividend", "0", "5"), trade(h, "2030-03-01", "sell", "1", "12"),
 		trade(h, "2031-01-05", "buy", "7", "70")}
-	holdings, values, lacks, err := taxSecurities([]Holding{h, old}, trades, nil, nil, map[uuid.UUID]string{account: "Broker"}, nil,
+	holdings, values, lacks, err := taxSecurities([]securities.Holding{h, old}, trades, nil, nil, map[uuid.UUID]string{account: "Broker"}, nil,
 		"2030-01-01", "2030-12-31", "2030-12-31")
 	if err != nil {
 		t.Fatal(err)

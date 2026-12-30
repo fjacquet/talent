@@ -1,6 +1,7 @@
-package ledger_test
+package tax_test
 
 import (
+	"context"
 	"encoding/json"
 	"slices"
 	"strconv"
@@ -10,12 +11,15 @@ import (
 
 	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	taxfile "github.com/fjacquet/talent/internal/ledger/tax"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
 )
 
+var ctx = context.Background()
+
 // taxLines writes a report one figure a line, "?" where a figure is unknown.
-func taxLines(r ledger.TaxReport) (out []string) {
+func taxLines(r taxfile.TaxReport) (out []string) {
 	add := func(parts ...string) { out = append(out, strings.Join(parts, " ")) }
 	figure := func(m *money.Money) string {
 		if m == nil {
@@ -23,7 +27,7 @@ func taxLines(r ledger.TaxReport) (out []string) {
 		}
 		return m.String() + " " + m.Currency
 	}
-	named := func(what string, list []ledger.TaxNamed) {
+	named := func(what string, list []taxfile.TaxNamed) {
 		for _, n := range list {
 			add(strings.TrimSpace("missing " + what + " " + n.Name + " " + string(n.Day)))
 		}
@@ -73,7 +77,7 @@ func taxLines(r ledger.TaxReport) (out []string) {
 	return out
 }
 
-func tax(b ledgertest.Book, who store.Who, year int) ledger.TaxReport {
+func tax(b ledgertest.Book, who store.Who, year int) taxfile.TaxReport {
 	b.T.Helper()
 	out, err := b.Tax(ctx, who, year)
 	b.Must(err)
