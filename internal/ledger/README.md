@@ -7,6 +7,7 @@ The books of a space. It is being split into layered packages, held to their lay
 |---|---|
 | `terms` | What everybody names: refusals, levels of a right, days, languages |
 | `internal/base` | Access to the books, checks of rights, history, sums, shared SQL |
+| `names` | Categories, payees, their aliases, the names the family knows, sites and logos of merchants |
 
 What has not moved yet is in one Go package, where the file prefix says the domain.
 
@@ -21,5 +22,5 @@ What has not moved yet is in one Go package, where the file prefix says the doma
 | `report_` | Saved reports, the year, the situation since a month |
 | `transfer_` | Transfers between accounts |
 
-Without a prefix: the core that the domains share (accounts, rights, operations, categories,
-payees, undo, lists, statements, loans, claims, projects).
+Without a prefix: the core that the domains share (accounts, rights, operations,
+undo, lists, statements, loans, claims, projects).

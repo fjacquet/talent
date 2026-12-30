@@ -241,7 +241,7 @@ redevient accessible : ses administrateurs doivent la supprimer à nouveau.
 ## Changer les catégories de départ
 
 Une nouvelle famille reçoit les catégories de
-[`categories.yaml`](../internal/ledger/categories.yaml), en français, anglais, allemand ou italien selon la
+[`categories.yaml`](../internal/ledger/names/categories.yaml), en français, anglais, allemand ou italien selon la
 langue choisie à l'inscription. Dans ce fichier, `name` est le nom français ; `en`, `de` et `it` donnent les
 autres et, absents, reprennent celui d'une catégorie de départ du même `name`, sinon `name`. Pour votre propre liste, posez un fichier du même format (celui de
 `camt-csv` convient tel quel) à côté de `compose.yaml`, lisible par tous (`chmod 644`), et ajoutez
@@ -257,7 +257,7 @@ Un fichier faux empêche le démarrage, et le journal dit pourquoi. Le fichier n
 d'une famille : ensuite, chacune modifie ses catégories dans les réglages de l'application.
 
 La liste des marques et de leurs sites, qui sert à chercher les logos, se remplace de la même façon :
-un fichier de lignes `nom;site` (voir [`merchants.csv`](../internal/ledger/merchants.csv)) et
+un fichier de lignes `nom;site` (voir [`merchants.csv`](../internal/ledger/names/merchants.csv)) et
 `TALENT_MERCHANTS_FILE`.
 
 ## Catégories proposées par une IA (facultatif)
