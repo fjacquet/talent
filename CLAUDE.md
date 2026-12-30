@@ -28,7 +28,7 @@ cd web && npm run api                                      # after a change of a
 
 Browser tests reach a screen with `toScreen(page, '/path')`, never by the menus: only `menu.spec.ts` clicks there, so that a moved entry breaks one test and not thirty.
 
-Before a push, all of `make check` passes locally: the CI confirms, it does not discover. Run one heavy suite at a time (Playwright, Go tests with Docker), also across worktrees and agents: side by side they time out.
+Locally, unit tests only: vitest and the Go tests that need no Docker, with typecheck, vet, lint and build. Playwright and the Go tests with a database run in the CI (user's decision of 30 December 2026). Who does run a heavy suite runs one at a time, also across worktrees and agents: side by side they time out.
 
 Try it by hand: `docker compose up --build --wait` runs the working tree and a PostgreSQL of its own on http://localhost:8080 (`compose.yaml` at the root; `deploy/compose.yaml` is the one for servers).
 
@@ -74,7 +74,7 @@ The design documents are in French, in `private/docs/`. That folder is ignored b
 
 **AI assistants** (`internal/httpapi/mcp.go`): `/mcp`, off without `TALENT_MCP=on`, answers a few read-only questions with the rights of the person whose personal token it gets. A new tool goes through the functions of the ledger, never SQL of its own.
 
-**Curves** (`web/src/ui/Curve.tsx`): one component draws every curve and says its values; its pure parts are in `points.ts`, the days under it in `ThatDay.tsx`. The server chooses the step (`NetWorth`, 400 points at most) and computes running totals (`internal/ledger/running.go`).
+**Curves** (`web/src/ui/Curve.tsx`): one component draws every curve and says its values; its pure parts are in `points.ts` and `scale.ts` (ticks, months), the days under it in `ThatDay.tsx`. One unit of the drawing is one pixel (`useWidth`), so lines and words keep their size. It writes a scale, the months, the highest and lowest; net worth stacks securities on accounts from zero, or draws one line without securities or with accounts below zero. The server chooses the step (`NetWorth`, 400 points at most) and computes running totals (`internal/ledger/running.go`).
 
 **Phone and computer**: one app, same addresses and figures. A phone checks and enters (simple bar of five, or an advanced one that reaches everything), a computer works from 900 px. Screens are grouped in areas by trade in `src/shell/areas.ts`: a new route goes in one of them, or in `unplaced`, and a test says so. Each screen gives the answer first, then what can be done now, then the detail; rare actions go in the page menu. `internal/ledger/situation.go` says what changed since a month, `todo.go` what is left to do; the browser words them in pure functions (`budgets/verdict.ts`, `invest/sums.ts`).
 
@@ -84,7 +84,7 @@ The design documents are in French, in `private/docs/`. That folder is ignored b
 
 **Hidden amounts**: `amountsHidden()` in `web/src/theme.ts` is read by `Money`, `formatMoney` and `ownText` (quantities, average costs). Print an amount through them, never by hand.
 
-**What leaves the server**: `internal/quotes` sends Yahoo Finance the text of a search (symbol or ISIN), the confirmed symbols of what is held and a day, never a quantity or an amount (`TALENT_QUOTES=off` stops it). `internal/ai`, off without `TALENT_AI_KEY_FILE`, gets names of merchants from card purchases and names of starting categories, never a person, a transfer or an amount. `internal/logo` visits merchant sites. `/mcp` (`internal/httpapi/mcp.go`, off unless `TALENT_MCP=on`) answers a person's own AI assistant with what that person reads, amounts and labels included, through `ledger.Service` reads only, under a personal token (`auth/token.go`). Send nothing more without asking.
+**What leaves the server**: `internal/quotes` sends Yahoo Finance the text of a search (symbol or ISIN), the confirmed symbols of what is held, the market indices of `internal/ledger/markets.csv` (for every family, once a day) and a day, never a quantity or an amount (`TALENT_QUOTES=off` stops it). `internal/ai`, off without `TALENT_AI_KEY_FILE`, gets names of merchants from card purchases and names of starting categories, never a person, a transfer or an amount. `internal/logo` visits merchant sites. `/mcp` (`internal/httpapi/mcp.go`, off unless `TALENT_MCP=on`) answers a person's own AI assistant with what that person reads, amounts and labels included, through `ledger.Service` reads only, under a personal token (`auth/token.go`). Send nothing more without asking.
 
 **Tests against the database** use `testdb.New(t)`: one container per test binary, one database per test, copied from a migrated template. `roles.sql` is applied there with the real `psql`. It also makes the test parallel, so such a test cannot use `t.Setenv` or `t.Chdir`.
 

@@ -84,7 +84,7 @@ inscription publique.
 | | Ajout d'un titre ou d'une crypto par son symbole ou son ISIN | Fait |
 | | Cours automatiques (Yahoo Finance) pour les titres détenus, à confirmer une fois par position | Fait |
 | | Imports des courtiers | Fait pour Selma, Revolut Invest et Revolut Crypto |
-| | Indices | Pas fait |
+| | SMI, S&P 500 et Bitcoin sur l'accueil, à la dernière clôture ([guide](titres.md#les-marches)) | Fait |
 | Assistant | Serveur MCP en lecture seule avec jeton personnel, éteint par défaut ([guide](assistant.md)) ; pas d’OAuth, donc pas l’application web de Claude | Fait |
 | Emprunts | Comptes de prêt : mensualité fixe ou hypothèque, taux datés, tableau des échéances, échéance enregistrée en un geste ([guide](emprunts.md)) | Fait |
 | | Pénalités, taux variable suivi seul, prêt donné à quelqu'un | Pas fait |

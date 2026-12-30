@@ -99,9 +99,17 @@ et blanc, avec la période et la date d'impression.
 
 ## Patrimoine net
 
-L'écran donne en tête le total d'aujourd'hui de chaque devise. Une [courbe](utiliser.md#lire-une-courbe) par devise donne le solde de vos comptes, valeur des titres
+Une [courbe](utiliser.md#lire-une-courbe) par devise donne le solde de vos comptes, valeur des titres
 comprise : un point par jour sur **1 mois** et sur **1 an** ; **Tout** part du premier compte, avec un point
 par jour, semaine, mois ou trimestre, le plus fin qui tient en 400 points. Le dernier point est aujourd'hui.
+
+La courbe a deux couches : **les comptes** en bas, **les titres** au-dessus. Le sommet est le patrimoine.
+L'échelle part de zéro, une légende nomme les couches et les deux parts sont dites pour le jour choisi. La
+courbe reste **d'une seule ligne** quand la devise n'a pas de titres sur la période, ou quand les comptes
+passent sous zéro un jour (un prêt, par exemple) : deux couches ne sauraient pas le montrer. Un titre sans
+cours est nommé, jamais compté zéro.
+
+Une devise où rien n'est détenu n'a pas de courbe : [rien pour ce qui vaut zéro](utiliser.md#laccueil).
 
 - Les comptes que vous avez retirés du total n'y sont pas.
 - Un compte clôturé compte tant qu'il était ouvert.

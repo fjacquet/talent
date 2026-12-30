@@ -10,7 +10,7 @@ dernière fois que le serveur a répondu. Un bandeau dit de quand elle date :
 
 ## Ce qui marche
 
-- Voir l'accueil, **Vérifier** (sans la bourse), les comptes, les opérations des treize derniers mois et leur
+- Voir l'accueil et **Vérifier** (sans la bourse ni les marchés), les comptes, les opérations des treize derniers mois et leur
   détail.
   Un total qui remonte plus loin que la copie dit depuis quel jour il est complet : « Complet depuis le … ».
 - Ajouter une **dépense** ou un **revenu**. L'ajout est gardé sur l'appareil, marqué « À envoyer », et part
