@@ -110,7 +110,7 @@ func (s *Service) monthSums(ctx context.Context, tx pgx.Tx, month time.Time) (fi
 	var day time.Time
 	if _, err := pgx.ForEachRow(rows, []any{&currency, &day}, func() error {
 		// A month entered part of the way would lower every average.
-		first[currency] = monthNumber(day)
+		first[currency] = MonthNumber(day)
 		if day.Day() > 1 {
 			first[currency]++
 		}

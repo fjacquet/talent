@@ -97,7 +97,7 @@ const incomeWindow = 35
 // usualIncomes gives per currency the largest income that these accounts receive month after month: the
 // smaller of the largest of the last window and of the one before it, so that a bonus alone is none.
 func (s *Service) usualIncomes(ctx context.Context, tx pgx.Tx, accounts []uuid.UUID, today time.Time) (map[string]money.Money, error) {
-	day := day2date(today)
+	day := Day2date(today)
 	rows, err := tx.Query(ctx, `SELECT o.currency, least(max(o.amount) FILTER (WHERE o.op_date > $2::text::date),
 		max(o.amount) FILTER (WHERE o.op_date <= $2::text::date))::text
 		FROM operation o WHERE o.space_id = `+base.CurSpace+s.db.Readable("o")+` AND o.account_id = ANY($1) AND o.state = 'posted'
@@ -168,7 +168,7 @@ func (s *Service) Leeway(ctx context.Context, who store.Who) (out LeewayReport, 
 		if err != nil {
 			return err
 		}
-		book, err := s.goals(ctx, tx)
+		book, err := s.GoalsTx(ctx, tx)
 		if err != nil {
 			return err
 		}
@@ -199,7 +199,7 @@ func (s *Service) Leeway(ctx context.Context, who store.Who) (out LeewayReport, 
 // dueEntries reads what is planned over the next two months on the open accounts the caller reads, per
 // currency: the planned operations, late ones too, and the days that the series have still to write.
 func (s *Service) dueEntries(ctx context.Context, tx pgx.Tx, currencyOf map[uuid.UUID]string, today time.Time) (map[string][]dueEntry, error) {
-	day, until := day2date(today), day2date(base.AddMonths(today, 2))
+	day, until := Day2date(today), Day2date(base.AddMonths(today, 2))
 	out := map[string][]dueEntry{}
 	rows, err := tx.Query(ctx, `SELECT o.id, o.account_id, o.op_date::text, o.amount::text,
 		coalesce(p.name, o.note, ''), t.transfer_id, far.account_id, coalesce(far.state = 'posted', false)

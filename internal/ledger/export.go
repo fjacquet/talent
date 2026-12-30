@@ -592,15 +592,15 @@ func (s *Service) exportClaims(ctx context.Context, tx pgx.Tx) (out []ExportClai
 }
 
 func (s *Service) exportBudgets(ctx context.Context, tx pgx.Tx, who store.Who) ([]ExportBudget, error) {
-	list, err := s.budgets(ctx, tx, uuid.Nil())
+	list, err := s.BudgetsTx(ctx, tx, uuid.Nil())
 	if err != nil {
 		return nil, err
 	}
 	out := []ExportBudget{}
 	for _, b := range list {
-		x := ExportBudget{ID: b.ID, Owner: b.Owner, Name: b.Name, Currency: b.Currency, Accounts: b.accounts, Lines: []ExportBudgetLine{}}
+		x := ExportBudget{ID: b.ID, Owner: b.Owner, Name: b.Name, Currency: b.Currency, Accounts: b.Accounts, Lines: []ExportBudgetLine{}}
 		if b.Owner == who.User {
-			shares, err := s.shares(ctx, tx, b)
+			shares, err := s.SharesTx(ctx, tx, b)
 			if err != nil {
 				return nil, err
 			}
@@ -608,19 +608,19 @@ func (s *Service) exportBudgets(ctx context.Context, tx pgx.Tx, who store.Who) (
 				x.SharedWith = append(x.SharedWith, share.User)
 			}
 		}
-		for _, l := range b.lines {
+		for _, l := range b.Lines {
 			line := ExportBudgetLine{ID: l.ID, Category: l.Category, Side: l.Side, Every: l.Every, Unit: l.Unit,
-				Starts: day2date(l.starts), Carry: l.Carry, Amounts: []ExportAmount{}}
-			if l.ends != nil {
-				end := day2date(*l.ends)
+				Starts: Day2date(l.Starts), Carry: l.Carry, Amounts: []ExportAmount{}}
+			if l.Ends != nil {
+				end := Day2date(*l.Ends)
 				line.Ends = &end
 			}
-			for _, a := range l.amounts {
-				m, err := money.Parse(a.amount.Text('f'), b.Currency)
+			for _, a := range l.Amounts {
+				m, err := money.Parse(a.Amount.Text('f'), b.Currency)
 				if err != nil {
 					return nil, err
 				}
-				line.Amounts = append(line.Amounts, ExportAmount{day2date(a.from), m})
+				line.Amounts = append(line.Amounts, ExportAmount{Day2date(a.From), m})
 			}
 			x.Lines = append(x.Lines, line)
 		}

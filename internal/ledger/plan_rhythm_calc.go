@@ -17,7 +17,7 @@ import (
 // The average month, from sums already read: nothing here reads the database or the clock.
 
 // rhythmReport gives the average month before month of each currency at hand. first is the first whole
-// month of each, as monthNumber gives it.
+// month of each, as MonthNumber gives it.
 func rhythmReport(month time.Time, flows []*flow, first map[string]int, sums []monthSum, categories []names.Category,
 	fixed map[uuid.UUID]bool) (out RhythmReport, err error) {
 	out.Currencies = []Rhythm{}
@@ -30,9 +30,9 @@ func rhythmReport(month time.Time, flows []*flow, first map[string]int, sums []m
 	for _, currency := range slices.Sorted(maps.Keys(hand)) {
 		months := 0
 		if start, ok := first[currency]; ok {
-			months = max(min(monthNumber(month)-start, rhythmMonths), 0)
+			months = max(min(MonthNumber(month)-start, rhythmMonths), 0)
 		}
-		r, err := rhythm(currency, months, monthNumber(month), hand[currency], sums, categories, fixed)
+		r, err := rhythm(currency, months, MonthNumber(month), hand[currency], sums, categories, fixed)
 		if errors.Is(err, money.ErrAmount) {
 			out.OutOfRange = append(out.OutOfRange, currency)
 			continue
@@ -45,7 +45,7 @@ func rhythmReport(month time.Time, flows []*flow, first map[string]int, sums []m
 	return out, nil
 }
 
-// rhythm averages the months whole months before the month end, a month being a number as monthNumber gives.
+// rhythm averages the months whole months before the month end, a month being a number as MonthNumber gives.
 func rhythm(currency string, months, end int, hand *apd.Decimal, sums []monthSum, categories []names.Category, fixed map[uuid.UUID]bool) (out Rhythm, err error) {
 	out = Rhythm{Currency: currency, Months: months, Rising: []Rise{}}
 	if out.AtHand, err = money.Round(*hand, currency); err != nil || months < fewest {

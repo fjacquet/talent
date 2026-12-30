@@ -134,7 +134,7 @@ func daysRunning(byDay map[time.Time]*apd.Decimal, from terms.Date, last time.Ti
 			}
 		}
 	}
-	out := Running{From: day2date(first), To: day2date(last), Points: []NetWorthPoint{}}
+	out := Running{From: Day2date(first), To: Day2date(last), Points: []NetWorthPoint{}}
 	if first.After(last) {
 		out.To = out.From
 	}
@@ -152,7 +152,7 @@ func (s *Service) runningLine(ctx context.Context, tx pgx.Tx, q RunningQuery, ou
 	if err != nil {
 		return err
 	}
-	want := slices.IndexFunc(b.lines, func(l budgetLine) bool { return l.ID == *q.Line })
+	want := slices.IndexFunc(b.Lines, func(l budgetLine) bool { return l.ID == *q.Line })
 	if want < 0 {
 		return terms.ErrNotFound
 	}
@@ -180,7 +180,7 @@ func (s *Service) runningLine(ctx context.Context, tx pgx.Tx, q RunningQuery, ou
 // entries of the budget.
 func lineRunning(b *budgetRow, want int, parents map[uuid.UUID]uuid.UUID, entries []budgetEntry, asOf, today time.Time) (Running, error) {
 	out := Running{Points: []NetWorthPoint{}}
-	l := b.lines[want]
+	l := b.Lines[want]
 	k := l.shown(asOf)
 	first, last := l.periodStart(k), l.periodStart(k+1).AddDate(0, 0, -1)
 	// Under way, the period stops today.
@@ -189,17 +189,17 @@ func lineRunning(b *budgetRow, want int, parents map[uuid.UUID]uuid.UUID, entrie
 	}
 	byDay := map[time.Time]*apd.Decimal{}
 	for _, e := range entries {
-		if i, period := assign(b.lines, parents, e); i == want && period == k {
+		if i, period := assign(b.Lines, parents, e); i == want && period == k {
 			base.AddTo(byDay, e.day, &e.value)
 		}
 	}
 	amount := l.amountAt(k)
-	carried := l.carried(k, spread(b.lines, parents, entries)[want])
+	carried := l.carried(k, spread(b.Lines, parents, entries)[want])
 	if _, err := base.Sum.Add(&amount, &amount, &carried); err != nil {
 		return out, err
 	}
-	out.Planned = asMoney(&amount, b.Currency)
-	out.From, out.To = day2date(first), day2date(last)
+	out.Planned = AsMoney(&amount, b.Currency)
+	out.From, out.To = Day2date(first), Day2date(last)
 	// A period that has not begun has no day to show.
 	if !first.After(today) {
 		out.Points = addedUp(byDay, first, last, b.Currency)
@@ -238,7 +238,7 @@ func addedUp(byDay map[time.Time]*apd.Decimal, first, last time.Time, currency s
 		days = base.BackTo(first, last, base.StepDays[step].Days)
 	}
 	for i, total := range totalsAt(byDay, days) {
-		points = append(points, NetWorthPoint{Date: day2date(days[i]), Balance: asMoney(&total, currency)})
+		points = append(points, NetWorthPoint{Date: Day2date(days[i]), Balance: AsMoney(&total, currency)})
 	}
 	return points
 }
@@ -262,7 +262,7 @@ func monthTotals(byDay map[time.Time]*apd.Decimal, first, last time.Time, curren
 			before = totals[i-1]
 		}
 		_, _ = base.Sum.Sub(&of, &totals[i], &before)
-		out[i] = MonthTotal{days[i].Format("2006-01"), asMoney(&of, currency)}
+		out[i] = MonthTotal{days[i].Format("2006-01"), AsMoney(&of, currency)}
 	}
 	return out
 }

@@ -334,7 +334,7 @@ func (s *Service) exportPlans(ctx context.Context, tx pgx.Tx, doc *Document, who
 	doc.Budgets, err = s.exportBudgets(ctx, tx, who)
 	if err == nil {
 		var book GoalBook
-		book, err = s.goals(ctx, tx)
+		book, err = s.GoalsTx(ctx, tx)
 		doc.Goals = []ExportGoal{}
 		for _, g := range book.Goals {
 			doc.Goals = append(doc.Goals, ExportGoal{g.ID, g.Name, g.Account, g.Target, g.Due, g.SetAside, g.Every, g.Anchor, g.SetOn, g.Raised, g.RaisedOn})

@@ -111,7 +111,7 @@ func (s *Service) SaveReport(ctx context.Context, who store.Who, in ReportSettin
 			}
 		}
 		// The name alone: the history is not filtered, and accounts may be lost later.
-		return recordOwn(ctx, tx, seq, who, "report", id, "create", map[string]any{"name": in.Name})
+		return RecordOwnTx(ctx, tx, seq, who, "report", id, "create", map[string]any{"name": in.Name})
 	})
 	return id, err
 }
@@ -167,7 +167,7 @@ func (s *Service) changeReport(ctx context.Context, who store.Who, id uuid.UUID,
 		if err := base.One(ctx, tx, sql+" WHERE space_id = "+base.CurSpace+" AND id = $1"+mine, append([]any{id}, args...)...); err != nil {
 			return err
 		}
-		return recordOwn(ctx, tx, seq, who, "report", id, action, after)
+		return RecordOwnTx(ctx, tx, seq, who, "report", id, action, after)
 	})
 }
 
