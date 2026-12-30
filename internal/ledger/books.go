@@ -27,15 +27,15 @@ func missing(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
 	return ErrGone
 }
 
-// idsInOrder is the ids of $1, each once, with the place n where it comes first.
-const idsInOrder = `(SELECT id, min(n) AS n FROM unnest($1::uuid[]) WITH ORDINALITY u(id, n) GROUP BY id) i`
+// IDsInOrder is the ids of $1, each once, with the place n where it comes first.
+const IDsInOrder = `(SELECT id, min(n) AS n FROM unnest($1::uuid[]) WITH ORDINALITY u(id, n) GROUP BY id) i`
 
 // operations reads those of ids that the caller sees, in the order of ids.
 func (s *Service) operations(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([]Operation, error) {
 	rows, err := tx.Query(ctx, `SELECT o.id, o.account_id, o.currency, o.amount::text, o.operated_on::text, o.booked_on::text,
 		o.value_on::text, o.payee_id, coalesce(p.name, ''), coalesce(o.note, ''), o.original_amount::text, o.original_currency,
 		coalesce(o.printed_rate::text, ''), o.state, o.cleared_by, o.cleared_at, o.statement_id, o.created_by, o.version, o.project_id
-		FROM `+idsInOrder+` JOIN operation o ON o.id = i.id LEFT JOIN payee p ON p.space_id = o.space_id AND p.id = o.payee_id
+		FROM `+IDsInOrder+` JOIN operation o ON o.id = i.id LEFT JOIN payee p ON p.space_id = o.space_id AND p.id = o.payee_id
 		WHERE o.space_id = `+curSpace+` ORDER BY i.n`, ids)
 	if err != nil {
 		return nil, err

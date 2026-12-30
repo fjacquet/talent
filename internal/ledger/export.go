@@ -22,8 +22,8 @@ import (
 // Everything one person sees of a space, as a ZIP. docs/export.md describes every field.
 
 const (
-	exportFormat  = "talent-export"
-	exportVersion = 1
+	ExportFormat  = "talent-export"
+	ExportVersion = 1
 	exportBatch   = 1000
 )
 
@@ -468,7 +468,7 @@ func (s *Service) Export(ctx context.Context, who store.Who, language string, w 
 
 // exportHead reads the short lists, and names the pictures to add.
 func (s *Service) exportHead(ctx context.Context, tx pgx.Tx, who store.Who) (doc *Document, logos []*ExportLogo, err error) {
-	doc = &Document{Format: exportFormat, Version: exportVersion, ExportedAt: s.now().UTC().Truncate(time.Second), ExportedBy: who.User}
+	doc = &Document{Format: ExportFormat, Version: ExportVersion, ExportedAt: s.now().UTC().Truncate(time.Second), ExportedBy: who.User}
 	err = tx.QueryRow(ctx, "SELECT id, name, timezone FROM space WHERE id = "+curSpace).
 		Scan(&doc.Family.ID, &doc.Family.Name, &doc.Family.Timezone)
 	if err != nil {
