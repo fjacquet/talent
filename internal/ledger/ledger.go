@@ -3,9 +3,6 @@ package ledger
 
 import (
 	"context"
-	"log/slog"
-	"sync"
-	"sync/atomic"
 	"time"
 	"uuid"
 
@@ -15,16 +12,16 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/securities"
 	"github.com/fjacquet/talent/internal/ledger/terms"
-	"github.com/fjacquet/talent/internal/quotes"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/jackc/pgx/v5"
 )
 
 // The services of the domains are embedded under private names of their own, until the façade leaves.
 type (
-	accountsService = accounts.Service
-	namesService    = names.Service
-	entriesService  = entries.Service
+	accountsService   = accounts.Service
+	namesService      = names.Service
+	entriesService    = entries.Service
+	securitiesService = securities.Service
 )
 
 // Service writes and reads on the talent_app pool, always on behalf of someone.
@@ -33,22 +30,10 @@ type Service struct {
 	*accountsService
 	*namesService
 	*entriesService
+	*securitiesService
 	// CopyLimit is the most operations in a copy; 0 means 20 000. Smaller in tests.
 	CopyLimit int
-	// Quotes is where the closes of what is held come from; nil asks nothing outside. Log gets what fails
-	// in the background, never a symbol.
-	Quotes quotes.Source
-	Log    *slog.Logger
-
-	quoting atomic.Bool
-	asking  sync.WaitGroup
-	// choosing holds who has a run of ChooseQuotes; tried, the day a holding was last searched.
-	choosing, tried sync.Map
-
-	markets securities.MarketState
-	indices []securities.Index
-
-	db *base.DB
+	db        *base.DB
 	// Suggests says that an AI service is set: previews then say how many merchants it could be asked about.
 	Suggests bool
 }
@@ -64,13 +49,14 @@ func New(db *store.Store, now func() time.Time) *Service {
 		panic(err) // the files are part of the program, and a test reads them
 	}
 	s.entriesService = entries.New(books, budgetLines{s}, occurrences{s})
-	if s.indices, err = securities.ReadIndices(securities.DefaultIndices); err != nil {
+	if s.securitiesService, err = securities.New(books, s.accountsService, s.namesService, s.entriesService); err != nil {
 		panic(err) // the same
 	}
 	return s
 }
 
-// positions gives the accounts what the securities know, until those have a package of their own.
+// positions gives the accounts what the securities know. It reads the service late: securities are built on
+// the accounts, so the accounts cannot have them when they are built.
 type positions struct{ s *Service }
 
 func (p positions) AddValues(ctx context.Context, tx pgx.Tx, list []accounts.Account) error {

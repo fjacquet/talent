@@ -4,6 +4,7 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/names"
+	"github.com/fjacquet/talent/internal/ledger/securities"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 )
 
@@ -54,6 +55,20 @@ type (
 	TransferRef     = entries.TransferRef
 	UndoPreview     = entries.UndoPreview
 	Nullable[T any] = entries.Nullable[T]
+
+	AnnouncedSplit = securities.AnnouncedSplit
+	CurvePoint     = securities.CurvePoint
+	Holding        = securities.Holding
+	HoldingDetail  = securities.HoldingDetail
+	HoldingPatch   = securities.HoldingPatch
+	Markets        = securities.Markets
+	Move           = securities.Move
+	Portfolio      = securities.Portfolio
+	Position       = securities.Position
+	QuoteCandidate = securities.QuoteCandidate
+	StoredPrice    = securities.StoredPrice
+	Trade          = securities.Trade
+	TradeInput     = securities.TradeInput
 )
 
 // Set gives a field of a patch a value; nil clears it.
@@ -69,6 +84,8 @@ const (
 	AccountLogo = entries.AccountLogo
 	PayeeLogo   = entries.PayeeLogo
 	IDsInOrder  = entries.IDsInOrder
+
+	QuoteChoices = securities.QuoteChoices
 )
 
 // The same values, for errors.Is.
@@ -82,4 +99,6 @@ var (
 	Colors       = names.Colors
 	Icons        = names.Icons
 	Titled       = names.Titled
+
+	ErrQuotesRefused = securities.ErrQuotesRefused
 )

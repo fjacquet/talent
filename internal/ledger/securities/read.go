@@ -209,7 +209,7 @@ func (s *Service) valueDays(ctx context.Context, tx pgx.Tx) (day, today terms.Da
 	if err != nil {
 		return "", "", err
 	}
-	day, err = s.LatestTx(ctx, tx)
+	day, err = s.entries.LatestTx(ctx, tx)
 	return day, terms.Date(now.Format(time.DateOnly)), err
 }
 
