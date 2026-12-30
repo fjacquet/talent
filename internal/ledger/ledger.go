@@ -52,6 +52,9 @@ type Service struct {
 	quoting atomic.Bool
 	asking  sync.WaitGroup
 
+	markets markets
+	indices []index
+
 	db        *store.Store
 	now       func() time.Time
 	starting  []startingCategory
@@ -67,6 +70,10 @@ func New(db *store.Store, now func() time.Time) *Service {
 		panic(err) // the file is part of the program, and a test reads it
 	}
 	if err := s.UseMerchants(defaultMerchants); err != nil {
+		panic(err) // the same
+	}
+	var err error
+	if s.indices, err = readIndices(defaultIndices); err != nil {
 		panic(err) // the same
 	}
 	return s
