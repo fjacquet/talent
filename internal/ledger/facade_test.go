@@ -47,7 +47,7 @@ func TestNewWiresEverything(t *testing.T) {
 		}
 	}
 	// A walk that finds no domain would pass whatever New leaves empty.
-	for _, name := range []string{"accounts.Service", "names.Service", "entries.Service"} {
+	for _, name := range []string{"accounts.Service", "names.Service", "entries.Service", "claims.Service"} {
 		if !visited[name] {
 			t.Errorf("%s was not visited", name)
 		}
