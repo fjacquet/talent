@@ -1,6 +1,7 @@
 package reconcile
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"time"
@@ -33,7 +34,16 @@ func (s *Service) ProposalsTx(ctx context.Context, tx pgx.Tx) ([]Proposal, error
 	if err != nil {
 		return nil, err
 	}
-	return propose(list, refused), nil
+	trades, err := unpaidTx(ctx, tx, nil)
+	if err != nil {
+		return nil, err
+	}
+	paid, taken := proposeTrades(trades, list, refused)
+	// What paid a trade is no side of another transfer. A closed pocket may have, and takes nothing else.
+	list = slices.DeleteFunc(list, func(f *found) bool { return taken[f.ID] || f.closed })
+	out := append(paid, propose(list, refused)...)
+	slices.SortStableFunc(out, func(a, b Proposal) int { return cmp.Compare(b.Left.Date, a.Left.Date) })
+	return out, nil
 }
 
 // sidesTx reads the operations that may be a side: those that await the other, and the plain ones of one line.
@@ -42,9 +52,10 @@ func (s *Service) ProposalsTx(ctx context.Context, tx pgx.Tx) ([]Proposal, error
 func sidesTx(ctx context.Context, tx pgx.Tx, only []uuid.UUID) ([]*found, error) {
 	rows, err := tx.Query(ctx, `SELECT o.id, o.version, o.account_id, a.type = 'invest', o.op_date::text, o.currency, o.amount::text,
 		  coalesce(p.name, ''), s.transfer, coalesce(s.transferred, o.amount)::text, s.category, o.statement_id IS NOT NULL,
+		  a.closed_at IS NOT NULL,
 		  coalesce(b.seconds, '{}'), coalesce(b.sources, '{}'), coalesce(b.texts, '{}')
 		FROM operation o
-		JOIN account a ON a.space_id = o.space_id AND a.id = o.account_id AND a.closed_at IS NULL AND a.type <> 'loan'
+		JOIN account a ON a.space_id = o.space_id AND a.id = o.account_id AND a.type <> 'loan'
 		JOIN account_access x ON x.space_id = o.space_id AND x.account_id = o.account_id AND x.user_id = `+base.CurUser+` AND x.level >= $1
 		LEFT JOIN payee p ON p.space_id = o.space_id AND p.id = o.payee_id
 		CROSS JOIN LATERAL (SELECT count(*) AS lines, count(*) FILTER (WHERE kind = 'category') AS plain,
@@ -57,7 +68,7 @@ func sidesTx(ctx context.Context, tx pgx.Tx, only []uuid.UUID) ([]*found, error)
 		  FROM allocation c JOIN bank_line l ON (l.space_id, l.id) = (c.space_id, c.line_id)
 		  WHERE c.space_id = o.space_id AND c.operation_id = o.id) b ON true
 		WHERE o.space_id = `+base.CurSpace+` AND o.state = 'posted' AND ($2::uuid[] IS NULL OR o.id = ANY($2))
-		  AND CASE WHEN s.transfer IS NULL THEN s.lines = 1 AND s.plain = 1 AND o.project_id IS NULL
+		  AND CASE WHEN s.transfer IS NULL THEN s.lines = 1 AND s.plain = 1 AND o.project_id IS NULL AND a.closed_at IS NULL
 		    AND NOT EXISTS (SELECT FROM claim c WHERE c.space_id = o.space_id AND c.operation_id = o.id)
 		    AND NOT EXISTS (SELECT FROM claim_part c WHERE c.space_id = o.space_id AND o.id IN (c.operation_id, c.refund_id))
 		    ELSE transfer_state(s.transfer) = 'awaiting' END
@@ -71,22 +82,27 @@ func sidesTx(ctx context.Context, tx pgx.Tx, only []uuid.UUID) ([]*found, error)
 		var date, currency, amount, moved string
 		var texts []string
 		if err := row.Scan(&f.ID, &f.version, &f.Account, &f.Invest, &date, &currency, &amount, &f.payee, &f.transfer, &moved, &f.category,
-			&f.locked, &f.Seconds, &f.Sources, &texts); err != nil {
-			return nil, err
-		}
-		day, err := time.Parse(time.DateOnly, date)
-		if err != nil {
-			return nil, err
-		}
-		f.Day, f.date = int(day.Unix()/86400), terms.Date(date)
-		if f.amount, err = money.Parse(amount, currency); err != nil {
+			&f.locked, &f.closed, &f.Seconds, &f.Sources, &texts); err != nil {
 			return nil, err
 		}
 		f.own = slices.ContainsFunc(texts, func(text string) bool { return statement.OwnMove(text, currency) })
 		f.Awaiting = f.transfer != nil || f.own
-		f.Moved, err = money.Parse(moved, currency)
-		return f, err
+		return f, f.on(date, currency, amount, moved)
 	})
+}
+
+// on gives f its day and its money.
+func (f *found) on(date, currency, amount, moved string) error {
+	day, err := time.Parse(time.DateOnly, date)
+	if err != nil {
+		return err
+	}
+	f.Day, f.date = int(day.Unix()/86400), terms.Date(date)
+	if f.amount, err = money.Parse(amount, currency); err != nil {
+		return err
+	}
+	f.Moved, err = money.Parse(moved, currency)
+	return err
 }
 
 // refusedTx reads the pairs that the caller said are no transfer.

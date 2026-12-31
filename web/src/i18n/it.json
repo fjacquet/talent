@@ -1883,6 +1883,8 @@
   "reconcileDoubtsHint": "Un’uscita o un’entrata collegata perde la sua categoria e non conta più nei budget. I saldi non cambiano.",
   "reconcileWhich": "Dov’è arrivato questo denaro?",
   "reconcileFee": "La differenza diventerà una spesa bancaria:",
+  "reconcileFeeWithin": "La banca includeva le spese nel suo importo. Il costo diminuirà di",
+  "error_import_of_another": "Solo chi ha importato questo acquisto può correggerne le spese.",
   "reconcileLocked": "In un estratto conto convalidato. Lo sblocchi prima:",
   "reconcileTie": "Collega",
   "reconcileTieNamed": "Collega: {{name}}",

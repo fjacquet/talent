@@ -214,6 +214,8 @@ func fillBooks(t *testing.T, w *world, who store.Who) {
 	must(w.ledger.Claims.SetRefund(ctx, who, repaid.ID, []claims.ClaimLink{{Operation: bill.ID, Amount: chf("1.00")}}))
 	// A payment that comes back, set aside.
 	must(w.ledger.Plan.IgnoreRegular(ctx, who, till.ID, uuid.MustParse(w.texts("SELECT id::text FROM talent.payee WHERE space_id = $1 AND name = 'Shop'", who.Space)[0]), true))
+	w.exec(`INSERT INTO talent.transfer_refused (space_id, user_id, one, two)
+		SELECT $1, $2, min(id::text)::uuid, max(id::text)::uuid FROM talent.operation WHERE space_id = $1`, who.Space, who.User)
 	// A position with a movement and its money, and a price.
 	broker, err := w.ledger.Accounts.CreateAccount(ctx, who, accounts.AccountInput{Name: "Broker", Type: "invest", Currency: "CHF",
 		OpeningBalance: chf("10.00"), OpeningDate: "2026-01-01"})

@@ -19,9 +19,9 @@ type found struct {
 	payee    string
 	category *uuid.UUID
 	// transfer is that of a side that awaits the other, own that its bank calls a plain line a move of one's
-	// own, locked that a validated statement holds it.
-	transfer    *uuid.UUID
-	own, locked bool
+	// own, locked that a validated statement holds it, closed that its account is.
+	transfer            *uuid.UUID
+	own, locked, closed bool
 }
 
 func (f *found) shown() Shown {

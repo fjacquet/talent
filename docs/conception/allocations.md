@@ -5,7 +5,7 @@
 | Objet | Contenu | Modifiable |
 | --- | --- | --- |
 | `import_row` | Ligne lue, décision proposée, raison, réponse de la personne | Jusqu'à la validation |
-| `bank_line` | Preuve : compte, montant, dates, texte d'origine, empreinte | Jamais |
+| `bank_line` | Preuve : compte, montant, dates, texte d'origine, empreinte | Jamais, sauf le montant d'un achat de crypto dont la banque comprenait les frais ([ADR-033](../adr/ADR-033-reconciliateur.md)) |
 | `allocation` | Lien entre une ligne bancaire et une opération, avec son montant | Tant que rien n'est verrouillé |
 
 Une correction change l'opération ou le lien, jamais la ligne bancaire ([ADR-009](../adr/ADR-009-lignes-bancaires.md)). Le fichier d'origine n'est pas gardé.
@@ -69,6 +69,10 @@ Dans cet ordre, pour chaque ligne :
 ### Historique d'une autre application
 
 Une opération reprise n'est pas une ligne bancaire : la marque `history_entry` la distingue, et les relevés s'y relient ensuite. Pour un même compte et un même montant, on relie d'abord les suites de même nombre à trois jours près, puis les dates égales. Toute autre ligne proche d'une opération reprise est demandée, même si celle-ci est déjà reliée.
+
+## Relier après coup
+
+`internal/ledger/reconcile` cherche les deux côtés d'un virement parmi les opérations déjà là, avec les mêmes règles que l'import (`entries.FitOf`). Il propose et n'écrit rien de lui-même. Une paire n'est **sûre** que si ses deux côtés sont déjà des virements et qu'aucune autre ne convient.
 
 ## Valider
 

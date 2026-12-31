@@ -211,8 +211,8 @@ var matrix = []row{
 	// {privatePayee} is Alice's: hidden, it answers like one that is not there. Database only: an outsider
 	// of the space gets no list at all, and the balance level learns nothing.
 	// Tying takes two accounts that one edits: the hidden departure answers like one that is not there. The two sides of
-	// the seed are tied already.
-	{"GET /api/v1/spaces/{space}/reconcile", "/spaces/{space}/reconcile", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},
+	// the seed are tied already. Database only: an outsider gets an empty list.
+	{"GET /api/v1/spaces/{space}/reconcile", "/spaces/{space}/reconcile", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 	{"POST /api/v1/spaces/{space}/reconcile", "/spaces/{space}/reconcile", `{"pairs":[{"left":"{transferOut}","right":"{transferIn}","versions":[2,1]}]}`, [people]int{409, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"POST /api/v1/spaces/{space}/reconcile/refused", "/spaces/{space}/reconcile/refused", `{"operation_ids":["{jointOp}","{transferIn}"]}`, [people]int{204, 204, 403, 404, 404, 404, 404, 404, 404, 401}},
 	{"POST /api/v1/spaces/{space}/reconcile/refused", "/spaces/{space}/reconcile/refused", `{"operation_ids":["{privateOp}","{jointOp}"]}`, [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},

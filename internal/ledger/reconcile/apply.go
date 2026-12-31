@@ -47,12 +47,25 @@ func (s *Service) Apply(ctx context.Context, who store.Who, list []Accepted) err
 		for _, f := range sides {
 			by[f.ID] = f
 		}
+		trades, err := unpaidTx(ctx, tx, ids)
+		if err != nil {
+			return err
+		}
 		fees, err := feesTx(ctx, tx)
 		if err != nil {
 			return err
 		}
 		for _, x := range list {
-			if err := s.tie(ctx, tx, seq, x, by, fees); err != nil {
+			ops, err := s.shown(ctx, tx, x)
+			if err != nil {
+				return err
+			}
+			if i := slices.IndexFunc(trades, func(u *unpaid) bool { return u.ID == x.Left }); i >= 0 && by[x.Right] != nil {
+				err = s.pay(ctx, tx, seq, who, trades[i], ops[0], by[x.Right])
+			} else {
+				err = s.tie(ctx, tx, seq, ops, by[x.Left], by[x.Right], fees)
+			}
+			if err != nil {
 				return err
 			}
 		}
@@ -70,21 +83,24 @@ func feesTx(ctx context.Context, tx pgx.Tx) (id *uuid.UUID, err error) {
 	return id, err
 }
 
-// tie makes one transfer of the two sides of x.
-func (s *Service) tie(ctx context.Context, tx pgx.Tx, seq int64, x Accepted, by map[uuid.UUID]*found, fees *uuid.UUID) error {
-	var ops [2]*entries.Operation
+// shown reads the two operations of x, as they were shown.
+func (s *Service) shown(ctx context.Context, tx pgx.Tx, x Accepted) (ops [2]*entries.Operation, err error) {
 	for i, id := range []uuid.UUID{x.Left, x.Right} {
 		o, err := s.entries.VisibleTx(ctx, tx, id, terms.LevelEdit)
 		if err != nil {
-			return err
+			return ops, err
 		}
 		if o.Version != x.Versions[i] {
-			return &terms.ErrConflict{Code: "version_conflict", Current: *o}
+			return ops, &terms.ErrConflict{Code: "version_conflict", Current: *o}
 		}
 		ops[i] = o
 	}
-	a, b := by[x.Left], by[x.Right]
-	if a == nil || b == nil || entries.FitOf(a.Side, b.Side) == entries.NoFit {
+	return ops, nil
+}
+
+// tie makes one transfer of the sides a and b, whose operations are ops.
+func (s *Service) tie(ctx context.Context, tx pgx.Tx, seq int64, ops [2]*entries.Operation, a, b *found, fees *uuid.UUID) error {
+	if a == nil || b == nil || a.closed || b.closed || entries.FitOf(a.Side, b.Side) == entries.NoFit {
 		return base.Conflict("reconcile_changed")
 	}
 	if lockedAccount(a, b, entries.FitOf(a.Side, b.Side)) != nil {

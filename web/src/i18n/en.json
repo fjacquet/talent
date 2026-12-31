@@ -1883,6 +1883,8 @@
   "reconcileDoubtsHint": "An expense or an income that is linked loses its category and no longer counts in the budgets. The balances do not change.",
   "reconcileWhich": "Where did this money arrive?",
   "reconcileFee": "The difference will become a fee:",
+  "reconcileFeeWithin": "The bank had the fee within its amount. The cost will go down by",
+  "error_import_of_another": "Only the person who imported this buy can correct its fee.",
   "reconcileLocked": "In a validated statement. Unlock it first:",
   "reconcileTie": "Link",
   "reconcileTieNamed": "Link: {{name}}",

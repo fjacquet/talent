@@ -74,7 +74,7 @@ func New(db *store.Store, now func() time.Time) *Service {
 	s.Plan = plan.New(books, s.Names, s.Entries, s.Budgets)
 	s.Tax = tax.New(books, s.Names, s.Entries, s.Claims, s.Loans, s.Securities, s.Reports)
 	s.Imports = imports.New(books, s.Accounts, s.Names, s.Entries, s.Securities, s.Plan)
-	s.Reconcile = reconcile.New(books, s.Entries)
+	s.Reconcile = reconcile.New(books, s.Entries, s.Securities)
 	s.Export = export.New(books, s.Accounts, s.Names, s.Entries, s.Loans, s.Budgets,
 		s.Securities, s.Reports, s.Plan)
 	return s

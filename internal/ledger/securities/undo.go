@@ -310,7 +310,7 @@ func (s *Service) TakeBackTradeTx(ctx context.Context, tx pgx.Tx, next, seq int6
 		}
 	}
 	for _, step := range u.Operations {
-		if err := s.entries.ApplyOwnedTx(ctx, tx, next, "undo", step.Current, step.Target, seq); err != nil {
+		if err := s.applyBack(ctx, tx, next, seq, step); err != nil {
 			return err
 		}
 	}

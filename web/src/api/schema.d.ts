@@ -10382,22 +10382,32 @@ export interface components {
             category_id?: string;
             /** @description A transfer already, whose other side is missing */
             awaiting?: boolean;
+            /**
+             * @description The money of a movement; payee is then the name of its holding
+             * @enum {string}
+             */
+            trade?: "buy" | "sell";
         };
         TransferProposal: {
-            /** @enum {string} */
-            kind: "link" | "fee";
+            /**
+             * @description trade: left is a trade of crypto, right what may have paid it
+             * @enum {string}
+             */
+            kind: "link" | "fee" | "trade";
             /** @description One pair is possible, and its two sides are transfers already */
             sure: boolean;
             /** @description The side that leaves an account */
             left: components["schemas"]["TransferSide"];
             right: components["schemas"]["TransferSide"][];
-            /** @description What is missing on arrival; it becomes a line of fees */
+            /** @description What is missing on arrival, which becomes a line of fees; of a trade, the fee that the bank had within its amount and that the books count on top */
             fee?: components["schemas"]["Money"];
             /**
              * Format: uuid
              * @description The account whose validated statement must be unlocked first
              */
             locked_account_id?: string;
+            /** @description Only who imported the trade may correct its fee */
+            not_mine?: boolean;
         };
         Todo: {
             /** @description Transfers that may be tied */
@@ -11038,7 +11048,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description `account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `reconcile_changed`, `undo_blocked`, `undo_outdated`, `statement_draft`, `statement_done`, `statement_gap`, `statement_lines`, `statement_partial`, `statement_changed`, `statement_locked`, `statement_not_last`, `loan_recorded`, `line_linked`, `split_transfer`, `already_repeated`, `operation_of_trade`, `has_positions`, `holding_in_use`, `budget_line_taken`, `preview_changed`, `quotes_refused` (the source of quotes refuses requests until tomorrow) or `version_conflict`; the last two give in `current` the preview or the operation as it is now */
+        /** @description `account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `reconcile_changed`, `import_of_another`, `undo_blocked`, `undo_outdated`, `statement_draft`, `statement_done`, `statement_gap`, `statement_lines`, `statement_partial`, `statement_changed`, `statement_locked`, `statement_not_last`, `loan_recorded`, `line_linked`, `split_transfer`, `already_repeated`, `operation_of_trade`, `has_positions`, `holding_in_use`, `budget_line_taken`, `preview_changed`, `quotes_refused` (the source of quotes refuses requests until tomorrow) or `version_conflict`; the last two give in `current` the preview or the operation as it is now */
         Conflict: {
             headers: {
                 [name: string]: unknown;

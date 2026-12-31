@@ -135,13 +135,15 @@ function Row({ proposal: p, books, busy, onTie, onRefuse }: RowProps & { proposa
       )}
       {p.fee && (
         <p className="hint">
-          {t('reconcileFee')} <Money value={p.fee.amount} currency={p.fee.currency} />
+          {t(p.kind === 'trade' ? 'reconcileFeeWithin' : 'reconcileFee')} <Money value={p.fee.amount} currency={p.fee.currency} />
         </p>
       )}
       {p.locked_account_id ? (
         <p className="hint">
           {t('reconcileLocked')} <Link to={`/accounts/${p.locked_account_id}/statements`}>{name(p.locked_account_id)}</Link>
         </p>
+      ) : p.not_mine ? (
+        <p className="hint">{t('error_import_of_another')}</p>
       ) : (
         !p.sure && (
           <Button isDisabled={busy} aria-label={t('reconcileTieNamed', { name: about })} onPress={() => onTie(pairOf(p, right.operation_id))}>
@@ -165,7 +167,7 @@ function Row({ proposal: p, books, busy, onTie, onRefuse }: RowProps & { proposa
 function SideLine({ side, books }: { side: Side; books: Books }) {
   const { t } = useTranslation()
   const here = useHere()
-  const filed = side.awaiting ? t('transfer') : (books.categories.get(side.category_id ?? '')?.name ?? t('noCategory'))
+  const filed = side.trade ? t(side.trade === 'buy' ? 'trade_buy' : 'trade_sell') : side.awaiting ? t('transfer') : (books.categories.get(side.category_id ?? '')?.name ?? t('noCategory'))
   return (
     <span className="reconcile-side">
       <span>

@@ -69,6 +69,8 @@ The design documents are in French, in `private/docs/`. That folder is ignored b
 
 **Bank files** (`statement/`): an importable package, taken from camt-csv, that reads CAMT.053, Viseca, Revolut (accounts, Invest, Crypto), Selma, the standard CSV of camt-csv and mapped CSV. It never guesses a value: what it cannot read is a `Rejection`. The files of Revolut are tied by their moment (ADR-032): a trade of crypto without its bank line waits (`imports.paidByBank`). Set `STATEMENT_REAL` to a folder to count real files, which are never printed or committed.
 
+**Transfers tied later** (`internal/ledger/reconcile`, ADR-033): proposes, on reading, the two sides that are in the books and not tied, and writes only what a person accepts. `entries.FitOf` holds the one set of rules, for the import too.
+
 **Schedules** (`internal/ledger/plan/schedule.go`): a near occurrence is an ordinary planned operation; `schedule_occurrence` remembers each day written, even once deleted, so that it is never written twice. After a change of step, `StepFrom` says which of them still count.
 
 **Loans** (`internal/loan` pure, `internal/ledger/loans`): an account of type `loan`, whose balance is minus what is due. Only the terms are stored; the table is computed on reading.
