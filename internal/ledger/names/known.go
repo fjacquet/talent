@@ -300,7 +300,10 @@ func (s *Service) DeleteKnownLabel(ctx context.Context, who store.Who, l KnownLa
 	return s.db.Write(ctx, who, func(tx pgx.Tx, _ int64) error {
 		_, err := tx.Exec(ctx, "DELETE FROM known_label WHERE space_id = "+base.CurSpace+" AND kind = $1 AND sense = $2 AND label = $3",
 			key.kind, key.sense, key.label)
-		return err
+		if err != nil {
+			return err
+		}
+		return forgetNamesOnceTx(ctx, tx, []string{key.sense}, []string{key.label})
 	})
 }
 
@@ -343,6 +346,9 @@ func (s *Service) SetKnownLabels(ctx context.Context, who store.Who, list []Know
 		}
 		if changed = int(tag.RowsAffected()); changed != len(seen) {
 			return terms.ErrNotFound
+		}
+		if category == nil {
+			return forgetNamesOnceTx(ctx, tx, senses, labels)
 		}
 		return ForgetOnceTx(ctx, tx, pairs...)
 	})

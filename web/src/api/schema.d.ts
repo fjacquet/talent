@@ -5193,7 +5193,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The known names that the last operation of a payee contradicts, among the operations of the accounts that one may edit, and how many payees filed there the list lacks */
+        /** The known names that the last operation of a payee that says a category contradicts, among the operations done of the accounts that one may edit, and how many payees filed there the list lacks */
         get: {
             parameters: {
                 query?: never;
@@ -5222,7 +5222,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Settle payees, all or none. With once the known name stays, and the pair is not proposed again; else the name takes the category, and with past so do the operations still in the one it had, that the person may edit and that no statement locks: one action, undone as one, the names apart */
+        /** Settle payees, all or none. With once the known name stays, and the pair is not proposed again; else the name takes the category, and with past so do the operations done that are still in the one it had and that the person may edit: one action, undone as one, the names apart. A name that no longer says known_category_id, or is not there, refuses the whole with version_conflict */
         post: {
             parameters: {
                 query?: never;
@@ -5242,6 +5242,11 @@ export interface paths {
                             sense: "expense" | "income";
                             /** Format: uuid */
                             category_id: string;
+                            /**
+                             * Format: uuid
+                             * @description What the person was shown
+                             */
+                            known_category_id: string;
                             once?: boolean;
                             past?: boolean;
                         }[];

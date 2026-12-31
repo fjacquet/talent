@@ -3,6 +3,7 @@ package learnt_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"testing"
 	"uuid"
@@ -65,7 +66,7 @@ func (s setup) known() (labels []uuid.UUID) {
 }
 
 func (s setup) decide(once, past bool) learnt.Decision {
-	return learnt.Decision{Payee: *s.latest.PayeeID, Sense: "expense", Category: s.Fees, Once: once, Past: past}
+	return learnt.Decision{Payee: *s.latest.PayeeID, Sense: "expense", Category: s.Fees, Known: s.Food, Once: once, Past: past}
 }
 
 // Each counts what they read, and who may only read, or see balances, has nothing to settle.
@@ -119,6 +120,7 @@ func TestSettleForAll(t *testing.T) {
 	s := newSetup(t)
 	other := s.spend(s.Joint, "2026-01-01", "Shop", nil)
 	locked := s.spend(s.Joint, "2026-01-01", "Shop", &s.Food)
+	planned := s.spend(s.Joint, "2100-01-01", "Shop", &s.Food)
 	// Joint opens at 500.00.
 	v := s.Open(s.Joint, ledgertest.January31("499.00"))
 	_, err := s.Entries.Tick(ctx, s.Alice, v.ID, []uuid.UUID{locked.ID}, true)
@@ -128,8 +130,10 @@ func TestSettleForAll(t *testing.T) {
 
 	changed, err := s.Learnt.Settle(ctx, s.Bruno, []learnt.Decision{s.decide(false, true)})
 	s.Must(err)
-	// The two of the shared account: the private one is not Bruno's, one is locked, one has no category.
-	if changed != 2 || s.category(s.old) != s.Fees || s.category(s.private) != s.Food || s.category(locked) != s.Food {
+	// The three of the shared account, the locked one too: the private one is not Bruno's, one has no category,
+	// and the planned one follows its schedule.
+	if changed != 3 || s.category(s.old) != s.Fees || s.category(s.private) != s.Food || s.category(locked) != s.Fees ||
+		s.category(planned) != s.Food {
 		t.Fatalf("changed %d", changed)
 	}
 	if o := s.Get(s.Alice, other.ID); o.Splits[0].Category != nil {
@@ -142,6 +146,18 @@ func TestSettleForAll(t *testing.T) {
 		t.Fatalf("%+v", doubts)
 	}
 
+	// As for any change of categories, what a statement holds is not taken back.
+	preview, err := s.NextUndo(ctx, s.Bruno)
+	s.Must(err)
+	if preview.Possible || preview.Reason != "locked" {
+		t.Fatalf("undo = %+v", preview)
+	}
+}
+
+func TestSettleUndone(t *testing.T) {
+	s := newSetup(t)
+	_, err := s.Learnt.Settle(ctx, s.Bruno, []learnt.Decision{s.decide(false, true)})
+	s.Must(err)
 	preview, err := s.NextUndo(ctx, s.Bruno)
 	s.Must(err)
 	_, err = s.Undo(ctx, s.Bruno, preview.ActionRef)
@@ -228,5 +244,60 @@ func TestOnceFollowsAMerge(t *testing.T) {
 	s.Must(s.MergeCategory(ctx, s.Alice, s.Fees, other.ID))
 	if doubts, _ := s.read(s.Alice); len(doubts) != 0 {
 		t.Fatalf("%+v", doubts)
+	}
+}
+
+// What happened last and says a category counts: the planned, the unfiled, the several-lined and the refunds
+// that came after hide nothing and teach nothing.
+func TestLatestThatSays(t *testing.T) {
+	s := newSetup(t)
+	s.spend(s.Joint, "2100-01-01", "Shop", &s.Food)
+	s.spend(s.Joint, "2026-02-01", "Shop", nil)
+	several := s.Spend(s.Joint, "-2.00")
+	several.Payee, several.OperatedOn = "Shop", ledgertest.Date("2026-02-02")
+	several.Splits = []entries.SplitInput{{Category: &s.Food, Amount: ledgertest.Amount("CHF", "-1.00")},
+		{Category: &s.Fees, Amount: ledgertest.Amount("CHF", "-1.00")}}
+	s.Create(s.Alice, several)
+	doubts, _ := s.read(s.Bruno)
+	// The planned one is not counted.
+	if len(doubts) != 1 || doubts[0].Chosen != s.Fees || doubts[0].Count != 1 || doubts[0].Total != 5 {
+		t.Fatalf("%+v", doubts)
+	}
+	// A refund, of a name that only takes money in.
+	s.spend(s.Joint, "2026-01-01", "Store", &s.Food)
+	refund := s.Spend(s.Joint, "3.00")
+	refund.Payee, refund.Splits[0].Category = "Store", &s.Food
+	s.Create(s.Alice, refund)
+	s.spend(s.Joint, "2100-01-01", "Store", &s.Fees)
+	s.Exec(s.Alice, "DELETE FROM known_label")
+	added, err := s.Learnt.AddMissing(ctx, s.Alice)
+	s.Must(err)
+	list, _, err := s.Names.KnownLabels(ctx, s.Alice, "", true)
+	s.Must(err)
+	got := map[string]uuid.UUID{}
+	for _, l := range list {
+		got[l.Sense+" "+l.Label] = l.Category
+	}
+	if added != 2 || !maps.Equal(got, map[string]uuid.UUID{"expense Shop": s.Fees, "expense Store": s.Food}) {
+		t.Fatalf("added %d: %v", added, got)
+	}
+}
+
+// What the person was shown must still be what the list says.
+func TestSettleStale(t *testing.T) {
+	s := newSetup(t)
+	for _, once := range []bool{false, true} {
+		stale := s.decide(once, true)
+		stale.Known = s.Fees
+		_, err := s.Learnt.Settle(ctx, s.Alice, []learnt.Decision{stale})
+		ledgertest.Code(t, err, "version_conflict")
+	}
+	s.Exec(s.Alice, "DELETE FROM known_label")
+	for _, once := range []bool{false, true} {
+		_, err := s.Learnt.Settle(ctx, s.Alice, []learnt.Decision{s.decide(once, true)})
+		ledgertest.Code(t, err, "version_conflict")
+	}
+	if s.category(s.old) != s.Food || len(s.known()) != 0 {
+		t.Fatal("a refusal changed something")
 	}
 }

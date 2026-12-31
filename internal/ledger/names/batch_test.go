@@ -60,4 +60,30 @@ func TestSetKnownLabels(t *testing.T) {
 	if n, err = b.Names.SetKnownLabels(ctx, b.Alice, two, nil); err != nil || n != 2 || len(list()) != 0 {
 		t.Fatalf("forgot %d, %v", n, err)
 	}
+
+	// Forgetting a name, alone or among many, forgets what was said "just this once" of it.
+	pairs := func() (n int) {
+		b.Must(b.DB.Super.QueryRow(ctx, "SELECT count(*) FROM talent.label_once").Scan(&n))
+		return n
+	}
+	for _, forget := range []func(names.KnownLabel) error{
+		func(l names.KnownLabel) error { return b.Names.DeleteKnownLabel(ctx, b.Alice, l) },
+		func(l names.KnownLabel) error {
+			_, err := b.Names.SetKnownLabels(ctx, b.Alice, []names.KnownLabel{l}, nil)
+			return err
+		},
+	} {
+		l := name("Kiosk")
+		l.Category = b.Food
+		b.Must(b.Names.SetKnownLabel(ctx, b.Alice, l))
+		_, err := b.DB.Super.Exec(ctx, "INSERT INTO talent.label_once (space_id, sense, label, category_id) "+
+			"SELECT space_id, s, 'kiosk', id FROM talent.category, unnest(ARRAY['expense', 'income']) s WHERE id = $1", b.Fees)
+		b.Must(err)
+		b.Must(forget(name("KIOSK")))
+		if n := pairs(); n != 1 {
+			t.Fatalf("%d pairs left, want that of the other sense", n)
+		}
+		_, err = b.DB.Super.Exec(ctx, "DELETE FROM talent.label_once")
+		b.Must(err)
+	}
 }

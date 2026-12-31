@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Doubt is a payee whose last operation has another category than its known name. Count of the Total
+// Doubt is a payee whose last operation that says one has another category than its known name. Count of the Total
 // operations of the payee that the caller reads are in the Chosen one already.
 type Doubt struct {
 	Payee  uuid.UUID `json:"payee_id"`
@@ -28,11 +28,11 @@ type Doubt struct {
 
 // line is what is read of one operation. category is that of an operation of one category line.
 type line struct {
-	id, payee        uuid.UUID
-	name             string
-	amount           money.Money
-	category         *uuid.UUID
-	locked, editable bool
+	id, payee uuid.UUID
+	name      string
+	amount    money.Money
+	category  *uuid.UUID
+	editable  bool
 }
 
 func (l line) sense() string {
@@ -46,8 +46,8 @@ func (l line) sense() string {
 type groupKey struct{ sense, label string }
 
 type group struct {
-	// payee and name are those of the last operation that the caller may edit; chosen is its category,
-	// when it teaches one. Without such an operation there is nothing to settle.
+	// payee and name are those of the last operation that the caller may edit: without one there is nothing to
+	// settle. chosen is the category of the last of those that teaches one.
 	payee  uuid.UUID
 	name   string
 	chosen *uuid.UUID
@@ -77,11 +77,13 @@ func grouped(lines []line, categories map[uuid.UUID]names.Category) books {
 		}
 		g.lines = append(g.lines, l)
 		b.of[payeeKey(k.sense, l.payee)] = g
-		if !l.editable || g.payee != uuid.Nil() {
+		if !l.editable {
 			continue
 		}
-		g.payee, g.name = l.payee, l.name
-		if l.category == nil {
+		if g.payee == uuid.Nil() {
+			g.payee, g.name = l.payee, l.name
+		}
+		if g.chosen != nil || l.category == nil {
 			continue
 		}
 		if c, ok := categories[*l.category]; ok {
@@ -125,25 +127,24 @@ func (b books) open() (doubts []Doubt, missing []names.Learnt) {
 	return doubts, missing
 }
 
-// loadTx reads the operations that the caller reads, cancelled ones left out: the planned count, as for the
-// category that an import takes from the last use of a payee.
+// loadTx reads the operations done that the caller reads: the planned follow their schedule.
 func (s *Service) loadTx(ctx context.Context, tx pgx.Tx) (b books, err error) {
 	// The level to edit is what is asked for, not a check: it stands without the Go checks too.
 	rows, err := tx.Query(ctx, `SELECT o.id, p.id, p.name, o.amount::text, o.currency,
-		CASE WHEN l.n = 1 AND l.kind = 'category' THEN l.category_id END, o.statement_id IS NOT NULL,
+		CASE WHEN l.n = 1 AND l.kind = 'category' THEN l.category_id END,
 		o.account_id IN (SELECT account_id FROM account_access WHERE space_id = `+base.CurSpace+`
 			AND user_id = `+base.CurUser+` AND level >= $1)
 		FROM operation o JOIN payee p ON p.space_id = o.space_id AND p.id = o.payee_id
 		CROSS JOIN LATERAL (SELECT count(*) AS n, (array_agg(kind))[1] AS kind, (array_agg(category_id))[1] AS category_id
 			FROM split WHERE space_id = o.space_id AND operation_id = o.id) l
-		WHERE o.space_id = `+base.CurSpace+` AND o.state <> 'cancelled'`+s.db.Readable("o")+`
+		WHERE o.space_id = `+base.CurSpace+` AND o.state = 'posted'`+s.db.Readable("o")+`
 		ORDER BY o.op_date DESC, o.id DESC`, terms.LevelEdit)
 	if err != nil {
 		return b, err
 	}
 	lines, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (l line, err error) {
 		var amount, currency string
-		if err = row.Scan(&l.id, &l.payee, &l.name, &amount, &currency, &l.category, &l.locked, &l.editable); err != nil {
+		if err = row.Scan(&l.id, &l.payee, &l.name, &amount, &currency, &l.category, &l.editable); err != nil {
 			return l, err
 		}
 		l.amount, err = money.Parse(amount, currency)

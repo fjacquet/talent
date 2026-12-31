@@ -16,18 +16,20 @@ import (
 const maxSettled = 1000
 
 // Decision settles a payee in one direction. Once leaves the known name as it is; else the name takes the
-// category, and Past also the operations that are still in the one it had.
+// category, and Past also the operations that are still in the one it had. Known is what the person was shown
+// that the name says.
 type Decision struct {
 	Payee    uuid.UUID `json:"payee_id"`
 	Sense    string    `json:"sense"`
 	Category uuid.UUID `json:"category_id"`
+	Known    uuid.UUID `json:"known_category_id"`
 	Once     bool      `json:"once"`
 	Past     bool      `json:"past"`
 }
 
 // Settle takes all the decisions, or none, and counts the operations it changed: one action, undone as one.
-// The names are not in the history. An operation that the caller may not edit, or that a statement locks, is
-// left as it is without a word.
+// The names are not in the history. An operation that the caller may not edit is left as it is without a word;
+// one that a statement holds may change its category.
 func (s *Service) Settle(ctx context.Context, who store.Who, list []Decision) (changed int, err error) {
 	if len(list) == 0 || len(list) > maxSettled {
 		return 0, base.Invalid("decisions")
@@ -58,25 +60,28 @@ func (s *Service) Settle(ctx context.Context, who store.Who, list []Decision) (c
 			} else if err != nil {
 				return err
 			}
+			old := b.known.Exact(d.Sense, g.name)
+			if old == nil || *old != d.Known {
+				return base.Conflict("version_conflict")
+			}
 			if d.Once {
 				if err := names.KeepOnceTx(ctx, tx, d.Sense, g.name, c.ID); err != nil {
 					return err
 				}
 				continue
 			}
-			old := b.known.Exact(d.Sense, g.name)
 			if err := names.SetKnownTx(ctx, tx, names.KnownLabel{Kind: "name", Sense: d.Sense, Label: g.name, Category: c.ID}); err != nil {
 				return err
 			}
 			if err := names.ForgetOnceTx(ctx, tx, names.OncePair{Sense: d.Sense, Label: base.LabelKey(g.name), Category: c.ID}); err != nil {
 				return err
 			}
-			if !d.Past || old == nil || *old == c.ID {
+			if !d.Past || *old == c.ID {
 				continue
 			}
 			var ids []uuid.UUID
 			for _, l := range g.lines {
-				if l.editable && !l.locked && l.category != nil && *l.category == *old {
+				if l.editable && l.category != nil && *l.category == *old {
 					ids = append(ids, l.id)
 				}
 			}

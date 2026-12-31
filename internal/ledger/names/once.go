@@ -59,6 +59,13 @@ func ForgetOnceTx(ctx context.Context, tx pgx.Tx, pairs ...OncePair) error {
 	return err
 }
 
+// forgetNamesOnceTx forgets all that was said for once of names, so that nothing of a forgotten one stays.
+func forgetNamesOnceTx(ctx context.Context, tx pgx.Tx, senses, labels []string) error {
+	_, err := tx.Exec(ctx, "DELETE FROM label_once o USING unnest($1::text[], $2::text[]) AS x(s, l)"+
+		" WHERE o.space_id = "+base.CurSpace+" AND o.sense = x.s AND o.label = x.l", senses, labels)
+	return err
+}
+
 // MoveOnce gives the pairs of the category $1 to $2, when that one is there, before $1 is removed and takes
 // its own along.
 // shortcut: undoing a merge leaves them on the category that stays.
