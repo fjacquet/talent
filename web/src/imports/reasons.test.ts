@@ -1,18 +1,20 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
+import de from '../i18n/de.json'
 import en from '../i18n/en.json'
 import fr from '../i18n/fr.json'
-import { booked, patched, reasonKeys, type Row } from './model'
+import it from '../i18n/it.json'
+import { booked, doubtful, patched, reasonKeys, type Row } from './model'
 
 const contract = readFileSync(new URL('../../../api/openapi.yaml', import.meta.url), 'utf8')
 const enumOf = (name: string) => new RegExp(`\\n    ${name}:.*enum: \\[([^\\]]*)\\]`).exec(contract)![1].split(', ')
 
 const sentence = (words: Record<string, string>, key: string) => words[key] ?? words[`${key}_one`]
 
-test('every reason and decision of the server has its sentence in both languages', () => {
+test('every reason and decision of the server has its sentence in the four languages', () => {
   expect(Object.keys(reasonKeys).sort()).toEqual(enumOf('ImportReason').sort())
   const shown = enumOf('Decision').filter((d) => d !== 'check').map((d) => `importShow_${d}`)
-  for (const words of [fr, en] as Record<string, string>[])
+  for (const words of [fr, en, de, it] as Record<string, string>[])
     for (const key of [...Object.values(reasonKeys), ...shown]) expect(sentence(words, key), key).toBeTruthy()
 })
 
@@ -28,6 +30,11 @@ test('a row says what will be written', () => {
   expect(row({ decision: 'link' })).toBe('link')
   expect(row({ decision: 'link', choice: { new: true } })).toBe('category')
   expect(row({ decision: 'known', reason: 'edge_day' })).toBe('none')
+})
+
+test('a trade whose bank line is missing may be added all the same', () => {
+  expect(Object.keys(reasonKeys)).toEqual(expect.arrayContaining(['no_bank_line', 'bank_amount']))
+  expect(doubtful({ position: 1, account_key: '', decision: 'ignored', reason: 'no_bank_line' as Row['reason'] })).toBe(true)
 })
 
 test('an answer takes the place of its rows, but not of one still being answered', () => {

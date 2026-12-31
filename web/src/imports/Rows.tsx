@@ -68,6 +68,8 @@ function Doubt({ row, books, taken, onChoice }: { row: Row; books: Books; taken:
       t(
         row.reason === 'other_source' || row.reason === 'in_books'
           ? 'importAddAnyway'
+          : row.reason === 'bank_amount'
+            ? 'importAddKnown'
           : transfer
             ? 'importNotTransfer'
             : targets.length > 1
@@ -81,7 +83,7 @@ function Doubt({ row, books, taken, onChoice }: { row: Row; books: Books; taken:
   // « Add it » is the next to last.
   if (held) options.unshift(...options.splice(-2, 1))
   const question =
-    row.reason === 'about_amount' ? 'importAskAbout' : row.reason === 'in_books' ? 'importAskBooks' : row.reason === 'other_source' ? 'importAskOther' : transfer ? 'importAskTransfer' : 'importAskSame'
+    row.reason === 'about_amount' ? 'importAskAbout' : row.reason === 'in_books' ? 'importAskBooks' : row.reason === 'other_source' ? 'importAskOther' : row.reason === 'bank_amount' ? 'importAskBank' : transfer ? 'importAskTransfer' : 'importAskSame'
   return (
     <fieldset
       id={`doubt-${row.position}`}
@@ -168,7 +170,8 @@ function RowItem({ row, books, onOpen, onChoice }: { row: Row; books: Books; onO
     tag = other ? t('importTagTransfer', { account: books.accounts.get(other.account_id ?? '')?.name ?? t('notShared') }) : t('importTagAwaiting')
   } else if (added) tag = t('importTagAdded')
   else if (decision === 'known') tag = t('importTagKnown')
-  else if (decision === 'ignored' || decision === 'rejected') tag = t(row.reason ? reasonKeys[row.reason] : 'importRejected_row')
+  // A doubt is said under the row, with its button.
+  else if ((decision === 'ignored' || decision === 'rejected') && !doubtful(row)) tag = t(row.reason ? reasonKeys[row.reason] : 'importRejected_row')
 
   // A reward moves no money.
   const money = row.trade?.kind === 'reward' ? undefined : row.amount
@@ -209,7 +212,7 @@ function RowItem({ row, books, onOpen, onChoice }: { row: Row; books: Books; onO
       ) : (
         <div className="plain">{content}</div>
       )}
-      {decision === 'known' && doubtful(row) && (
+      {!open && !leftOut && doubtful(row) && (
         <p className="hint doubtful">
           {t(reasonKeys[row.reason!])}{' '}
           <Button variant="link" onPress={() => onChoice(row, { new: true })}>

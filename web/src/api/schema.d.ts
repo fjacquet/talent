@@ -9547,7 +9547,7 @@ export interface components {
         /** @enum {string} */
         Decision: "new" | "link" | "check" | "known" | "ignored" | "rejected";
         /** @enum {string} */
-        ImportReason: "about_amount" | "in_books" | "above_header" | "unlinked" | "edge_day" | "match" | "several" | "shared_target" | "other_source" | "same_amount" | "several_halves" | "other_half" | "amount" | "date" | "currency" | "row" | "before_opening" | "account_closed" | "period_locked" | "pending" | "reverted" | "declined" | "zero" | "user" | "other" | "oversold" | "quantity" | "kind" | "other_amount" | "investment";
+        ImportReason: "about_amount" | "in_books" | "above_header" | "unlinked" | "edge_day" | "match" | "several" | "shared_target" | "other_source" | "same_amount" | "several_halves" | "other_half" | "amount" | "date" | "currency" | "row" | "before_opening" | "account_closed" | "period_locked" | "pending" | "reverted" | "declined" | "zero" | "user" | "other" | "oversold" | "quantity" | "kind" | "other_amount" | "investment" | "no_bank_line" | "bank_amount";
         /** @description The columns of a CSV, from 1; 0 for none */
         Mapping: {
             /** @enum {string} */
@@ -9592,6 +9592,8 @@ export interface components {
             edge_day?: number;
             /** @description Known rows that no operation holds */
             unlinked?: number;
+            /** @description Trades of crypto left out until the bank line that paid them is imported */
+            waiting?: number;
             history?: boolean;
             /** @description Merchants without category that an AI service could be asked about; absent without a service */
             suggest?: number;

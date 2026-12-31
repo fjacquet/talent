@@ -1157,26 +1157,6 @@ func nearHistory(d *importDraft, list []*candidate) {
 	}
 }
 
-// around are the seconds that count as the moment at: two at most on either side.
-func around(at string) (out []string) {
-	t, err := time.Parse(moment, at)
-	if err != nil {
-		return nil
-	}
-	for by := -2; by <= 2; by++ {
-		out = append(out, t.Add(time.Duration(by)*time.Second).Format(moment))
-	}
-	return out
-}
-
-// moment is how a row and a bank line say their time.
-const moment = "2006-01-02T15:04:05"
-
-// sameMoment reports that one of seconds is the moment at.
-func sameMoment(at string, seconds []string) bool {
-	return slices.ContainsFunc(around(at), func(second string) bool { return slices.Contains(seconds, second) })
-}
-
 // halves is step 5: the other side of a transfer or of an exchange, on another account.
 func halves(d *importDraft, list []*candidate, claimed map[uuid.UUID]bool) {
 	shared(halvesInBooks(d, list, claimed), "transfer")
@@ -1723,6 +1703,8 @@ func (d *importDraft) preview() Preview {
 			p.EdgeDay++
 		case r.decision == "known" && r.reason == "unlinked":
 			p.Unlinked++
+		case r.decision == "ignored" && r.reason == "no_bank_line":
+			p.Waiting++
 		}
 		p.Counts[r.decision]++
 		if d.history && r.open() && rowDate(r.data.Row) > d.today {

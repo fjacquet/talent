@@ -55,6 +55,8 @@ type Preview struct {
 	// Rows held already that may not be the same movement, by reason.
 	EdgeDay  int `json:"edge_day,omitempty"`
 	Unlinked int `json:"unlinked,omitempty"`
+	// Trades of crypto left out until the line of the bank that paid them is there.
+	Waiting int `json:"waiting,omitempty"`
 	// Of an answer alone: the rows it changed, and whether one of them left its decision.
 	Changed []PreviewRow `json:"changed,omitempty"`
 	Moved   bool         `json:"moved,omitempty"`

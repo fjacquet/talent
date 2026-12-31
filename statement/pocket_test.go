@@ -17,7 +17,7 @@ func TestPocketMovesInAnyCurrency(t *testing.T) {
 		row("To BOB SMITH")+row("To ALL STARS CLUB")+row("From RON BURGUNDY")+row("To CHF Holidays")+
 		// The French words, and what only looks like them.
 		row("Sur la Pocket PLN Voyage depuis PLN")+row("Vers le compte d'investissement")+row("Vers le compte d’investissement")+
-		row("Sur la Pocket ABC Voyage depuis ABC")+row("Vers le compte de Jean")), nil)
+		row("Retrait depuis une Pocket")+row("Sur la Pocket ABC Voyage depuis ABC")+row("Vers le compte de Jean")), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -25,7 +25,7 @@ func TestPocketMovesInAnyCurrency(t *testing.T) {
 	for _, r := range res.Statements[0].Rows {
 		kinds = append(kinds, r.Kind)
 	}
-	if got := strings.Join(kinds, ","); got != "transfer,transfer,,,,,,transfer,transfer,transfer,transfer,," {
+	if got := strings.Join(kinds, ","); got != "transfer,transfer,,,,,,transfer,transfer,transfer,transfer,transfer,," {
 		t.Fatal(got)
 	}
 }

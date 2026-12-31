@@ -4765,7 +4765,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Operation" }
     Decision: { type: string, enum: [new, link, check, known, ignored, rejected] }
-    ImportReason: { type: string, enum: [about_amount, in_books, above_header, unlinked, edge_day, match, several, shared_target, other_source, same_amount, several_halves, other_half, amount, date, currency, row, before_opening, account_closed, period_locked, pending, reverted, declined, zero, user, other, oversold, quantity, kind, other_amount, investment] }
+    ImportReason: { type: string, enum: [about_amount, in_books, above_header, unlinked, edge_day, match, several, shared_target, other_source, same_amount, several_halves, other_half, amount, date, currency, row, before_opening, account_closed, period_locked, pending, reverted, declined, zero, user, other, oversold, quantity, kind, other_amount, investment, no_bank_line, bank_amount] }
     Mapping:
       description: "The columns of a CSV, from 1; 0 for none"
       type: object
@@ -4802,6 +4802,7 @@ components:
         counts: { type: object, description: "Rows per decision; left_out counts those the person chose not to import", additionalProperties: { type: integer } }
         edge_day: { type: integer, description: "Known rows on a day another file may have cut in two" }
         unlinked: { type: integer, description: Known rows that no operation holds }
+        waiting: { type: integer, description: "Trades of crypto left out until the bank line that paid them is imported" }
         history: { type: boolean }
         suggest: { type: integer, description: "Merchants without category that an AI service could be asked about; absent without a service" }
         securities: { type: boolean, description: "A file of securities or crypto: it goes to an account of securities" }

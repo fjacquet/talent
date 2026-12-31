@@ -372,16 +372,6 @@ func (s *Service) createRows(ctx context.Context, tx pgx.Tx, c *commitRun, creat
 	return nil
 }
 
-// moneyOf is the other side of the transfer of the bank that paid the trade of r, or got its money: the
-// account of the trade is left as it was. No line of a bank says it, so it has none.
-func moneyOf(r *importRow, transfer uuid.UUID, who store.Who, at time.Time) *entries.Operation {
-	o := newOperation(r, who, at, nil)
-	o.Amount = r.amount.Neg()
-	o.Splits = []entries.Split{{ID: uuid.NewV7(), Kind: "transfer", Amount: o.Amount, Transfer: &transfer}}
-	o.Status = o.Label()
-	return o
-}
-
 // moveRow writes the movement of a row of securities, for its operation if it has one.
 func (s *Service) moveRow(ctx context.Context, tx pgx.Tx, c *commitRun, r *importRow, o *entries.Operation) error {
 	// Rows of one day keep the order of the file.

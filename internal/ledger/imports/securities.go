@@ -31,9 +31,6 @@ import (
 // securitiesFormats are the formats whose accounts are accounts of securities.
 var securitiesFormats = map[string]string{"selma": "Selma", "revolut-invest": "Revolut Invest", revolutCrypto: "Revolut Crypto"}
 
-// revolutCrypto is the one file of trades that says nothing of the money that paid them.
-const revolutCrypto = "revolut-crypto"
-
 // PreviewPosition is a position that the import would create.
 type PreviewPosition struct {
 	Account string `json:"account_key"`
@@ -280,75 +277,6 @@ func (s *Service) apartFromTrades(ctx context.Context, tx pgx.Tx, d *importDraft
 		}
 	}
 	return nil
-}
-
-// paidByBank ties the trades of crypto to the incomplete transfers of the bank of their moment: the account of
-// crypto holds no money, each trade is paid from a pocket. What the bank took is the truth: the fee of a buy
-// is within its value or on top of it, and the file does not say which.
-func paidByBank(d *importDraft, list []*candidate) {
-	taken := map[uuid.UUID]bool{}
-	// find is the free side of the bank of the moment of r, the same way as r, that fits.
-	find := func(r *importRow, fits func(*candidate) bool) *candidate {
-		for _, c := range list {
-			if c.awaiting && c.state == "posted" && !c.locked && !taken[c.id] && !d.editable[c.account].invest &&
-				c.transferred.Currency == r.amount.Currency && c.transferred.Amount.Sign() == r.amount.Amount.Sign() &&
-				sameMoment(r.data.Row.At, c.seconds) && fits(c) {
-				return c
-			}
-		}
-		return nil
-	}
-	// each asks every trade that nothing has settled yet.
-	each := func(settle func(*importRow)) {
-		for _, r := range d.rows {
-			if r.awaitsBank() {
-				settle(r)
-			}
-		}
-	}
-	pay := func(r *importRow, c *candidate) {
-		taken[c.id], r.paid = true, &c.id
-		r.reason, r.targets = "other_half", []ImportTarget{c.target("transfer")}
-	}
-	// The lines of the full amount first: a fee within the value then takes none of them.
-	each(func(r *importRow) {
-		if c := find(r, func(c *candidate) bool { return base.SameMoney(&c.transferred, r.amount) }); c != nil {
-			pay(r, c)
-		}
-	})
-	each(func(r *importRow) {
-		if r.movement().Kind != "buy" || r.fee == nil {
-			return
-		}
-		price, err := r.moved.Add(*r.fee)
-		c := find(r, func(c *candidate) bool { return base.SameMoney(&c.transferred, r.moved) })
-		if c != nil && err == nil && price.Amount.Sign() < 0 {
-			r.amount, r.moved = r.moved, &price
-			pay(r, c)
-		}
-	})
-	each(func(r *importRow) {
-		if c := find(r, func(*candidate) bool { return true }); c != nil {
-			taken[c.id] = true
-			r.decision, r.reason = "check", "bank_amount"
-		}
-	})
-}
-
-// awaitsBank reports a new trade that the money of a pocket must have paid, or got.
-func (r *importRow) awaitsBank() bool {
-	m := r.movement()
-	return m != nil && r.decision == "new" && r.paid == nil && (m.Kind == "buy" || m.Kind == "sell")
-}
-
-// waitForBank leaves out the trades whose bank line is not there yet: written alone, their money would be
-// counted twice once it comes. The same file given again takes them, and so does the person who says so.
-func waitForBank(d *importDraft) {
-	for _, r := range d.rows {
-		if r.awaitsBank() {
-			r.decision, r.reason, r.spare = "ignored", "no_bank_line", r.fingerprint
-		}
-	}
 }
 
 func tradeTarget(kind string, x securities.Trade, r *importRow) ImportTarget {

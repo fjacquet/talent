@@ -116,8 +116,8 @@ func (a *api) importRows(w http.ResponseWriter, r *http.Request) {
 	}
 	page.Rows = []imports.PreviewRow{}
 	for _, row := range preview.Rows[start:] {
-		// "doubt": held already, though it may be another movement.
-		doubt := row.Decision == "known" && (row.Reason == "edge_day" || row.Reason == "unlinked")
+		// "doubt": held already, though it may be another movement, or waiting for its bank line.
+		doubt := row.Decision == "known" && (row.Reason == "edge_day" || row.Reason == "unlinked") || row.Decision == "ignored" && row.Reason == "no_bank_line"
 		if decision == "doubt" && !doubt || decision != "" && decision != "doubt" && row.Decision != decision {
 			continue
 		}

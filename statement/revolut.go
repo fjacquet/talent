@@ -33,7 +33,7 @@ var (
 	pocketMove = regexp.MustCompile(`^(?:To|From|Vers) (?:pocket )?([A-Z]{3})\b(.*)$`)
 	// The French app says both ends: « Sur la Pocket CHF <its name> depuis CHF ».
 	frenchPocket = regexp.MustCompile(`^Sur la Pocket ([A-Z]{3}) .+ depuis ([A-Z]{3})$`)
-	toInvestment = regexp.MustCompile(`^Vers le compte d['’]investissement$`)
+	ownWords     = regexp.MustCompile(`^(?:Vers le compte d['’]investissement|Retrait depuis une Pocket)$`)
 )
 
 // isOwnMove tells a move between one's own accounts at Revolut by its words.
@@ -43,7 +43,7 @@ func isOwnMove(text, currency string) bool {
 		_, from := parseCurrency(m[2])
 		return to && from
 	}
-	return toInvestment.MatchString(text) || isPocketMove(text, currency)
+	return ownWords.MatchString(text) || isPocketMove(text, currency)
 }
 
 // isPocketMove tells a pocket, named by its currency, from a person in capitals whose first name is a
