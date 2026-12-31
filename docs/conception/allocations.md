@@ -72,7 +72,7 @@ Une opération reprise n'est pas une ligne bancaire : la marque `history_entry` 
 
 ## Relier après coup
 
-`internal/ledger/reconcile` cherche les deux côtés d'un virement parmi les opérations déjà là, avec les mêmes règles que l'import (`entries.FitOf`). Il propose et n'écrit rien de lui-même. Une paire n'est **sûre** que si ses deux côtés sont déjà des virements et qu'aucune autre ne convient.
+`internal/ledger/reconcile` cherche les deux côtés d'un virement parmi les opérations déjà là, selon `entries.FitOf`. L'import garde sa propre recherche (`imports/decide.go`) et partage les jours et l'instant (`entries/pair.go`). Il propose et n'écrit rien de lui-même. Une paire n'est **sûre** que si ses deux côtés sont déjà des virements et qu'aucune autre ne convient.
 
 ## Valider
 

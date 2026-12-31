@@ -18,7 +18,7 @@ CREATE INDEX ON talent.transfer_refused (space_id, two);
 
 ALTER TABLE talent.transfer_refused ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
 
-GRANT SELECT, INSERT ON talent.transfer_refused TO talent_app;
+GRANT SELECT, INSERT, DELETE ON talent.transfer_refused TO talent_app;
 
 CREATE POLICY own ON talent.transfer_refused TO talent_app
   USING (space_id = nullif(current_setting('app.space_id', true), '')::uuid

@@ -1380,19 +1380,26 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "410": { $ref: "#/components/responses/Gone" }
         "422": { $ref: "#/components/responses/Refused" }
-  /spaces/{space}/reconcile/refused:
-    post:
+  /spaces/{space}/reconcile/refused/{one}/{two}:
+    put:
       summary: Stop proposing two operations as one transfer, to oneself alone
-      parameters: [{ $ref: "#/components/parameters/Space" }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [operation_ids]
-              properties: { operation_ids: { type: array, minItems: 2, maxItems: 2, items: { type: string, format: uuid } } }
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: one, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: two, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Done }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "410": { $ref: "#/components/responses/Gone" }
+    delete:
+      summary: Propose them again
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: one, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: two, in: path, required: true, schema: { type: string, format: uuid } }
       responses:
         "204": { description: Done }
         "400": { $ref: "#/components/responses/InvalidRequest" }
@@ -5340,18 +5347,18 @@ components:
         category_id: { type: string, format: uuid }
         awaiting: { type: boolean, description: "A transfer already, whose other side is missing" }
         trade: { type: string, enum: [buy, sell], description: "The money of a movement; payee is then the name of its holding" }
+        fee: { $ref: "#/components/schemas/Money", description: "What is missing on arrival, which becomes a line of fees; of a trade, the fee that the bank had within its amount and that the books count on top" }
+        locked_account_id: { type: string, format: uuid, description: "On a side to choose: the account whose validated statement must be unlocked first" }
+        not_mine: { type: boolean, description: "Only who imported the trade may correct its fee" }
     TransferProposal:
       type: object
       additionalProperties: false
       required: [kind, sure, left, right]
       properties:
-        kind: { type: string, enum: [link, fee, trade], description: "trade: left is a trade of crypto, right what may have paid it" }
+        kind: { type: string, enum: [link, trade], description: "trade: left is a trade of crypto, right what may have paid it" }
         sure: { type: boolean, description: "One pair is possible, and its two sides are transfers already" }
         left: { $ref: "#/components/schemas/TransferSide", description: "The side that leaves an account" }
         right: { type: array, minItems: 1, items: { $ref: "#/components/schemas/TransferSide" } }
-        fee: { $ref: "#/components/schemas/Money", description: "What is missing on arrival, which becomes a line of fees; of a trade, the fee that the bank had within its amount and that the books count on top" }
-        locked_account_id: { type: string, format: uuid, description: "The account whose validated statement must be unlocked first" }
-        not_mine: { type: boolean, description: "Only who imported the trade may correct its fee" }
     Todo: { type: object, additionalProperties: false, required: [imports, uncategorised, statements, lines, late, loans, claims, transfers], properties: { transfers: { type: integer, description: "Transfers that may be tied" }, claims: { type: array, description: "Open claims older than 60 days, oldest first", items: { $ref: "#/components/schemas/Claim" } }, loans: { type: array, description: "Loans with an instalment past and not recorded, the oldest one", items: { type: object, additionalProperties: false, required: [account_id, day], properties: { account_id: { type: string, format: uuid }, day: { type: string, format: date } } } }, imports: { type: array, description: "Accounts that have had a file and neither a bank line nor an imported movement for 31 days", items: { type: object, additionalProperties: false, required: [account_id, last], properties: { account_id: { type: string, format: uuid }, last: { type: string, format: date } } } }, uncategorised: { type: object, additionalProperties: false, required: [count, from, account_ids], properties: { count: { type: integer, description: "As the list of operations counts them: posted since from, in account_ids" }, from: { type: string, format: date }, account_ids: { type: array, items: { type: string, format: uuid } } } }, statements: { type: array, description: "Accounts checked before or fed by files whose last whole month is not validated", items: { type: object, additionalProperties: false, required: [account_id, month], properties: { account_id: { type: string, format: uuid }, month: { type: string, pattern: "^[0-9]{4}-[0-9]{2}$" } } } }, lines: { type: array, description: "Bank lines still to link", items: { type: object, additionalProperties: false, required: [account_id, count], properties: { account_id: { type: string, format: uuid }, count: { type: integer } } } }, late: { type: array, description: "Planned operations whose day is past, oldest first, a transfer once, by the side that leaves", items: { $ref: "#/components/schemas/Operation" } } } }
     Trade:
       type: object

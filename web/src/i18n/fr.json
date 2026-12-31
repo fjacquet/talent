@@ -1889,6 +1889,7 @@
   "reconcileTie": "Relier",
   "reconcileTieNamed": "Relier : {{name}}",
   "reconcileRefuse": "Ce n’est pas un virement",
+  "reconcileRefused": "Ces deux opérations ne seront plus proposées",
   "reconcileRefuseNamed": "Ce n’est pas un virement : {{name}}",
   "reconcileTied_one": "{{count}} virement relié",
   "reconcileTied_other": "{{count}} virements reliés",

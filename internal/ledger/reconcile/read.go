@@ -120,8 +120,8 @@ func refusedTx(ctx context.Context, tx pgx.Tx) (map[[2]uuid.UUID]bool, error) {
 	return out, err
 }
 
-// Refuse keeps two operations from being proposed to who again.
-func (s *Service) Refuse(ctx context.Context, who store.Who, a, b uuid.UUID) error {
+// Refuse keeps two operations from being proposed to who again, or takes that back.
+func (s *Service) Refuse(ctx context.Context, who store.Who, a, b uuid.UUID, refused bool) error {
 	if a == b {
 		return base.Invalid("operation_ids")
 	}
@@ -132,8 +132,12 @@ func (s *Service) Refuse(ctx context.Context, who store.Who, a, b uuid.UUID) err
 			}
 		}
 		pair := pairOf(a, b)
-		_, err := tx.Exec(ctx, `INSERT INTO transfer_refused (space_id, user_id, one, two)
-			VALUES (`+base.CurSpace+`, `+base.CurUser+`, $1, $2) ON CONFLICT DO NOTHING`, pair[0], pair[1])
+		sql := `INSERT INTO transfer_refused (space_id, user_id, one, two)
+			VALUES (` + base.CurSpace + `, ` + base.CurUser + `, $1, $2) ON CONFLICT DO NOTHING`
+		if !refused {
+			sql = "DELETE FROM transfer_refused WHERE space_id = " + base.CurSpace + " AND user_id = " + base.CurUser + " AND one = $1 AND two = $2"
+		}
+		_, err := tx.Exec(ctx, sql, pair[0], pair[1])
 		return err
 	})
 }

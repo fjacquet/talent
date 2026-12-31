@@ -52,7 +52,7 @@ func TestRepairOfTradesImportedAlone(t *testing.T) {
 	}
 	var list []reconcile.Accepted
 	for _, p := range proposals(b, b.Alice) {
-		if p.Kind != "trade" || !p.Sure || (p.Fee != nil) != (p.Left.Date == "2026-01-05") {
+		if p.Kind != "trade" || !p.Sure || (p.Right[0].Fee != nil) != (p.Left.Date == "2026-01-05") {
 			t.Fatalf("proposal = %+v", p)
 		}
 		list = append(list, accepted(p))
@@ -92,10 +92,10 @@ func TestRepairOfTheTradesOfAnother(t *testing.T) {
 		b.Must(b.Accounts.SetAccess(ctx, b.Alice, id, b.Bruno.User, terms.LevelEdit))
 	}
 	for _, p := range proposals(b, b.Bruno) {
-		if p.NotMine != (p.Fee != nil) || p.Sure == p.NotMine {
+		if p.Right[0].NotMine != (p.Right[0].Fee != nil) || p.Sure == p.Right[0].NotMine {
 			t.Fatalf("proposal = %+v", p)
 		}
-		if err := b.Reconcile.Apply(ctx, b.Bruno, []reconcile.Accepted{accepted(p)}); p.NotMine {
+		if err := b.Reconcile.Apply(ctx, b.Bruno, []reconcile.Accepted{accepted(p)}); p.Right[0].NotMine {
 			ledgertest.Code(t, err, "import_of_another")
 		} else {
 			b.Must(err)
@@ -103,5 +103,27 @@ func TestRepairOfTheTradesOfAnother(t *testing.T) {
 	}
 	if got := b.Balance(b.Alice, account); got != "-101.00" {
 		t.Fatalf("balance = %s", got)
+	}
+}
+
+// The import of a repaired trade is not taken back under it: the money that came for it would stay.
+func TestImportOfARepairedTradeStands(t *testing.T) {
+	b, account, _ := before021(t)
+	for _, p := range proposals(b, b.Alice) {
+		if p.Left.Date == "2026-01-06" { // the fee on top: its cost does not change
+			b.Must(b.Reconcile.Apply(ctx, b.Alice, []reconcile.Accepted{accepted(p)}))
+		}
+	}
+	was := facts(b, account)
+	var id uuid.UUID
+	b.Must(b.DB.Super.QueryRow(ctx, "SELECT id FROM talent.import WHERE format = 'revolut-crypto'").Scan(&id))
+	ledgertest.Code(t, b.Imports.UndoImport(ctx, b.Alice, id), "undo_changed")
+	if got := facts(b, account); got != was {
+		t.Fatalf("after = %v, was %v", got, was)
+	}
+	b.MustUndo(b.Alice)
+	b.Must(b.Imports.UndoImport(ctx, b.Alice, id))
+	if n := b.OperationCount(b.Alice, account); n != 0 {
+		t.Fatalf("%d operations left", n)
 	}
 }

@@ -1,7 +1,6 @@
 package reconcile
 
 import (
-	"cmp"
 	"slices"
 	"uuid"
 
@@ -85,7 +84,7 @@ func edges(list []*found, refused map[[2]uuid.UUID]bool) []edge {
 	return slices.DeleteFunc(all, func(e edge) bool { return e.fit < best[e.out.ID] || e.fit < best[e.in.ID] })
 }
 
-// propose gives what may be tied, latest first.
+// propose gives what may be tied.
 func propose(list []*found, refused map[[2]uuid.UUID]bool) []Proposal {
 	pairs := edges(list, refused)
 	of := map[uuid.UUID]int{}
@@ -95,21 +94,15 @@ func propose(list []*found, refused map[[2]uuid.UUID]bool) []Proposal {
 	}
 	out, at := []Proposal{}, map[uuid.UUID]int{}
 	for _, e := range pairs {
+		arrival := e.in.shown()
+		arrival.Fee, arrival.Locked = entries.Lost(e.out.Side, e.in.Side), lockedAccount(e.out, e.in, e.fit)
 		if i, ok := at[e.out.ID]; ok {
-			out[i].Right = append(out[i].Right, e.in.shown())
+			out[i].Right = append(out[i].Right, arrival)
 			continue
 		}
 		at[e.out.ID] = len(out)
-		p := Proposal{Kind: "link", Left: e.out.shown(), Right: []Shown{e.in.shown()}}
-		if of[e.out.ID] == 1 {
-			p.Locked = lockedAccount(e.out, e.in, e.fit)
-			if e.fit == entries.FitFee {
-				p.Kind, p.Fee = "fee", entries.Lost(e.out.Side, e.in.Side)
-			}
-			p.Sure = of[e.in.ID] == 1 && e.fit >= entries.FitAmount && e.out.Awaiting && e.in.Awaiting && p.Locked == nil
-		}
-		out = append(out, p)
+		out = append(out, Proposal{Kind: "link", Left: e.out.shown(), Right: []Shown{arrival},
+			Sure: of[e.out.ID] == 1 && of[e.in.ID] == 1 && e.fit >= entries.FitAmount && e.out.Awaiting && e.in.Awaiting && arrival.Locked == nil})
 	}
-	slices.SortStableFunc(out, func(a, b Proposal) int { return cmp.Compare(b.Left.Date, a.Left.Date) })
 	return out
 }

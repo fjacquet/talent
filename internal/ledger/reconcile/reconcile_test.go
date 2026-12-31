@@ -100,7 +100,7 @@ func TestTieWithAFee(t *testing.T) {
 	b.Remove(b.Alice, in.ID, b.Get(b.Alice, in.ID).Version)
 	b.Create(b.Alice, b.Spend(b.Joint, "495.00"))
 	p := only(b, b.Alice)
-	if p.Kind != "fee" || p.Sure || p.Fee.String() != "5.00" {
+	if p.Sure || p.Right[0].Fee.String() != "5.00" {
 		t.Fatalf("proposal = %+v", p)
 	}
 	b.Must(b.Reconcile.Apply(ctx, b.Alice, []reconcile.Accepted{accepted(p)}))
@@ -119,7 +119,7 @@ func TestProposalsNeedBothAccounts(t *testing.T) {
 	}
 	pair := []reconcile.Accepted{{Left: out.ID, Right: in.ID, Versions: [2]int{out.Version, in.Version}}}
 	ledgertest.Code(t, b.Reconcile.Apply(ctx, b.Bruno, pair), "not_found")
-	ledgertest.Code(t, b.Reconcile.Refuse(ctx, b.Bruno, out.ID, in.ID), "not_found")
+	ledgertest.Code(t, b.Reconcile.Refuse(ctx, b.Bruno, out.ID, in.ID, true), "not_found")
 	b.Must(b.Accounts.SetAccess(ctx, b.Alice, b.Private, b.Bruno.User, terms.LevelRead))
 	if list := proposals(b, b.Bruno); len(list) != 0 {
 		t.Fatalf("a reader is told %+v", list)
@@ -131,11 +131,13 @@ func TestRefusedIsNotProposedAgain(t *testing.T) {
 	b.Create(b.Alice, b.Spend(b.Private, "-10.00"))
 	b.Create(b.Alice, b.Spend(b.Joint, "10.00"))
 	p := only(b, b.Alice)
-	b.Must(b.Reconcile.Refuse(ctx, b.Alice, p.Right[0].ID, p.Left.ID))
-	b.Must(b.Reconcile.Refuse(ctx, b.Alice, p.Left.ID, p.Right[0].ID))
+	b.Must(b.Reconcile.Refuse(ctx, b.Alice, p.Right[0].ID, p.Left.ID, true))
+	b.Must(b.Reconcile.Refuse(ctx, b.Alice, p.Left.ID, p.Right[0].ID, true))
 	if len(proposals(b, b.Alice)) != 0 {
 		t.Fatal("proposed again")
 	}
+	b.Must(b.Reconcile.Refuse(ctx, b.Alice, p.Left.ID, p.Right[0].ID, false))
+	only(b, b.Alice)
 }
 
 func TestApplyRefusesWhatDoesNotGoTogether(t *testing.T) {

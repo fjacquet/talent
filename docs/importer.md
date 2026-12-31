@@ -91,7 +91,7 @@ revenu, ou reste en attente. **À faire** le dit, et **Virements à relier** (au
   seule paire est possible. **Relier les sûrs** les traite d'un coup.
 - **À confirmer** : un côté est classé en dépense ou en revenu, plusieurs paires conviennent, ou les montants diffèrent
   un peu (2 % et 10 au plus). L'écart devient alors des frais.
-- **Ce n'est pas un virement** : la paire n'est plus proposée, à vous seul.
+- **Ce n'est pas un virement** : la paire n'est plus proposée, à vous seul. **Défaire**, juste après, la remet.
 
 Une opération reliée perd sa catégorie et ne compte plus dans les budgets ; les soldes ne changent pas. Un seul **Défaire**
 reprend tout ce qui a été relié d'un coup. Seuls les comptes que vous pouvez modifier sont regardés. Une opération d'un relevé

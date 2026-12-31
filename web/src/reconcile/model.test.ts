@@ -7,7 +7,7 @@ const side = (id: string, amount: string): Side => ({
 const proposal = (more: Partial<Proposal>): Proposal => ({ kind: 'link', sure: false, left: side('l', '-5.00'), right: [side('r', '5.00')], ...more })
 
 test('the sure ones apart from those to confirm', () => {
-  const [a, b] = [proposal({ sure: true }), proposal({ kind: 'fee' })]
+  const [a, b] = [proposal({ sure: true }), proposal({ kind: 'trade' })]
   expect(sorted([b, a])).toEqual({ sure: [a], doubts: [b] })
 })
 

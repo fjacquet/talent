@@ -21,6 +21,7 @@ import { pairOf, sorted, type Proposal, type Side } from './model'
 
 /** What the server ties in one action. */
 const atOnce = 500
+const refused = '/spaces/{space}/reconcile/refused/{one}/{two}'
 
 type Books = NonNullable<ReturnType<typeof useBooks>['books']>
 
@@ -52,10 +53,13 @@ export function ReconcilePage() {
       await api.POST('/spaces/{space}/reconcile', { params: { path }, body: { pairs } })
       toast({ message: t('reconcileTied', { count: pairs.length }), action: { label: t('undo'), run: undo } })
     })
-  const refuse = (p: Proposal, right: string) =>
+  const refuse = (p: Proposal, right: string) => {
+    const pair = { params: { path: { ...path, one: p.left.operation_id, two: right } } }
     act(async () => {
-      await api.POST('/spaces/{space}/reconcile/refused', { params: { path }, body: { operation_ids: [p.left.operation_id, right] } })
+      await api.PUT(refused, pair)
+      toast({ message: t('reconcileRefused'), action: { label: t('undo'), run: () => act(() => api.DELETE(refused, pair)) } })
     })
+  }
 
   if (!books || !list.data)
     return (
@@ -133,16 +137,16 @@ function Row({ proposal: p, books, busy, onTie, onRefuse }: RowProps & { proposa
           ))}
         </fieldset>
       )}
-      {p.fee && (
+      {right.fee && (
         <p className="hint">
-          {t(p.kind === 'trade' ? 'reconcileFeeWithin' : 'reconcileFee')} <Money value={p.fee.amount} currency={p.fee.currency} />
+          {t(p.kind === 'trade' ? 'reconcileFeeWithin' : 'reconcileFee')} <Money value={right.fee.amount} currency={right.fee.currency} />
         </p>
       )}
-      {p.locked_account_id ? (
+      {right.locked_account_id ? (
         <p className="hint">
-          {t('reconcileLocked')} <Link to={`/accounts/${p.locked_account_id}/statements`}>{name(p.locked_account_id)}</Link>
+          {t('reconcileLocked')} <Link to={`/accounts/${right.locked_account_id}/statements`}>{name(right.locked_account_id)}</Link>
         </p>
-      ) : p.not_mine ? (
+      ) : right.not_mine ? (
         <p className="hint">{t('error_import_of_another')}</p>
       ) : (
         !p.sure && (

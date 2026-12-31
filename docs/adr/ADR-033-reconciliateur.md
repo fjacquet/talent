@@ -13,7 +13,8 @@ deux fois.
 ## Décision
 
 Talent cherche ces paires à la lecture et les propose dans « À faire ». Rien n'est écrit sans un geste. Les règles sont
-celles de l'import, dans une seule fonction. Une paire est sûre quand ses deux côtés sont déjà des virements et qu'aucune
+celles de l'import : mêmes jours, même façon de comparer deux instants. Chacun garde sa recherche, car l'import compare un
+fichier aux comptes, et ceci les comptes entre eux. Une paire est sûre quand ses deux côtés sont déjà des virements et qu'aucune
 autre ne convient ; les sûres se relient en une action, que « Défaire » reprend entière. Un refus est retenu, pour la seule
 personne qui l'a dit.
 
@@ -26,6 +27,8 @@ l'historique garde l'ancien montant.
 - Bien : l'ordre des fichiers et les anciens imports se réparent sans rien annuler.
 - Bien : une dépense réelle ne devient jamais un virement sans qu'on l'ait dit.
 - Moins bien : une dépense et un revenu de même montant, sans rapport, sont proposés une fois.
+- Moins bien : un refus n'est pas dans l'export ; après une restauration, la paire est proposée à nouveau.
+- Moins bien : une règle de paire qui change est à revoir aux deux endroits (`entries/pair.go`, `imports/decide.go`).
 - Moins bien : la liste est recalculée à chaque lecture de « À faire ».
 
 ## Alternatives écartées

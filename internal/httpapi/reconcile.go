@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"net/http"
-	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/reconcile"
 )
@@ -24,11 +23,15 @@ func (a *api) tieTransfers(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (a *api) refuseTransfer(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Operations [2]uuid.UUID `json:"operation_ids"`
-	}
-	if decode(w, r, &body) {
-		a.reply(w, 0, nil, a.ledger.Reconcile.Refuse(r.Context(), membership(r).who, body.Operations[0], body.Operations[1]))
+// refuseTransfer keeps two operations from being proposed to the caller again, or takes that back.
+func (a *api) refuseTransfer(refused bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		one, ok := pathID(w, r, "one")
+		if !ok {
+			return
+		}
+		if two, ok := pathID(w, r, "two"); ok {
+			a.reply(w, 0, nil, a.ledger.Reconcile.Refuse(r.Context(), membership(r).who, one, two, refused))
+		}
 	}
 }

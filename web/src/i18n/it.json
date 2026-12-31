@@ -1889,6 +1889,7 @@
   "reconcileTie": "Collega",
   "reconcileTieNamed": "Collega: {{name}}",
   "reconcileRefuse": "Non è un trasferimento",
+  "reconcileRefused": "Queste due operazioni non saranno più proposte",
   "reconcileRefuseNamed": "Non è un trasferimento: {{name}}",
   "reconcileTied_one": "{{count}} trasferimento collegato",
   "reconcileTied_other": "{{count}} trasferimenti collegati",

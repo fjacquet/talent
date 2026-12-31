@@ -76,7 +76,7 @@ func (s *Service) Apply(ctx context.Context, who store.Who, list []Accepted) err
 
 // feesTx is the category of fees: the first with its icon, nil without one.
 func feesTx(ctx context.Context, tx pgx.Tx) (id *uuid.UUID, err error) {
-	err = tx.QueryRow(ctx, "SELECT id FROM category WHERE space_id = "+base.CurSpace+" AND icon = 'receipt' ORDER BY id LIMIT 1").Scan(&id)
+	err = tx.QueryRow(ctx, "SELECT id FROM category WHERE space_id = "+base.CurSpace+" AND icon = 'receipt' AND sense <> 'income' ORDER BY id LIMIT 1").Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

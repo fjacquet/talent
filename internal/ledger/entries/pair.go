@@ -10,8 +10,8 @@ import (
 	"github.com/fjacquet/talent/internal/money"
 )
 
-// Whether two operations are the two sides of one transfer: the one set of rules, for an import and for what
-// is in the books already.
+// Whether two operations of the books are the two sides of one transfer. An import searches for itself
+// (imports/decide.go), as a file is not the books, and shares the days and the moment.
 
 // Moment is how a row of a file and a bank line say their time, without a zone.
 const Moment = "2006-01-02T15:04:05"

@@ -10,31 +10,22 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// RepriceTx gives a bought position what the bank took for it, paid, its fee within: the movement, its operation
-// cur and its bank line change together. Only who imported the line may. The caller must have required edit on
-// the account.
-func (s *Service) RepriceTx(ctx context.Context, tx pgx.Tx, seq int64, cur *entries.Operation, paid money.Money) error {
+// PaidTx says that paid is what the bank took, or gave, for the trade of crypto whose money is cur. The movement and
+// its operation take a new version even at the same amount: their import is then not taken back without what the
+// caller writes beside. At another amount, which is for a buy whose fee was within, the bank line changes too, and
+// only who imported it may. The caller must have required edit on the account.
+func (s *Service) PaidTx(ctx context.Context, tx pgx.Tx, seq int64, cur *entries.Operation, paid money.Money) error {
 	list, err := s.TradesTx(ctx, tx, "t.operation_id = $1", cur.ID)
 	if err != nil {
 		return err
 	}
-	if len(list) != 1 || list[0].Kind != "buy" || list[0].Cancelled || cur.StatementID != nil {
+	if len(list) != 1 || list[0].Cancelled || cur.StatementID != nil {
 		return base.Conflict("invalid_state")
 	}
 	was, next, op := list[0], list[0], *cur
-	if next.Amount, err = entries.Minus(paid.Neg(), was.Fee); err != nil {
-		return err
-	}
-	if next.Amount.Amount.Sign() <= 0 {
-		return &terms.ErrRule{Code: "amount_range"}
-	}
 	next.Version++
 	op.Version++
-	op.Amount = paid
-	if op.Splits, err = s.MoneyLinesTx(ctx, tx, DraftTrade{Rows: []Trade{next}, Paid: &paid, Account: op.Account}, cur.Splits); err != nil {
-		return err
-	}
-	return entries.ReamountTx(ctx, tx, seq, 0, "link", cur.ID, paid, func() error {
+	write := func() error {
 		if err := s.updateTrade(ctx, tx, next); err != nil {
 			return err
 		}
@@ -42,7 +33,24 @@ func (s *Service) RepriceTx(ctx context.Context, tx pgx.Tx, seq int64, cur *entr
 			return err
 		}
 		return s.entries.ApplyOwnedTx(ctx, tx, seq, "link", cur, &op, 0)
-	})
+	}
+	if base.SameMoney(&cur.Amount, &paid) {
+		return write()
+	}
+	if was.Kind != "buy" {
+		return base.Conflict("invalid_state")
+	}
+	if next.Amount, err = entries.Minus(paid.Neg(), was.Fee); err != nil {
+		return err
+	}
+	if next.Amount.Amount.Sign() <= 0 {
+		return &terms.ErrRule{Code: "amount_range"}
+	}
+	op.Amount = paid
+	if op.Splits, err = s.MoneyLinesTx(ctx, tx, DraftTrade{Rows: []Trade{next}, Paid: &paid, Account: op.Account}, cur.Splits); err != nil {
+		return err
+	}
+	return entries.ReamountTx(ctx, tx, seq, 0, "link", cur.ID, paid, write)
 }
 
 // applyBack writes the operation of a movement as it was, with its bank line if the action seq replaced it.

@@ -38,22 +38,23 @@ type Shown struct {
 	Awaiting bool `json:"awaiting,omitempty"`
 	// Trade is "buy" or "sell" for the money of a movement; Payee is then the name of its holding.
 	Trade string `json:"trade,omitempty"`
-}
 
-// Proposal is a side that leaves an account, with those that may be its arrival.
-type Proposal struct {
-	// Kind is "link", "fee" when what is missing on arrival would be a fee, or "trade" when Left is a trade of
-	// crypto and Right what may have paid it.
-	Kind string `json:"kind"`
-	// Sure: one pair is possible, and its two sides are transfers already.
-	Sure  bool    `json:"sure"`
-	Left  Shown   `json:"left"`
-	Right []Shown `json:"right"`
-	// Fee is what is missing, of the one arrival of a "fee"; of a "trade", the fee that the bank had within its
-	// amount and that the books count on top.
+	// What tying this arrival would do, or needs. Fee is what is missing, which becomes a line of fees; of a trade,
+	// the fee that the bank had within its amount and that the books count on top.
 	Fee *money.Money `json:"fee,omitempty"`
 	// Locked is the account whose validated statement must be unlocked first.
 	Locked *uuid.UUID `json:"locked_account_id,omitempty"`
 	// NotMine: only who imported the trade may correct its fee.
 	NotMine bool `json:"not_mine,omitempty"`
+}
+
+// Proposal is a side with those that may be the other one.
+type Proposal struct {
+	// Kind is "link", Left leaving an account, or "trade", Left being a trade of crypto and Right what may have
+	// paid it.
+	Kind string `json:"kind"`
+	// Sure: one pair is possible, and nothing is to be decided.
+	Sure  bool    `json:"sure"`
+	Left  Shown   `json:"left"`
+	Right []Shown `json:"right"`
 }

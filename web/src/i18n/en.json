@@ -1889,6 +1889,7 @@
   "reconcileTie": "Link",
   "reconcileTieNamed": "Link: {{name}}",
   "reconcileRefuse": "Not a transfer",
+  "reconcileRefused": "These two transactions will not be proposed again",
   "reconcileRefuseNamed": "Not a transfer: {{name}}",
   "reconcileTied_one": "{{count}} transfer linked",
   "reconcileTied_other": "{{count}} transfers linked",

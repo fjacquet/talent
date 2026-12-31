@@ -71,45 +71,62 @@ func withoutPaid(trades []*unpaid, moneys []*found) []*unpaid {
 	})
 }
 
-// proposeTrades gives what may have paid each trade, and the sides of the bank that are spoken for.
+// proposeTrades gives what may have paid each trade, and the sides of the bank that surely did.
 func proposeTrades(trades []*unpaid, sides []*found, refused map[[2]uuid.UUID]bool) (out []Proposal, taken map[uuid.UUID]bool) {
-	taken = map[uuid.UUID]bool{}
-	payers := func(u *unpaid) (list []*found) {
-		for _, f := range sides {
-			if ok, _ := u.paidBy(f); ok && !refused[pairOf(u.ID, f.ID)] {
-				list = append(list, f)
+	// A side whose other one is there, by its second, paid no trade. One that another account waits for may not have.
+	elsewhere, wanted := map[uuid.UUID]bool{}, map[uuid.UUID]bool{}
+	for _, e := range edges(sides, refused) {
+		if e.out.Awaiting && e.in.Awaiting {
+			for _, id := range []uuid.UUID{e.out.ID, e.in.ID} {
+				wanted[id] = true
+				elsewhere[id] = elsewhere[id] || e.fit == entries.FitMoment
 			}
 		}
-		return list
 	}
+	payers := map[*unpaid][]*found{}
 	for _, u := range trades {
-		list := payers(u)
+		for _, f := range sides {
+			if ok, _ := u.paidBy(f); ok && !elsewhere[f.ID] && !refused[pairOf(u.ID, f.ID)] {
+				payers[u] = append(payers[u], f)
+			}
+		}
+	}
+	// sure: the lines are alike and wanted by nobody else, and there are no more of them than of trades like u.
+	sure := func(u *unpaid) bool {
+		list, alike := payers[u], 0
+		for _, v := range trades {
+			if u.alike(v) {
+				alike++
+			} else if slices.ContainsFunc(payers[v], func(f *found) bool { return slices.Contains(list, f) }) {
+				return false
+			}
+		}
+		return len(list) <= alike && !slices.ContainsFunc(list, func(f *found) bool {
+			return wanted[f.ID] || f.Account != list[0].Account || !base.SameMoney(&f.Moved, &list[0].Moved)
+		})
+	}
+	taken = map[uuid.UUID]bool{}
+	for _, u := range trades {
+		list, one := payers[u], sure(u)
+		if one {
+			// Trades that nothing tells apart take the lines in turn.
+			list = slices.DeleteFunc(slices.Clone(list), func(f *found) bool { return taken[f.ID] })
+			list = list[:min(len(list), 1)]
+		}
 		if len(list) == 0 {
 			continue
 		}
-		// Sure when its lines are all of one amount, and only trades like it could take them.
-		one := !slices.ContainsFunc(list, func(f *found) bool { return !base.SameMoney(&f.Moved, &list[0].Moved) || f.Account != list[0].Account }) &&
-			!slices.ContainsFunc(trades, func(v *unpaid) bool {
-				return !u.alike(v) && slices.ContainsFunc(list, func(f *found) bool { ok, _ := v.paidBy(f); return ok })
-			})
-		if one {
-			// Trades that nothing tells apart take the lines in turn.
-			list = slices.DeleteFunc(list, func(f *found) bool { return taken[f.ID] })
-			if len(list) == 0 {
-				continue
-			}
-			list = list[:1]
-		}
-		p := Proposal{Kind: "trade", Left: u.shown()}
+		p := Proposal{Kind: "trade", Sure: one, Left: u.shown()}
 		p.Left.Trade = u.kind
 		for _, f := range list {
-			taken[f.ID] = true
-			p.Right = append(p.Right, f.shown())
+			payer := f.shown()
+			if _, within := u.paidBy(f); within {
+				payer.Fee, payer.NotMine = &u.fee, !u.mine
+			}
+			p.Sure = p.Sure && !payer.NotMine
+			taken[f.ID] = one
+			p.Right = append(p.Right, payer)
 		}
-		if _, within := u.paidBy(list[0]); within {
-			p.Fee, p.NotMine = &u.fee, !u.mine
-		}
-		p.Sure = one && !p.NotMine
 		out = append(out, p)
 	}
 	return out, taken
@@ -127,7 +144,7 @@ func unpaidTx(ctx context.Context, tx pgx.Tx, only []uuid.UUID) ([]*unpaid, erro
 		JOIN holding h ON h.space_id = t.space_id AND h.id = t.holding_id AND h.nature = 'crypto' AND h.currency = o.currency
 		JOIN allocation c ON c.space_id = o.space_id AND c.operation_id = o.id
 		JOIN bank_line l ON l.space_id = c.space_id AND l.id = c.line_id AND l.source = 'revolut-crypto'
-		WHERE o.space_id = `+base.CurSpace+` AND o.state = 'posted' ORDER BY o.op_date, o.id`, terms.LevelEdit)
+		WHERE o.space_id = `+base.CurSpace+` AND o.state = 'posted' AND o.statement_id IS NULL ORDER BY o.op_date, o.id`, terms.LevelEdit)
 	if err != nil {
 		return nil, err
 	}
@@ -180,18 +197,16 @@ func (s *Service) pay(ctx context.Context, tx pgx.Tx, seq int64, who store.Who, 
 	if !ok {
 		return base.Conflict("reconcile_changed")
 	}
+	if within && !u.mine {
+		return base.Conflict("import_of_another")
+	}
+	if err := s.securities.PaidTx(ctx, tx, seq, cur, f.Moved); err != nil {
+		return err
+	}
 	paid := entries.Funding(*cur, *f.transfer)
 	at := s.db.Now().UTC().Truncate(time.Microsecond)
 	paid.CreatedBy, paid.ClearedBy, paid.ClearedAt = who.User, &who.User, &at
-	if within {
-		if !u.mine {
-			return base.Conflict("import_of_another")
-		}
-		if err := s.securities.RepriceTx(ctx, tx, seq, cur, f.Moved); err != nil {
-			return err
-		}
-		paid.Amount = f.Moved.Neg()
-		paid.Splits[0].Amount = paid.Amount
-	}
+	paid.Amount = f.Moved.Neg()
+	paid.Splits[0].Amount = paid.Amount
 	return s.entries.ApplyTx(ctx, tx, seq, "link", nil, &paid, 0)
 }

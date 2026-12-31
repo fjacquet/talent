@@ -80,18 +80,18 @@ func TestProposeSaysTheFeeAndTheLock(t *testing.T) {
 	list := []*found{side(t, 1, 10, "-500", "CHF", false), side(t, 2, 10, "495", "CHF", true)}
 	list[0].locked = true
 	got := propose(list, nil)
-	if len(got) != 1 || got[0].Kind != "fee" || got[0].Fee == nil || got[0].Fee.String() != "5.00" ||
-		got[0].Locked == nil || *got[0].Locked != list[0].Account {
+	if len(got) != 1 || got[0].Sure || got[0].Right[0].Fee == nil || got[0].Right[0].Fee.String() != "5.00" ||
+		got[0].Right[0].Locked == nil || *got[0].Right[0].Locked != list[0].Account {
 		t.Fatalf("proposals = %+v", got)
 	}
 	// Two sides that await may be tied though a statement holds one of them: only the other changes.
 	list = []*found{side(t, 1, 10, "-500", "CHF", true), side(t, 2, 10, "500", "CHF", true)}
 	list[0].locked = true
-	if got := propose(list, nil); len(got) != 1 || !got[0].Sure || got[0].Locked != nil {
+	if got := propose(list, nil); len(got) != 1 || !got[0].Sure || got[0].Right[0].Locked != nil {
 		t.Fatalf("one locked: %+v", got)
 	}
 	list[1].locked = true
-	if got := propose(list, nil); len(got) != 1 || got[0].Sure || got[0].Locked == nil {
+	if got := propose(list, nil); len(got) != 1 || got[0].Sure || got[0].Right[0].Locked == nil {
 		t.Fatalf("both locked: %+v", got)
 	}
 }
@@ -101,5 +101,14 @@ func TestProposeForgetsWhatWasRefused(t *testing.T) {
 	refused := map[[2]uuid.UUID]bool{pairOf(list[1].ID, list[0].ID): true}
 	if got := told(list, propose(list, refused)); !slices.Equal(got, []string{"0-2"}) {
 		t.Fatalf("%q", got)
+	}
+}
+
+// Each arrival says what tying it would write.
+func TestProposeSaysTheFeeOfEachArrival(t *testing.T) {
+	list := []*found{side(t, 1, 10, "-500", "CHF", true), side(t, 2, 10, "495", "CHF", true), side(t, 3, 10, "497", "CHF", true)}
+	got := propose(list, nil)
+	if len(got) != 1 || len(got[0].Right) != 2 || got[0].Right[0].Fee.String() != "5.00" || got[0].Right[1].Fee.String() != "3.00" {
+		t.Fatalf("proposals = %+v", got)
 	}
 }

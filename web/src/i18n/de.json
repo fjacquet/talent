@@ -1889,6 +1889,7 @@
   "reconcileTie": "Verknüpfen",
   "reconcileTieNamed": "Verknüpfen: {{name}}",
   "reconcileRefuse": "Kein Übertrag",
+  "reconcileRefused": "Diese zwei Buchungen werden nicht mehr vorgeschlagen",
   "reconcileRefuseNamed": "Kein Übertrag: {{name}}",
   "reconcileTied_one": "{{count}} Übertrag verknüpft",
   "reconcileTied_other": "{{count}} Überträge verknüpft",

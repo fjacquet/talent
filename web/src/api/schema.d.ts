@@ -3165,7 +3165,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/spaces/{space}/reconcile/refused": {
+    "/spaces/{space}/reconcile/refused/{one}/{two}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3173,24 +3173,19 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
         /** Stop proposing two operations as one transfer, to oneself alone */
-        post: {
+        put: {
             parameters: {
                 query?: never;
                 header?: never;
                 path: {
                     space: components["parameters"]["Space"];
+                    one: string;
+                    two: string;
                 };
                 cookie?: never;
             };
-            requestBody: {
-                content: {
-                    "application/json": {
-                        operation_ids: string[];
-                    };
-                };
-            };
+            requestBody?: never;
             responses: {
                 /** @description Done */
                 204: {
@@ -3206,7 +3201,35 @@ export interface paths {
                 410: components["responses"]["Gone"];
             };
         };
-        delete?: never;
+        post?: never;
+        /** Propose them again */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    one: string;
+                    two: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                410: components["responses"]["Gone"];
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -10387,27 +10410,27 @@ export interface components {
              * @enum {string}
              */
             trade?: "buy" | "sell";
+            /** @description What is missing on arrival, which becomes a line of fees; of a trade, the fee that the bank had within its amount and that the books count on top */
+            fee?: components["schemas"]["Money"];
+            /**
+             * Format: uuid
+             * @description On a side to choose: the account whose validated statement must be unlocked first
+             */
+            locked_account_id?: string;
+            /** @description Only who imported the trade may correct its fee */
+            not_mine?: boolean;
         };
         TransferProposal: {
             /**
              * @description trade: left is a trade of crypto, right what may have paid it
              * @enum {string}
              */
-            kind: "link" | "fee" | "trade";
+            kind: "link" | "trade";
             /** @description One pair is possible, and its two sides are transfers already */
             sure: boolean;
             /** @description The side that leaves an account */
             left: components["schemas"]["TransferSide"];
             right: components["schemas"]["TransferSide"][];
-            /** @description What is missing on arrival, which becomes a line of fees; of a trade, the fee that the bank had within its amount and that the books count on top */
-            fee?: components["schemas"]["Money"];
-            /**
-             * Format: uuid
-             * @description The account whose validated statement must be unlocked first
-             */
-            locked_account_id?: string;
-            /** @description Only who imported the trade may correct its fee */
-            not_mine?: boolean;
         };
         Todo: {
             /** @description Transfers that may be tied */
