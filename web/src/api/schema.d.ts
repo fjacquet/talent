@@ -3083,6 +3083,158 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces/{space}/reconcile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The transfers whose two sides are in the accounts that one edits and are not tied, latest first */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            proposals: components["schemas"]["TransferProposal"][];
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        /** Tie the pairs in one action, all or none; one undo takes all of them back */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        pairs: {
+                            /** Format: uuid */
+                            left: string;
+                            /** Format: uuid */
+                            right: string;
+                            /** @description Of left and right, as shown */
+                            versions: number[];
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Tied */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                410: components["responses"]["Gone"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/reconcile/refused/{one}/{two}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Stop proposing two operations as one transfer, to oneself alone */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    one: string;
+                    two: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                410: components["responses"]["Gone"];
+            };
+        };
+        post?: never;
+        /** Propose them again */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                    one: string;
+                    two: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                410: components["responses"]["Gone"];
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/spaces/{space}/regulars": {
         parameters: {
             query?: never;
@@ -10239,7 +10391,50 @@ export interface components {
                 source: "manual" | "file";
             }[];
         };
+        TransferSide: {
+            /** Format: uuid */
+            operation_id: string;
+            version: number;
+            /** Format: uuid */
+            account_id: string;
+            /** Format: date */
+            date: string;
+            amount: components["schemas"]["Money"];
+            payee?: string;
+            /** Format: uuid */
+            category_id?: string;
+            /** @description A transfer already, whose other side is missing */
+            awaiting?: boolean;
+            /**
+             * @description The money of a movement; payee is then the name of its holding
+             * @enum {string}
+             */
+            trade?: "buy" | "sell";
+            /** @description What is missing on arrival, which becomes a line of fees; of a trade, the fee that the bank had within its amount and that the books count on top */
+            fee?: components["schemas"]["Money"];
+            /**
+             * Format: uuid
+             * @description On a side to choose: the account whose validated statement must be unlocked first
+             */
+            locked_account_id?: string;
+            /** @description Only who imported the trade may correct its fee */
+            not_mine?: boolean;
+        };
+        TransferProposal: {
+            /**
+             * @description trade: left is a trade of crypto, right what may have paid it
+             * @enum {string}
+             */
+            kind: "link" | "trade";
+            /** @description One pair is possible, and its two sides are transfers already */
+            sure: boolean;
+            /** @description The side that leaves an account */
+            left: components["schemas"]["TransferSide"];
+            right: components["schemas"]["TransferSide"][];
+        };
         Todo: {
+            /** @description Transfers that may be tied */
+            transfers: number;
             /** @description Open claims older than 60 days, oldest first */
             claims: components["schemas"]["Claim"][];
             /** @description Loans with an instalment past and not recorded, the oldest one */
@@ -10876,7 +11071,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description `account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `undo_blocked`, `undo_outdated`, `statement_draft`, `statement_done`, `statement_gap`, `statement_lines`, `statement_partial`, `statement_changed`, `statement_locked`, `statement_not_last`, `loan_recorded`, `line_linked`, `split_transfer`, `already_repeated`, `operation_of_trade`, `has_positions`, `holding_in_use`, `budget_line_taken`, `preview_changed`, `quotes_refused` (the source of quotes refuses requests until tomorrow) or `version_conflict`; the last two give in `current` the preview or the operation as it is now */
+        /** @description `account_closed`, `account_open`, `account_in_use`, `currency_frozen`, `balance_not_zero`, `has_planned_operations`, `last_holder`, `category_has_children`, `operation_locked`, `transfer_other_side`, `transfer_side_locked`, `id_unavailable`, `id_reused`, `invalid_state`, `reconcile_changed`, `import_of_another`, `undo_blocked`, `undo_outdated`, `statement_draft`, `statement_done`, `statement_gap`, `statement_lines`, `statement_partial`, `statement_changed`, `statement_locked`, `statement_not_last`, `loan_recorded`, `line_linked`, `split_transfer`, `already_repeated`, `operation_of_trade`, `has_positions`, `holding_in_use`, `budget_line_taken`, `preview_changed`, `quotes_refused` (the source of quotes refuses requests until tomorrow) or `version_conflict`; the last two give in `current` the preview or the operation as it is now */
         Conflict: {
             headers: {
                 [name: string]: unknown;

@@ -999,7 +999,7 @@ func inLots(same map[amountKey][]*candidate) map[amountKey][]*candidate {
 // near reports an operation of the amount of r that may be its movement by its day.
 func (d *importDraft) near(r *importRow, c *candidate) bool {
 	// The money of a movement is not a deposit or a fee.
-	return base.Apart(c.day, r.day) <= 3 && !(c.trade && securitiesFormats[d.format] != "")
+	return base.Apart(c.day, r.day) <= entries.NearDays && !(c.trade && securitiesFormats[d.format] != "")
 }
 
 // otherSource reports that the books hold a line for the amount and day of r, from another kind of
@@ -1018,7 +1018,7 @@ func (d *importDraft) otherSource(r *importRow, same []*candidate, held map[stri
 	}
 	// A line that was detached is the same question: its operation is free again.
 	return slices.ContainsFunc(d.loose, func(l looseLine) bool {
-		return l.account == r.account && l.amount == r.amount.String() && base.Apart(l.day, r.day) <= 3 &&
+		return l.account == r.account && l.amount == r.amount.String() && base.Apart(l.day, r.day) <= entries.NearDays &&
 			!held[l.fingerprint] && l.source != d.source
 	})
 }
@@ -1031,7 +1031,7 @@ func link(d *importDraft, list []*candidate, held map[uuid.UUID]map[string]bool)
 		same[k] = append(same[k], c)
 	}
 	claimed = map[uuid.UUID]bool{}
-	entries, rows := inLots(same), map[amountKey][]*importRow{}
+	free, rows := inLots(same), map[amountKey][]*importRow{}
 	var keys []amountKey
 	elsewhere := map[*importRow]bool{}
 	for _, r := range d.rows {
@@ -1039,8 +1039,8 @@ func link(d *importDraft, list []*candidate, held map[uuid.UUID]map[string]bool)
 			continue
 		}
 		k := amountKey{account: r.account, amount: r.amount.String()}
-		// One of the entries may be this row: decided with the others of its amount.
-		lot := slices.ContainsFunc(entries[k], func(c *candidate) bool { return base.Apart(c.day, r.day) <= 3 })
+		// One of the free may be this row: decided with the others of its amount.
+		lot := slices.ContainsFunc(free[k], func(c *candidate) bool { return base.Apart(c.day, r.day) <= entries.NearDays })
 		if !lot {
 			for _, c := range same[k] {
 				if d.near(r, c) && len(c.fingerprints) == 0 && !c.locked {
@@ -1067,7 +1067,7 @@ func link(d *importDraft, list []*candidate, held map[uuid.UUID]map[string]bool)
 	about(d, list, claimed)
 	shared(d.rows, "link")
 	for _, k := range keys {
-		lots(rows[k], entries[k], claimed)
+		lots(rows[k], free[k], claimed)
 		// An entry linked or asked about is never another source. A row that none is left for is asked
 		// like any other: the books may hold it already.
 		for _, r := range rows[k] {
@@ -1091,7 +1091,7 @@ func about(d *importDraft, list []*candidate, claimed map[uuid.UUID]bool) {
 		}
 		for _, c := range list {
 			if c.account != r.account || exact[c.id] || c.tolerance.Amount.IsZero() || !c.simple || c.locked || len(c.fingerprints) > 0 ||
-				c.amount.Currency != r.amount.Currency || c.amount.Amount.Sign() != r.amount.Amount.Sign() || base.Apart(c.day, r.day) > 3 {
+				c.amount.Currency != r.amount.Currency || c.amount.Amount.Sign() != r.amount.Amount.Sign() || base.Apart(c.day, r.day) > entries.NearDays {
 				continue
 			}
 			gap, err := entries.Minus(*r.amount, c.amount)
@@ -1114,14 +1114,14 @@ func about(d *importDraft, list []*candidate, claimed map[uuid.UUID]bool) {
 // account, same amount, within the window. Whether that entry is free, linked by an earlier file or
 // locked changes nothing: written without a word, the movement could be in the books twice.
 func nearHistory(d *importDraft, list []*candidate) {
-	entries := map[amountKey][]*candidate{}
+	byAmount := map[amountKey][]*candidate{}
 	for _, c := range list {
 		if c.history {
 			k := amountKey{account: c.account, amount: c.amount.String()}
-			entries[k] = append(entries[k], c)
+			byAmount[k] = append(byAmount[k], c)
 		}
 	}
-	// The entries that a row of this very file is linked to: held by a line as much as the others.
+	// The byAmount that a row of this very file is linked to: held by a line as much as the others.
 	taken := map[uuid.UUID]*importRow{}
 	for _, r := range d.rows {
 		if r.decision == "link" {
@@ -1135,8 +1135,8 @@ func nearHistory(d *importDraft, list []*candidate) {
 		// The nearest, and an entry may hold the fee that the bank gives apart.
 		var found *candidate
 		for _, amount := range []string{r.amount.String(), r.moved.String()} {
-			for _, c := range entries[amountKey{account: r.account, amount: amount}] {
-				if base.Apart(c.day, r.day) <= 3 && (found == nil || base.Apart(c.day, r.day) < base.Apart(found.day, r.day)) {
+			for _, c := range byAmount[amountKey{account: r.account, amount: amount}] {
+				if base.Apart(c.day, r.day) <= entries.NearDays && (found == nil || base.Apart(c.day, r.day) < base.Apart(found.day, r.day)) {
 					found = c
 				}
 			}
@@ -1192,7 +1192,7 @@ func halvesInBooks(d *importDraft, list []*candidate, claimed map[uuid.UUID]bool
 		opposite := r.moved.Neg()
 		near := func(from []*candidate, fits func(*candidate) bool) (out []*candidate) {
 			for _, c := range from {
-				if c.account != r.account && base.Apart(c.day, r.day) <= 3 && fits(c) {
+				if c.account != r.account && base.Apart(c.day, r.day) <= entries.NearDays && fits(c) {
 					out = append(out, c)
 				}
 			}
@@ -1244,7 +1244,7 @@ func (d *importDraft) atMoment(r *importRow, at map[string][]*candidate) (out []
 		return nil
 	}
 	opposite := r.moved.Neg()
-	for _, second := range around(r.data.Row.At) {
+	for _, second := range entries.Around(r.data.Row.At) {
 		for _, c := range at[second] {
 			if d.editable[c.account].invest != d.editable[r.account].invest && !slices.Contains(out, c) &&
 				c.transferred.Amount.Sign() == opposite.Amount.Sign() &&
@@ -1286,7 +1286,7 @@ func halvesInFile(d *importDraft) {
 			if x.Kind == "exchange" {
 				fits = fits && x.At != "" && a.moved.Currency != b.moved.Currency
 			} else {
-				fits = fits && base.Apart(a.day, b.day) <= 3
+				fits = fits && base.Apart(a.day, b.day) <= entries.NearDays
 			}
 			if fits {
 				found = append(found, b)

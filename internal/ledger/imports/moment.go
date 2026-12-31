@@ -13,30 +13,10 @@ import (
 // What the files of Revolut say of one another: nothing names a movement in two of them but its moment
 // (ADR-032).
 
-// moment is how a row and a bank line say their time.
-const moment = "2006-01-02T15:04:05"
-
-// around are the seconds that count as the moment at: two at most on either side.
-func around(at string) (out []string) {
-	t, err := time.Parse(moment, at)
-	if err != nil {
-		return nil
-	}
-	for by := -2; by <= 2; by++ {
-		out = append(out, t.Add(time.Duration(by)*time.Second).Format(moment))
-	}
-	return out
-}
-
-// sameMoment reports that one of seconds is the moment at.
-func sameMoment(at string, seconds []string) bool {
-	return slices.ContainsFunc(around(at), func(second string) bool { return slices.Contains(seconds, second) })
-}
-
 // anotherMoment reports that c, from the same kind of file as r, says another second: moves of one amount, day
 // after day, are not one another's.
 func (d *importDraft) anotherMoment(r *importRow, c *candidate) bool {
-	return r.data.Row.At != "" && len(c.seconds) > 0 && slices.Contains(c.sources, d.source) && !sameMoment(r.data.Row.At, c.seconds)
+	return r.data.Row.At != "" && len(c.seconds) > 0 && slices.Contains(c.sources, d.source) && !entries.SameMoment(r.data.Row.At, c.seconds)
 }
 
 // moneyOfTrade reports that c is the money that an import of crypto wrote for the line of the bank r, taken back
@@ -59,7 +39,7 @@ func paidByBank(d *importDraft, list []*candidate) {
 		for _, c := range list {
 			if c.awaiting && c.state == "posted" && !taken[c.id] && !d.editable[c.account].invest &&
 				c.transferred.Currency == r.amount.Currency && c.transferred.Amount.Sign() == r.amount.Amount.Sign() &&
-				sameMoment(r.data.Row.At, c.seconds) && fits(c) {
+				entries.SameMoment(r.data.Row.At, c.seconds) && fits(c) {
 				return c
 			}
 		}
@@ -129,9 +109,6 @@ func waitForBank(d *importDraft) {
 // moneyOf is the other side of the transfer of the bank that paid the trade of r, or got its money: the
 // account of the trade is left as it was. No line of a bank says it, so it has none.
 func moneyOf(r *importRow, transfer uuid.UUID, who store.Who, at time.Time) *entries.Operation {
-	o := newOperation(r, who, at, nil)
-	o.Amount = r.amount.Neg()
-	o.Splits = []entries.Split{{ID: uuid.NewV7(), Kind: "transfer", Amount: o.Amount, Transfer: &transfer}}
-	o.Status = o.Label()
-	return o
+	o := entries.Funding(*newOperation(r, who, at, nil), transfer)
+	return &o
 }

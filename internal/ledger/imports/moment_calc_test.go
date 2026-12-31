@@ -17,25 +17,6 @@ func francs(t *testing.T, amount, currency string) *money.Money {
 	return &m
 }
 
-func TestSameMoment(t *testing.T) {
-	for _, x := range []struct {
-		at      string
-		seconds []string
-		want    bool
-	}{
-		{"2026-01-05T10:00:00", []string{"2026-01-05T10:00:00"}, true},
-		{"2026-01-05T10:00:00", []string{"2026-01-04T08:00:00", "2026-01-05T10:00:02"}, true},
-		{"2026-01-05T10:00:00", []string{"2026-01-05T10:00:03"}, false},
-		{"2026-01-05T23:59:59", []string{"2026-01-06T00:00:01"}, true},
-		{"", []string{""}, false},
-		{"2026-01-05T10:00:00", nil, false},
-	} {
-		if got := sameMoment(x.at, x.seconds); got != x.want {
-			t.Errorf("sameMoment(%q, %q) = %v", x.at, x.seconds, got)
-		}
-	}
-}
-
 // half is a new row of a file that the bank marks as one side of a transfer.
 func half(t *testing.T, account uuid.UUID, amount, currency, at string) *importRow {
 	t.Helper()

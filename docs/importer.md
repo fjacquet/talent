@@ -79,8 +79,27 @@ Exportez les trois fichiers (comptes, titres, crypto) jusqu'au même jour, et im
 - Les mises et retraits de staking ne changent pas ce que vous détenez : ils sont montrés et ne sont pas écrits.
 
 Talent cherche l'autre côté d'un virement **pendant un import**, parmi ce qui est déjà là. L'ordre des fichiers ne compte
-donc pas, sauf pour la crypto. Deux côtés déjà importés sans être reliés ne sont pas recherchés après coup : annulez l'un
-des deux imports, puis refaites-le. Il en va de même pour les fichiers Revolut importés avant la version 0.21.
+donc pas, sauf pour la crypto. Deux côtés déjà dans vos comptes sans être reliés se retrouvent ensuite : voir
+[Relier les virements](#relier-les-virements).
+
+## Relier les virements
+
+Quand un virement a ses deux côtés dans vos comptes sans que Talent les ait reliés, il compte comme une dépense et un
+revenu, ou reste en attente. **À faire** le dit, et **Virements à relier** (aussi dans **Banque**) les montre :
+
+- **Les sûrs** : les deux côtés sont déjà des virements, de montants opposés à trois jours près ou du même instant, et une
+  seule paire est possible. **Relier les sûrs** les traite d'un coup.
+- **À confirmer** : un côté est classé en dépense ou en revenu, plusieurs paires conviennent, ou les montants diffèrent
+  un peu (2 % et 10 au plus). L'écart devient alors des frais.
+- **Ce n'est pas un virement** : la paire n'est plus proposée, à vous seul. **Défaire**, juste après, la remet.
+
+Une opération reliée perd sa catégorie et ne compte plus dans les budgets ; les soldes ne changent pas. Un seul **Défaire**
+reprend tout ce qui a été relié d'un coup. Seuls les comptes que vous pouvez modifier sont regardés. Une opération d'un relevé
+validé ne change pas : la liste dit quel relevé déverrouiller.
+
+Un achat de **crypto** importé avant la version 0.21, ou ajouté sans sa ligne de banque, y figure aussi : le relier fait
+venir l'argent de la poche qui l'a payé, et corrige son coût si la banque comprenait les frais. Seule la personne qui l'a
+importé peut corriger ces frais.
 
 ## Titres et crypto
 

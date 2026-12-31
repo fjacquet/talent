@@ -216,7 +216,7 @@ func (s *Service) apartFromTrades(ctx context.Context, tx pgx.Tx, d *importDraft
 		}
 		for _, x := range trades {
 			if x.Holding == r.holding.ID && !taken[x.ID] && x.Kind == t.Kind && x.Quantity == t.Quantity &&
-				(x.Operation == nil || !told[*x.Operation]) && base.Apart(dayNumber(string(x.Day)), r.day) <= 3 &&
+				(x.Operation == nil || !told[*x.Operation]) && base.Apart(dayNumber(string(x.Day)), r.day) <= entries.NearDays &&
 				// Rewards come regularly: one that a file wrote for another day is another one.
 				!(x.Kind == "reward" && imported[x.ID] && string(x.Day) != r.data.Row.OperatedOn) {
 				out = append(out, x)
@@ -269,7 +269,7 @@ func (s *Service) apartFromTrades(ctx context.Context, tx pgx.Tx, d *importDraft
 		for _, c := range list {
 			// The side of a whole transfer is the money of what it was written for.
 			if !c.trade && (c.transfer == nil || c.awaiting) && c.account == r.account && !r.amount.Amount.IsZero() && base.SameMoney(&c.amount, r.amount) &&
-				len(c.fingerprints) == 0 && base.Apart(c.day, r.day) <= 3 {
+				len(c.fingerprints) == 0 && base.Apart(c.day, r.day) <= entries.NearDays {
 				targets, asked = append(targets, c.target("same")), true
 			}
 		}

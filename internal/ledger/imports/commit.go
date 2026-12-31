@@ -545,9 +545,7 @@ func (s *Service) join(ctx context.Context, tx pgx.Tx, seq int64, id uuid.UUID, 
 	transfer := uuid.NewV7()
 	next := *cur
 	next.Version++
-	l := cur.Splits[0]
-	l.Kind, l.Category, l.Transfer, l.Refund, l.Excluded, l.BudgetShift = "transfer", nil, &transfer, false, false, 0
-	next.Splits = []entries.Split{l}
+	next.Splits = entries.AsTransfer(next, transfer).Splits
 	wrote(cur.Account)
 	return &transfer, s.entries.ApplyTx(ctx, tx, seq, "link", cur, &next, 0)
 }

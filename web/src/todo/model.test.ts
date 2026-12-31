@@ -7,7 +7,7 @@ const line = (id: string, spent: string) =>
   ({ id, side: 'spent', active: true, amount: chf('100'), spent: chf(spent), from: '2026-01-01', to: '2026-01-31' }) as Budget['lines'][number]
 const budget = (id: string, mine: boolean, ...lines: Budget['lines']) => ({ id, mine, lines }) as Budget
 
-const nothing: Todo = { imports: [], uncategorised: { count: 0, from: '2025-03-15', account_ids: ['a', 'b'] }, statements: [], lines: [], late: [], loans: [], claims: [] }
+const nothing: Todo = { imports: [], uncategorised: { count: 0, from: '2025-03-15', account_ids: ['a', 'b'] }, statements: [], lines: [], late: [], loans: [], claims: [], transfers: 0 }
 
 describe('what is left to do', () => {
   const budgets = [budget('mine', true, line('over', '140'), line('within', '100')), budget('theirs', false, line('other', '900'))]
@@ -23,8 +23,9 @@ describe('what is left to do', () => {
       imports: [{ account_id: 'a', last: '2026-01-01' }],
       uncategorised: { ...nothing.uncategorised, count: 12 },
       lines: [{ account_id: 'a', count: 3 }, { account_id: 'b', count: 1 }],
+      transfers: 9,
     }
-    expect(countTodo(todo, budgets)).toBe(5)
+    expect(countTodo(todo, budgets)).toBe(6)
   })
 
   it('opens the list that the server counted', () => {

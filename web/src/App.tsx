@@ -45,6 +45,7 @@ import { ControlPage } from './statements/ControlPage'
 import { ProjectPage, Projects } from './projects/Projects'
 import { StatementPage } from './statements/StatementPage'
 import { StatementsPage } from './statements/StatementsPage'
+import { ReconcilePage } from './reconcile/ReconcilePage'
 import { TodoPage } from './todo/TodoPage'
 import { RegularPage } from './schedules/RegularPage'
 import { Schedules } from './schedules/Schedules'
@@ -78,6 +79,7 @@ export function App() {
                           <Route path="/areas/:id" element={<AreaPage />} />
                           <Route path="/bank/control" element={online(<ControlPage />)} />
                           <Route path="/bank/lines" element={online(<LinesToLink />)} />
+                          <Route path="/bank/transfers" element={online(<ReconcilePage />)} />
                           <Route path="/pension" element={online(<PensionPage />)} />
                           <Route path="/operations" element={<OperationsScreen />} />
                           <Route path="/operations/new" element={<EntryScreen />} />
