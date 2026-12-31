@@ -861,10 +861,10 @@ type candidate struct {
 }
 
 // candidates are the operations that a row of the file could join: of the same figure, or a transfer
-// that an exchange may complete, on an open account the caller edits, around the dates of the file.
+// that a row may complete by its moment, on an open account the caller edits, around the dates of the file.
 func (s *Service) candidates(ctx context.Context, tx pgx.Tx, d *importDraft) (list []*candidate, err error) {
 	var from, to string
-	var exchange bool
+	var moments bool
 	figures := map[string]bool{}
 	for _, r := range d.rows {
 		if r.decision == "new" {
@@ -875,7 +875,7 @@ func (s *Service) candidates(ctx context.Context, tx pgx.Tx, d *importDraft) (li
 			to = max(to, day)
 			figures[strings.TrimPrefix(r.amount.String(), "-")] = true
 			figures[strings.TrimPrefix(r.moved.String(), "-")] = true
-			exchange = exchange || r.data.Row.Kind == "exchange"
+			moments = moments || r.data.Row.At != "" && (r.data.Row.Kind != "" || r.movement() != nil)
 		}
 	}
 	if from == "" {
@@ -917,7 +917,7 @@ func (s *Service) candidates(ctx context.Context, tx pgx.Tx, d *importDraft) (li
 		  AND (abs(o.amount) = ANY($4::text[]::numeric[]) OR t.tolerance > 0 AND EXISTS (
 		    SELECT FROM unnest($4::text[]::numeric[]) f WHERE abs(abs(o.amount) - f) <= t.tolerance) OR s.transfer IS NOT NULL
 		    AND ($5 OR abs(s.transferred) = ANY($4::text[]::numeric[])))
-		ORDER BY o.op_date, o.id`, accounts, from, to, slices.Collect(maps.Keys(figures)), exchange)
+		ORDER BY o.op_date, o.id`, accounts, from, to, slices.Collect(maps.Keys(figures)), moments)
 	if err != nil {
 		return nil, err
 	}
@@ -1156,6 +1156,26 @@ func nearHistory(d *importDraft, list []*candidate) {
 	}
 }
 
+// around are the seconds that count as the moment at: two at most on either side.
+func around(at string) (out []string) {
+	t, err := time.Parse(moment, at)
+	if err != nil {
+		return nil
+	}
+	for by := -2; by <= 2; by++ {
+		out = append(out, t.Add(time.Duration(by)*time.Second).Format(moment))
+	}
+	return out
+}
+
+// moment is how a row and a bank line say their time.
+const moment = "2006-01-02T15:04:05"
+
+// sameMoment reports that one of seconds is the moment at.
+func sameMoment(at string, seconds []string) bool {
+	return slices.ContainsFunc(around(at), func(second string) bool { return slices.Contains(seconds, second) })
+}
+
 // halves is step 5: the other side of a transfer or of an exchange, on another account.
 func halves(d *importDraft, list []*candidate, claimed map[uuid.UUID]bool) {
 	shared(halvesInBooks(d, list, claimed), "transfer")
@@ -1206,8 +1226,16 @@ func halvesInBooks(d *importDraft, list []*candidate, claimed map[uuid.UUID]bool
 					return c.amount.Currency != opposite.Currency && c.transferred.Amount.Sign() == opposite.Amount.Sign()
 				})
 			}
-		} else if found = near(moving[k], every); len(found) == 0 && r.known == nil {
-			found, reason = near(plain[k], every), "same_amount"
+		} else if found = near(d.atMoment(r, at), every); len(found) == 0 {
+			if found = near(moving[k], every); len(found) > 1 {
+				// Moves of one amount, day after day: that of its own second.
+				if one := near(moving[k], func(c *candidate) bool { return sameMoment(row.At, c.seconds) }); len(one) == 1 {
+					found = one
+				}
+			}
+			if len(found) == 0 && r.known == nil {
+				found, reason = near(plain[k], every), "same_amount"
+			}
 		}
 		if len(found) == 0 {
 			continue
@@ -1229,6 +1257,22 @@ func halvesInBooks(d *importDraft, list []*candidate, claimed map[uuid.UUID]bool
 	return asked
 }
 
+// atMoment gives the incomplete transfers of the very moment of r between a broker and an account of money,
+// whose currencies may differ: at are the incomplete ones by the second of their bank line.
+func (d *importDraft) atMoment(r *importRow, at map[string][]*candidate) (out []*candidate) {
+	opposite := r.moved.Neg()
+	for _, second := range around(r.data.Row.At) {
+		for _, c := range at[second] {
+			if d.editable[c.account].invest != d.editable[r.account].invest && !slices.Contains(out, c) &&
+				c.transferred.Amount.Sign() == opposite.Amount.Sign() &&
+				(c.transferred.Currency != opposite.Currency || base.SameMoney(&c.transferred, &opposite)) {
+				out = append(out, c)
+			}
+		}
+	}
+	return out
+}
+
 // halvesInFile pairs the rows of the file that are both halves: rows that the bank marks, one and only
 // one for each other.
 func halvesInFile(d *importDraft) {
@@ -1246,13 +1290,14 @@ func halvesInFile(d *importDraft) {
 		}
 		free, groups[k] = append(free, r), append(groups[k], r)
 	}
-	only := func(a *importRow) (found *importRow) {
+	only := func(a *importRow) *importRow {
 		x := a.data.Row
 		k := half{kind: x.Kind, at: x.At}
 		if x.Kind != "exchange" {
 			opposite := a.moved.Neg()
 			k = half{kind: x.Kind, currency: opposite.Currency, amount: opposite.String()}
 		}
+		var found, exact []*importRow
 		for _, b := range groups[k] {
 			fits := a.account != b.account && a.moved.Amount.Sign()*b.moved.Amount.Sign() < 0
 			if x.Kind == "exchange" {
@@ -1261,13 +1306,20 @@ func halvesInFile(d *importDraft) {
 				fits = fits && base.Apart(a.day, b.day) <= 3
 			}
 			if fits {
-				if found != nil {
-					return nil
+				found = append(found, b)
+				if x.At != "" && x.At == b.data.Row.At {
+					exact = append(exact, b)
 				}
-				found = b
 			}
 		}
-		return found
+		// Moves of one amount, day after day: that of its own second.
+		if len(found) > 1 {
+			found = exact
+		}
+		if len(found) != 1 {
+			return nil
+		}
+		return found[0]
 	}
 	for _, a := range free {
 		if b := only(a); b != nil && only(b) == a {
