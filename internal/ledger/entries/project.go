@@ -277,6 +277,7 @@ func (s *Service) FileOperations(ctx context.Context, who store.Who, f Filings) 
 			}
 		}
 		allowed := map[uuid.UUID]bool{}
+		var chosen []*Operation
 		for i := range list {
 			cur := &list[i]
 			if !allowed[cur.Account] {
@@ -323,8 +324,12 @@ func (s *Service) FileOperations(ctx context.Context, who store.Who, f Filings) 
 				return err
 			}
 			changed++
+			// What the known names filed teaches them nothing.
+			if f.Category.Present && recategorised(cur, &next) {
+				chosen = append(chosen, &next)
+			}
 		}
-		return nil
+		return TeachTx(ctx, tx, chosen...)
 	})
 	return changed, err
 }

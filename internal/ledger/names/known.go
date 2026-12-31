@@ -256,6 +256,11 @@ func (s *Service) KnownLabels(ctx context.Context, who store.Who, search string)
 	return list, count, err
 }
 
+// insertKnown adds one label after the others; what to do when it is there already follows.
+const insertKnown = `INSERT INTO known_label (space_id, kind, sense, label, written, category_id, position)
+	SELECT ` + base.CurSpace + `, $1, $2, $3, $4, $5, coalesce(max(position), 0) + 1 FROM known_label WHERE space_id = ` + base.CurSpace + `
+	ON CONFLICT (space_id, kind, sense, label) DO `
+
 // SetKnownLabel adds a label or changes its category. A new word comes after the others.
 func (s *Service) SetKnownLabel(ctx context.Context, who store.Who, l KnownLabel) error {
 	key, err := l.key()
@@ -266,9 +271,7 @@ func (s *Service) SetKnownLabel(ctx context.Context, who store.Who, l KnownLabel
 		if _, err := CategoryTx(ctx, tx, l.Category); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO known_label (space_id, kind, sense, label, written, category_id, position)
-			SELECT `+base.CurSpace+`, $1, $2, $3, $4, $5, coalesce(max(position), 0) + 1 FROM known_label WHERE space_id = `+base.CurSpace+`
-			ON CONFLICT (space_id, kind, sense, label) DO UPDATE SET written = excluded.written, category_id = excluded.category_id`,
+		_, err := tx.Exec(ctx, insertKnown+"UPDATE SET written = excluded.written, category_id = excluded.category_id",
 			key.kind, key.sense, key.label, strings.TrimSpace(l.Label), l.Category)
 		return err
 	})

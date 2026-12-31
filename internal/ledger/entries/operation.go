@@ -249,6 +249,9 @@ func (s *Service) CreateOperation(ctx context.Context, who store.Who, in Operati
 		if err := s.ApplyTx(ctx, tx, seq, "create", nil, &o, 0); err != nil {
 			return err
 		}
+		if err := TeachTx(ctx, tx, &o); err != nil {
+			return err
+		}
 		out = o
 		return s.DecorateTx(ctx, tx, &out)
 	})
@@ -505,6 +508,11 @@ func (s *Service) UpdateOperation(ctx context.Context, who store.Who, id uuid.UU
 		}
 		if err := s.ApplyTx(ctx, tx, seq, "update", cur, &next, 0); err != nil {
 			return err
+		}
+		if recategorised(cur, &next) {
+			if err := TeachTx(ctx, tx, &next); err != nil {
+				return err
+			}
 		}
 		out = next
 		return s.DecorateTx(ctx, tx, &out)

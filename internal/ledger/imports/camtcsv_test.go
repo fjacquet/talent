@@ -68,11 +68,17 @@ func TestCamtCSVWithoutReferenceAsks(t *testing.T) {
 	ledgertest.Want(t, ledgertest.Decisions(p), "check:other_source", "check:other_source")
 }
 
-func TestCamtCSVCategory(t *testing.T) {
-	b := ledgertest.New(t)
+// foodName is the name of the category Food, as a file would write it.
+func foodName(b ledgertest.Book) string {
+	b.T.Helper()
 	list, err := b.Names.Categories(ctx, b.Alice)
 	b.Must(err)
-	food := list[slices.IndexFunc(list, func(c names.Category) bool { return c.ID == b.Food })].Name
+	return list[slices.IndexFunc(list, func(c names.Category) bool { return c.ID == b.Food })].Name
+}
+
+func TestCamtCSVCategory(t *testing.T) {
+	b := ledgertest.New(t)
+	food := foodName(b)
 	p := b.PreviewFile(b.Alice, camtcsvFile(strings.ToUpper(food), ledgertest.January[:1]))
 	if p.Format != "camt-csv" || p.Rows[0].Category == nil || *p.Rows[0].Category != b.Food {
 		t.Fatalf("a known category = %+v", p.Rows[0])

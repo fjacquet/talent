@@ -280,6 +280,13 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 			t.Fatal(err)
 		}
 	}
+	// Those three taught the family their payee, private account or not (TestEntriesTeach). Forgotten here,
+	// so that the leaks still say that no answer gives the payee of an operation.
+	var forgotten int
+	if err := w.db.Super.QueryRow(ctx, `WITH gone AS (DELETE FROM talent.known_label WHERE written LIKE 'Hidden-payee-%' RETURNING 1)
+		SELECT count(*) FROM gone`).Scan(&forgotten); err != nil || forgotten != 3 {
+		t.Fatalf("payees taught: %d %v", forgotten, err)
+	}
 	// A budget on the shared account, shared with those who read it, one on the private one, and a goal.
 	budgetOf := func(name string, account uuid.UUID) (uuid.UUID, string) {
 		t.Helper()
