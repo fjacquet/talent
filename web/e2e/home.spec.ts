@@ -204,16 +204,17 @@ test('my situation in one currency, chosen in the settings, and each by itself a
   await page.route('**/situation/converted?*', (route) =>
     route.fulfill({
       json: {
-        currency: 'CHF', ready: true, pending: false, total: money('109.00'), change: money('4.50'), since: day(-30), rates_on: day(-1), left_out: 0,
-        without_rate: ['SEK'], points: [{ date: day(-30), balance: money('104.50') }, { date: day(), balance: money('109.00') }],
+        currency: 'CHF', ready: true, pending: false, total: money('109.00'), change: money('4.50'), since: day(-30), rates_on: day(-1), left_out: 0, added_accounts: 1, added_holdings: 0, unpriced: 0,
+        without_rate: [{ amount: '200.00', currency: 'SEK' }], points: [{ date: day(-30), balance: money('104.50') }, { date: day(), balance: money('109.00') }],
       },
     }),
   )
   await page.reload()
   await expect(situation(page).locator('.sit-figures')).toHaveCount(1)
   await expect(situation(page)).toContainText(amount('109,00 CHF'))
-  await expect(situation(page)).toContainText('Converti au cours du')
-  await expect(situation(page)).toContainText('sans SEK, faute de cours')
+  await expect(situation(page)).toContainText('Total au cours du')
+  await expect(situation(page)).toContainText(amount('sans 200,00 SEK, faute de cours'))
+  await expect(situation(page)).toContainText('sans 1 compte ajouté')
   await accessible(page, 'home in one currency')
 
   await page.goto('/settings')

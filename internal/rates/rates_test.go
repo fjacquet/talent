@@ -143,6 +143,12 @@ func TestSourceAsksOnceAndKeepsWhatItHas(t *testing.T) {
 	if x, pending := s.Table(now.Add(7*time.Hour + time.Minute)); !x.Known("CHF") || pending || asked != 2 {
 		t.Fatalf("after a failure: pending %v, asked %d", pending, asked)
 	}
+	// Rates that are good for nothing any more are none, and the block waits for the new ones.
+	broken = false
+	idle := now.AddDate(0, 0, 12)
+	if x, pending := s.Table(idle); x != nil || !pending {
+		t.Fatalf("after an idle time: %v, pending %v", x, pending)
+	}
 	if x, pending := (*Source)(nil).Table(now); x != nil || pending {
 		t.Fatal("without a source")
 	}

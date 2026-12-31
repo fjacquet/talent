@@ -10364,12 +10364,12 @@ export interface components {
             ready: boolean;
             /** @description The rates are being asked for */
             pending: boolean;
-            /** @description The last point */
+            /** @description Of the accounts of today, those of which one sees the balance alone too, which the points lack; absent when nothing is held */
             total?: components["schemas"]["Money"];
             /** @description Of two totals, each at the rate of its day */
             change?: components["schemas"]["Money"];
             /** Format: date */
-            since?: string;
+            since: string;
             points: {
                 /** Format: date */
                 date: string;
@@ -10380,10 +10380,14 @@ export interface components {
              * @description The day of the rates of the total; absent when it took none
              */
             rates_on?: string;
-            /** @description Currencies without a rate, left out of every figure */
-            without_rate?: string[];
-            /** @description Holdings without a price, which the total lacks */
-            unpriced?: string[];
+            /** @description What is held in the currencies without a rate, left out of every figure */
+            without_rate?: components["schemas"]["Money"][];
+            /** @description Opened since, no gain */
+            added_accounts: number;
+            /** @description Entered or taken out by hand since, no gain */
+            added_holdings: number;
+            /** @description Holdings without a price */
+            unpriced: number;
             /** @description Accounts of which one sees the balance alone */
             left_out: number;
         };

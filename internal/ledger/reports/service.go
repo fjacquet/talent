@@ -3,6 +3,7 @@
 package reports
 
 import (
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/securities"
@@ -11,14 +12,15 @@ import (
 
 // Service reads the reports and writes the saved ones, always on behalf of someone.
 type Service struct {
-	db      *base.DB
-	entries *entries.Service
-	sec     *securities.Service
+	db       *base.DB
+	accounts *accounts.Service
+	entries  *entries.Service
+	sec      *securities.Service
 	// Rates are those of the reference rates; nil asks for none.
 	Rates *rates.Source
 }
 
-// New returns the service on db; e selects and sums the operations, sec values the positions.
-func New(db *base.DB, e *entries.Service, sec *securities.Service) *Service {
-	return &Service{db: db, entries: e, sec: sec}
+// New returns the service on db; a gives the totals of today, e selects and sums the operations, sec values the positions.
+func New(db *base.DB, a *accounts.Service, e *entries.Service, sec *securities.Service) *Service {
+	return &Service{db: db, accounts: a, entries: e, sec: sec}
 }

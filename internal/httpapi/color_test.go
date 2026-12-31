@@ -30,6 +30,7 @@ func TestColorOfAPerson(t *testing.T) {
 		t.Fatalf("Ann %v, Ben %v", a, b)
 	}
 	ann.problem(ann.do("PATCH", "/me", map[string]string{"situation_currency": "XYZ"}), 400, "invalid_request")
+	ann.problem(ann.do("PATCH", "/me", map[string]string{"situation_currency": "EUR", "color": "blue"}), 400, "invalid_request")
 	ann.want(ann.do("PATCH", "/me", map[string]string{"situation_currency": ""}), 204)
 	if got := currency(ann); got != nil {
 		t.Fatalf("each by itself again: %v", got)

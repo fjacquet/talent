@@ -70,7 +70,7 @@ func New(db *store.Store, now func() time.Time) *Service {
 	if s.Securities, err = securities.New(books, s.Accounts, s.Names, s.Entries); err != nil {
 		panic(err) // the same
 	}
-	s.Reports = reports.New(books, s.Entries, s.Securities)
+	s.Reports = reports.New(books, s.Accounts, s.Entries, s.Securities)
 	s.Plan = plan.New(books, s.Names, s.Entries, s.Budgets)
 	s.Tax = tax.New(books, s.Names, s.Entries, s.Claims, s.Loans, s.Securities, s.Reports)
 	s.Imports = imports.New(books, s.Accounts, s.Names, s.Entries, s.Securities, s.Plan)

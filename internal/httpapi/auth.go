@@ -598,9 +598,13 @@ func (a *api) updateProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var err error
-	if body.SituationCurrency != nil && body.Color == "" {
+	switch {
+	case body.SituationCurrency != nil && body.Color != "":
+		WriteProblem(w, http.StatusBadRequest, "invalid_request", "color")
+		return
+	case body.SituationCurrency != nil:
 		err = a.auth.SetSituationCurrency(r.Context(), session(r).User, *body.SituationCurrency)
-	} else {
+	default:
 		err = a.auth.SetColor(r.Context(), session(r).User, body.Color)
 	}
 	if err != nil {

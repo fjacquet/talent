@@ -6,62 +6,86 @@ import (
 	"time"
 
 	"github.com/cockroachdb/apd/v3"
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/budgets"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/rates"
 	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5"
 )
 
 // The one place where currencies are added up: one's own situation, for who asks for it in one currency (ADR-034).
 // It is computed on reading, each figure at the rate of its day, and never stored.
 
-// Converted is the net worth in Currency, its last year, and its change since a month.
+// Converted is what is held today in Currency, the net worth of the last year, and its change since a month.
 type Converted struct {
 	Currency string `json:"currency"`
-	// Ready says that there are rates; without them nothing else is told. Pending: they are being asked for.
+	// Ready says that there are the rates it takes; without them nothing else is told. Pending: they are being asked
+	// for.
 	Ready   bool `json:"ready"`
 	Pending bool `json:"pending"`
-	// Total is the last point. Change compares two totals, each at the rate of its day.
-	Total  *money.Money            `json:"total,omitempty"`
+	// Total is that of the accounts of today, those of which one sees the balance alone too: they have no history, so
+	// the curve lacks them. It is absent when nothing is held, or a sum that no amount can hold.
+	Total *money.Money `json:"total,omitempty"`
+	// Change compares two totals, each at the rate of its day.
 	Change *money.Money            `json:"change,omitempty"`
-	Since  terms.Date              `json:"since,omitempty"`
+	Since  terms.Date              `json:"since"`
 	Points []budgets.NetWorthPoint `json:"points"`
 	// RatesOn is the day of the rates of Total, empty when it took none.
 	RatesOn string `json:"rates_on,omitempty"`
-	// WithoutRate are the currencies left out, Unpriced the holdings that Total lacks.
-	WithoutRate []string `json:"without_rate,omitempty"`
-	Unpriced    []string `json:"unpriced,omitempty"`
-	LeftOut     int      `json:"left_out"`
+	// WithoutRate is what is held in the currencies left out.
+	WithoutRate []money.Money `json:"without_rate,omitempty"`
+	// What Change leaves aside, as in Situation, over all currencies; Unpriced are missing in Total too.
+	AddedAccounts int `json:"added_accounts"`
+	AddedHoldings int `json:"added_holdings"`
+	Unpriced      int `json:"unpriced"`
+	// LeftOut counts the accounts of which one sees the balance alone.
+	LeftOut int `json:"left_out"`
 }
 
-// Converted reads the situation of who in currency. Without a source of rates, or before its first answer, it is
-// not Ready.
+// Converted reads the situation of who in currency. Without the rates it takes, it is not Ready.
 func (s *Service) Converted(ctx context.Context, who store.Who, currency string) (out Converted, err error) {
 	table, pending := s.Rates.Table(s.db.Now())
 	if table != nil && !table.Known(currency) {
 		return out, base.Invalid("currency")
 	}
-	// Read first, whatever the rates: a stranger to the family is refused either way.
 	since, err := s.Situation(ctx, who)
 	if err != nil {
 		return out, err
 	}
-	today := s.db.Now()
+	held, err := s.accounts.ListAccounts(ctx, who)
+	if err != nil {
+		return out, err
+	}
+	var today time.Time
+	if err := s.db.Read(ctx, who, func(tx pgx.Tx) error {
+		today, err = s.db.Today(ctx, tx)
+		return err
+	}); err != nil {
+		return out, err
+	}
 	worth, err := s.NetWorth(ctx, who, NetWorthQuery{Step: "auto", From: terms.Date(base.AddMonths(today, -12).Format(time.DateOnly))})
 	if err != nil {
 		return out, err
 	}
-	out = convert(since, worth, table, currency, today.Format(time.DateOnly))
-	out.Pending = pending
+	out = convert(since, worth, held, table, currency, today.Format(time.DateOnly))
+	out.Pending = pending && !out.Ready
 	return out, nil
 }
 
-// convert puts what the two readings say per currency into one.
-func convert(since Situation, worth NetWorthReport, table *rates.Table, currency, today string) Converted {
-	out := Converted{Currency: currency, Since: since.Since, Points: []budgets.NetWorthPoint{}, LeftOut: worth.LeftOut}
-	if table == nil {
+// convert puts what the three readings say per currency into one.
+func convert(since Situation, worth NetWorthReport, held accounts.Accounts, table *rates.Table, currency, today string) Converted {
+	out := Converted{Currency: currency, Since: since.Since, Points: []budgets.NetWorthPoint{}, LeftOut: since.LeftOut, Unpriced: len(held.Unpriced)}
+	unpriced := 0
+	for _, l := range since.Currencies {
+		out.AddedAccounts += l.AddedAccounts
+		out.AddedHoldings += l.AddedHoldings
+		unpriced += l.Unpriced
+	}
+	out.Unpriced = max(out.Unpriced, unpriced)
+	if table == nil && !alone(since, worth, held, currency) {
 		return out
 	}
 	out.Ready = true
@@ -81,18 +105,14 @@ func convert(since Situation, worth NetWorthReport, table *rates.Table, currency
 		check(l.Currency, string(since.Since))
 		check(l.Currency, today)
 	}
-	if len(left) > 0 {
-		for from := range left {
-			out.WithoutRate = append(out.WithoutRate, from)
-		}
-		slices.Sort(out.WithoutRate)
+	for _, m := range held.Totals {
+		check(m.Currency, today)
 	}
+	out.totalOf(held, table, left, today)
 
 	type sum struct {
-		of       apd.Decimal
-		known    bool
-		on       string
-		unpriced []string
+		of    apd.Decimal
+		known bool
 	}
 	days := map[string]*sum{}
 	for _, l := range worth.Currencies {
@@ -105,16 +125,12 @@ func convert(since Situation, worth NetWorthReport, table *rates.Table, currency
 				d = &sum{}
 				days[string(p.Date)] = d
 			}
-			d.unpriced = append(d.unpriced, p.Unpriced...)
 			if p.Balance == nil {
 				continue
 			}
-			v, on, _ := table.Convert(&p.Balance.Amount, l.Currency, currency, string(p.Date))
+			v, _, _ := table.Convert(&p.Balance.Amount, l.Currency, currency, string(p.Date))
 			_, _ = base.Sum.Add(&d.of, &d.of, &v)
 			d.known = true
-			if on != "" && (d.on == "" || on < d.on) {
-				d.on = on
-			}
 		}
 	}
 	keys := make([]string, 0, len(days))
@@ -128,10 +144,6 @@ func convert(since Situation, worth NetWorthReport, table *rates.Table, currency
 			p.Balance = rounded(&d.of, currency)
 		}
 		out.Points = append(out.Points, p)
-	}
-	if len(keys) > 0 {
-		last := days[keys[len(keys)-1]]
-		out.Total, out.RatesOn, out.Unpriced = out.Points[len(out.Points)-1].Balance, last.on, last.unpriced
 	}
 
 	var moved apd.Decimal
@@ -156,6 +168,34 @@ func convert(since Situation, worth NetWorthReport, table *rates.Table, currency
 		out.Change = rounded(&moved, currency)
 	}
 	return out
+}
+
+// alone reports that nothing is in another currency than the one asked for.
+func alone(since Situation, worth NetWorthReport, held accounts.Accounts, currency string) bool {
+	return !slices.ContainsFunc(since.Currencies, func(l SituationLine) bool { return l.Currency != currency }) &&
+		!slices.ContainsFunc(worth.Currencies, func(l NetWorthLine) bool { return l.Currency != currency }) &&
+		!slices.ContainsFunc(held.Totals, func(m money.Money) bool { return m.Currency != currency })
+}
+
+// totalOf adds up what is held today, but for the currencies in left, which it names with their amount.
+func (c *Converted) totalOf(held accounts.Accounts, table *rates.Table, left map[string]bool, today string) {
+	var sum apd.Decimal
+	var known bool
+	for _, m := range held.Totals {
+		if left[m.Currency] {
+			c.WithoutRate = append(c.WithoutRate, m)
+			continue
+		}
+		v, on, _ := table.Convert(&m.Amount, m.Currency, c.Currency, today)
+		_, _ = base.Sum.Add(&sum, &sum, &v)
+		known = true
+		if on != "" && (c.RatesOn == "" || on < c.RatesOn) {
+			c.RatesOn = on
+		}
+	}
+	if known && len(held.TotalsOutOfRange) == 0 {
+		c.Total = rounded(&sum, c.Currency)
+	}
 }
 
 // rounded is d to the decimals of currency, nil when no amount can hold it.

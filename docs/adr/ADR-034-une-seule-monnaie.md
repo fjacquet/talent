@@ -16,14 +16,18 @@ change. C'est le seul endroit où des devises s'additionnent.
 
 Chaque montant est converti au cours de son jour, ou du dernier jour publié dans les dix qui précèdent. Les cours sont ceux de la
 Banque centrale européenne : un fichier public, téléchargé entier et gardé en mémoire. Rien de converti n'est enregistré, et
-l'arrondi ne se fait qu'une fois, sur le total. Une monnaie sans cours est laissée de côté partout, et nommée.
+l'arrondi ne se fait qu'une fois, sur le total. Une monnaie sans cours est laissée de côté partout, et nommée avec son montant.
+
+Le total est celui des comptes d'aujourd'hui, y compris ceux dont la personne ne voit que le solde. Ceux-là n'ont pas d'histoire
+pour elle : la courbe ne les a pas, et l'écran le dit.
 
 ## Conséquences
 
 - Bien : une réponse d'un coup d'œil, avec la date des cours.
 - Bien : rien ne dit à la banque quelles monnaies la famille détient.
 - Moins bien : la courbe bouge avec les monnaies, même sans aucune opération. L'écran et le réglage le disent.
-- Moins bien : après un redémarrage, ou si la banque ne répond pas, l'accueil montre chaque monnaie à part et le dit.
+- Moins bien : après un redémarrage, ou si la banque se tait plus de dix jours, l'accueil montre chaque monnaie à part et le dit.
+- Moins bien : sans réseau, l'accueil montre chaque monnaie à part, avec la copie de l'appareil ; les cours n'y sont pas gardés.
 
 ## Alternatives écartées
 

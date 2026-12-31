@@ -52,11 +52,12 @@ export function Situation(props: Props) {
     queryFn: async () =>
       (await api.GET('/spaces/{space}/reports/situation/converted', { params: { path: { space: space.id }, query: { currency: currency! } } })).data!,
     // The first question of a server that has just started waits for the rates.
-    refetchInterval: (query) => (query.state.data?.pending && 2000),
+    refetchInterval: (query) => query.state.status !== 'error' && !!query.state.data?.pending && 2000,
   })
   if (!currency || offline) return <ByCurrency {...props} />
   if (converted.data?.ready) return <OneCurrency data={converted.data} today={props.today} />
-  return <ByCurrency {...props} note={converted.data?.pending || converted.isPending ? '\u00a0' : t('situationNoRates')} />
+  const why = converted.isPending ? '' : t(converted.error ? 'situationFailed' : converted.data!.pending ? 'situationRatesComing' : 'situationNoRates')
+  return <ByCurrency {...props} note={why} />
 }
 
 function ByCurrency({ today, accounts, note }: Props & { note?: string }) {
@@ -154,7 +155,7 @@ function ByCurrency({ today, accounts, note }: Props & { note?: string }) {
               </Button>
             </>
           ) : (
-            [note?.trim(), missing].filter(Boolean).join(' · ') || '\u00a0'
+            [note, missing].filter(Boolean).join(' · ') || '\u00a0'
           )}
         </p>
       )}

@@ -22,7 +22,8 @@ const (
 	again = time.Hour
 )
 
-// Source keeps the rates in memory and asks for them once a day, when someone needs them. The zero value but for
+// Source keeps the rates in memory and asks for them every six hours at most, when someone needs them; after a
+// failure, every hour. The zero value but for
 // Log is what the server uses.
 type Source struct {
 	Log *slog.Logger
@@ -36,8 +37,8 @@ type Source struct {
 	asking  sync.WaitGroup
 }
 
-// Table gives the rates there are, nil before the first answer, and whether they are being asked for. It never
-// waits. A nil Source has none and asks nothing.
+// Table gives the rates there are, nil before the first answer and when they are too old for today, and whether
+// new ones are on their way then. It never waits. A nil Source has none and asks nothing.
 func (s *Source) Table(now time.Time) (t *Table, pending bool) {
 	if s == nil {
 		return nil, false
@@ -48,7 +49,10 @@ func (s *Source) Table(now time.Time) (t *Table, pending bool) {
 		s.running = true
 		s.asking.Go(func() { s.refresh(now) })
 	}
-	return s.table, s.running && s.table == nil
+	if !s.table.good(now) {
+		return nil, s.running
+	}
+	return s.table, false
 }
 
 // Wait returns once nothing is being asked.

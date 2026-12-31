@@ -43,6 +43,20 @@ func (t *Table) Known(currency string) bool {
 	return t != nil && (currency == "EUR" || len(t.of[currency]) > 0)
 }
 
+// good reports that the last rates serve for the day of now.
+func (t *Table) good(now time.Time) bool {
+	if t == nil {
+		return false
+	}
+	day := now.UTC().Format(time.DateOnly)
+	for currency := range t.of {
+		if _, _, ok := t.at(currency, day); ok {
+			return true
+		}
+	}
+	return false
+}
+
 // at gives the rate of a day, or of the last day before it that has one, ten days earlier at most.
 func (t *Table) at(currency, day string) (rate *apd.Decimal, on string, ok bool) {
 	if currency == "EUR" {
