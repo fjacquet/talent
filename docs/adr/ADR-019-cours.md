@@ -41,6 +41,11 @@ sans clé, qui donne ses symboles par bourse. Il garde ceux de sept bourses dont
 la Suisse d'abord, et demande leur cours à Yahoo. Ces symboles viennent de l'ISIN : ils valent ceux de la
 recherche. Un refus d'OpenFIGI n'arrête pas les cours.
 
+Le 31 décembre 2026 : un titre sans ISIN, comme ceux de Revolut, est cherché de même par son symbole, qui part donc
+aussi sans qu'on appuie. Un symbole n'est qu'une supposition : seules comptent les cotations de ce symbole exact, dans
+la monnaie du titre et à 5 % au plus du prix connu. La crypto reste au choix d'une personne : ses paires sont souvent
+dans une autre monnaie, et le contrôle du cours ne peut pas se faire.
+
 ## Conséquences
 
 - Bien : ni quantité, ni montant, ni compte, ni nom ne sort, et c'est le serveur qui demande, jamais

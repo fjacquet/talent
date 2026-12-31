@@ -196,7 +196,8 @@ Pour les marchés de l'accueil, le serveur demande à **Yahoo Finance** le SMI, 
 toutes les familles, avec ou sans titres : au plus une fois par jour et par indice, et une fois de plus après
 un redémarrage.
 
-Pour les titres et la crypto détenus, et seulement après qu'une personne a confirmé le symbole, le
+Pour les titres et la crypto détenus dont la cotation est choisie, par une personne ou par Talent (l'ISIN d'un titre,
+sinon son symbole, part alors de lui-même), le
 serveur demande les cours à **Yahoo Finance** (`query1.finance.yahoo.com`, en HTTPS), à l'ouverture de
 Talent et au plus une fois par jour et par position. Seuls partent un symbole, un ISIN lors d'une
 recherche, et une date : ni quantité, ni montant, ni nom. Yahoo voit l'adresse du serveur. Le service

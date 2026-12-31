@@ -15,8 +15,9 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// The listing of a position that has an ISIN is chosen by the server. A wrong one is a wrong net worth: it
-// is either a listing that the ISIN itself gives, or a guess whose price agrees. Else none.
+// The listing of a position is chosen by the server, by its ISIN, else by the symbol of a security. A wrong
+// one is a wrong net worth: it is either a listing that the ISIN itself gives, or a guess whose price agrees.
+// Else none. A symbol is a guess: exchanges share them.
 
 // chosenListing is the first candidate of the currency and nature of the holding whose close is within
 // 5 % of price, that known from the books for the day the candidates were asked for. Else it is the first
@@ -94,7 +95,7 @@ func (s *Service) chooseQuotes(ctx context.Context, who store.Who) error {
 	var list []unlisted
 	err := s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		// accounts_at: the database too says which positions this person edits.
-		held, err := s.HoldingsTx(ctx, tx, "h.isin IS NOT NULL AND h.quote_symbol IS NULL AND h.account_id IN (SELECT accounts_at(3::smallint))"+
+		held, err := s.HoldingsTx(ctx, tx, "(h.isin IS NOT NULL OR h.nature = 'security') AND h.quote_symbol IS NULL AND h.account_id IN (SELECT accounts_at(3::smallint))"+
 			" AND h.account_id IN (SELECT id FROM account WHERE space_id = "+base.CurSpace+" AND closed_at IS NULL)")
 		if err != nil || len(held) == 0 {
 			return err
@@ -146,10 +147,16 @@ func (s *Service) chooseQuotes(ctx context.Context, who store.Who) error {
 		var found QuoteSuggestions
 		// Only a refusal is an error here, and it stops the run.
 		a := s.asker(ctx, &found, x.on)
-		if err := a.search(x.ISIN); err != nil {
+		byISIN := 0
+		if x.ISIN == "" {
+			if err := a.ticker(x.Symbol); err != nil {
+				return err
+			}
+		} else if err := a.search(x.ISIN); err != nil {
 			return err
+		} else {
+			byISIN = len(found.Candidates)
 		}
-		byISIN := len(found.Candidates)
 		if err := a.swiss(x.Currency); err != nil {
 			return err
 		}
