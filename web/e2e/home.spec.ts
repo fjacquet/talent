@@ -192,7 +192,9 @@ test('my situation in one currency, chosen in the settings, and each by itself a
   await account(page, space, 'Courant', 'CHF', '100')
   await account(page, space, 'Euros', 'EUR', '10')
   await page.goto('/settings')
-  await page.getByRole('radio', { name: 'Dans une seule monnaie' }).check()
+  // Not check(): the radio moves once the server has kept the choice.
+  await page.getByRole('radio', { name: 'Dans une seule monnaie' }).click()
+  await expect(page.getByRole('radio', { name: 'Dans une seule monnaie' })).toBeChecked()
   await expect(page.getByLabel('Devise', { exact: true })).toHaveValue('CHF')
 
   // Nothing leaves the server of a test: without rates, each currency stays by itself and the block says why.
@@ -218,7 +220,8 @@ test('my situation in one currency, chosen in the settings, and each by itself a
   await accessible(page, 'home in one currency')
 
   await page.goto('/settings')
-  await page.getByRole('radio', { name: 'Par monnaie' }).check()
+  await page.getByRole('radio', { name: 'Par monnaie' }).click()
+  await expect(page.getByRole('radio', { name: 'Par monnaie' })).toBeChecked()
   await page.goto('/')
   await expect(situation(page).locator('.sit-figures')).toHaveCount(2)
 })
