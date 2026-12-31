@@ -162,6 +162,7 @@ var matrix = []row{
 	{"PATCH /api/v1/spaces/{space}/projects/{id}", "/spaces/{space}/projects/{project}", `{"closed":true}`, [people]int{204, 204, 204, 204, 204, 204, 404, 404, 404, 401}},
 	{"DELETE /api/v1/spaces/{space}/projects/{id}", "/spaces/{space}/projects/{project}", "", [people]int{204, 204, 204, 204, 204, 204, 404, 404, 404, 401}},
 	{"POST /api/v1/spaces/{space}/operations/file", "/spaces/{space}/operations/file", `{"operation_ids":["{jointOp}"],"category_id":null}`, [people]int{200, 200, 403, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/operations/move", "/spaces/{space}/operations/move", `{"operation_ids":["{privateSpent}"],"account_id":"{joint}"}`, [people]int{204, 404, 403, 403, 404, 404, 404, 404, 404, 401}},
 	{"POST /api/v1/spaces/{space}/operations/file", "/spaces/{space}/operations/file", `{"operation_ids":["{jointOp}","{privateOp}"],"project_id":"{project}"}`, [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	// A category is the family's, so anybody of it asks; the amounts are of what one reads. A budget line is
 	// for who sees the budget, and a line that is not of it is missing.

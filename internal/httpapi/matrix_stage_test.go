@@ -242,13 +242,13 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	s.secrets[0].more = append(s.secrets[0].more, "Hidden-series-private", "-17.31")
 	// A claim on the shared account, paid from the private one, which only Alice may learn of; and one on the
 	// private account. {jointRefund} is money on the shared account.
-	jointSpent, jointRefund, hiddenRefund := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	jointSpent, jointRefund, hiddenRefund, privateSpent := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
 	// The balances stay what the secrets say.
 	for _, x := range []struct {
 		id, account uuid.UUID
 		amount      string
 	}{{jointSpent, f.Joint, "-5.00"}, {jointRefund, f.Joint, "5.00"}, {hiddenRefund, f.Private, "2.00"},
-		{uuid.NewV7(), f.Private, "-2.00"}} {
+		{privateSpent, f.Private, "-2.00"}} {
 		if _, err := w.ledger.Entries.CreateOperation(ctx, f.Alice, entries.OperationInput{ID: x.id, Account: x.account,
 			Amount: chf(x.amount), OperatedOn: &day}); err != nil {
 			t.Fatal(err)
@@ -470,7 +470,7 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	s.values = map[string]string{"aliceToken": aliceToken.String(), "privateHolding": privateHolding, "jointHolding": jointHolding, "emptyHolding": emptyHolding,
 		"privateTrade": privateTrade, "jointTrade": jointTrade, "newHolding": uuid.NewV7().String(), "newTrade": uuid.NewV7().String(),
 		"memberInvitation": "01", "invitation": tokenOf(link), "joint": f.Joint.String(), "empty": empty.String(),
-		"closed": closed.String(), "private": f.Private.String(), "jointOp": ops[f.Joint.String()], "privateOp": ops[f.Private.String()],
+		"closed": closed.String(), "private": f.Private.String(), "jointOp": ops[f.Joint.String()], "privateOp": ops[f.Private.String()], "privateSpent": privateSpent.String(),
 		"newOp": uuid.NewV7().String(), "newOut": uuid.NewV7().String(), "newIn": uuid.NewV7().String(), "actionRef": actionRef,
 		"transfer": transfer.String(), "transferOut": out.String(), "transferIn": in.String(), "food": f.Food.String(), "fees": f.Fees.String(), "chloe": f.Chloe.User.String(), "png": picture(),
 		"jointSpent": jointSpent.String(), "jointRefund": jointRefund.String(),

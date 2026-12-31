@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"net/http"
+	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/reconcile"
 )
@@ -20,6 +21,17 @@ func (a *api) tieTransfers(w http.ResponseWriter, r *http.Request) {
 	}
 	if decode(w, r, &body) {
 		a.reply(w, 0, nil, a.ledger.Reconcile.Apply(r.Context(), membership(r).who, body.Pairs))
+	}
+}
+
+// moveOperations makes transfers with one account of several operations.
+func (a *api) moveOperations(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Operations []uuid.UUID `json:"operation_ids"`
+		Account    uuid.UUID   `json:"account_id"`
+	}
+	if decode(w, r, &body) {
+		a.reply(w, 0, nil, a.ledger.Reconcile.Move(r.Context(), membership(r).who, body.Operations, body.Account))
 	}
 }
 

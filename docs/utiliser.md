@@ -287,6 +287,12 @@ opérations annulées, celles qu'une échéance a écrites d'avance et celles d'
 opération répartie sur plusieurs catégories garde les siennes ; la fenêtre dit combien sont dans ce cas. Une opération
 verrouillée par un relevé se change aussi : ni son montant ni sa date ne bougent.
 
+**Faire un virement** transforme les opérations cochées en virements avec un autre compte, par exemple des primes de 3a
+saisies en dépenses avant que ce compte existe. Une dépense part vers ce compte, un revenu en vient ; Talent écrit l'autre
+côté, le même jour. Le solde du compte de départ ne change pas, et ces opérations n'ont plus de catégorie. La fenêtre dit
+combien restent telles quelles. Une opération comptabilisée avant la date de départ de l'autre compte est refusée. Pour les prochaines, faites de
+l'[échéance](echeances.md) un virement.
+
 Pour classer toujours de la même façon un libellé, à l'avenir aussi, faites plutôt une [règle](categories.md#les-regles).
 
 ## Se faire rembourser

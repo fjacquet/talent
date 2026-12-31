@@ -139,6 +139,7 @@ func (a *api) routes() []route {
 		{"GET /api/v1/spaces/{space}/operations", a.requireSpace(a.operations), []string{"account", "alias", "among", "amount_currency", "amount_gt", "amount_gte", "amount_lt", "amount_lte", "budget", "category", "currency", "cursor", "date", "from", "limit", "line", "only", "or_amount", "payee", "project", "side", "state", "subcategories", "text", "to"}},
 		{"POST /api/v1/spaces/{space}/operations", a.requireSpace(a.createOperation), nil},
 		{"POST /api/v1/spaces/{space}/operations/file", a.requireSpace(a.fileOperations), nil},
+		{"POST /api/v1/spaces/{space}/operations/move", a.requireSpace(a.moveOperations), nil},
 		{"GET /api/v1/spaces/{space}/operations/{id}", a.requireSpace(a.operation), nil},
 		{"PATCH /api/v1/spaces/{space}/operations/{id}", a.requireSpace(a.updateOperation), nil},
 		{"DELETE /api/v1/spaces/{space}/operations/{id}", a.requireSpace(a.deleteOperation), nil},

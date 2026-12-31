@@ -219,6 +219,7 @@ export type Op = {
   note?: string
   logo?: string
   project_id?: string
+  transfer?: { id: string }
   splits: { kind: string; category_id?: string; amount: { amount: string }; refund: boolean }[]
 }
 

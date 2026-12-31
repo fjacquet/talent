@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api, type Operation } from '../api/client'
-import { categoriesQuery, useRefresh } from '../api/queries'
+import { accountsQuery, categoriesQuery, useRefresh } from '../api/queries'
 import { useSession } from '../auth/session'
 import { projectsQuery } from '../projects/queries'
 import { Button } from '../ui/Button'
@@ -11,9 +11,10 @@ import { Dialog } from '../ui/Dialog'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
+import { canEdit } from './actions'
 import { CategoryOptions } from './CategoryOptions'
 import { tree } from './CategoryPicker'
-import { fits, most } from './filing'
+import { fits, most, movable } from './filing'
 import { useUndo } from './UndoDialog'
 
 type Props = {
@@ -27,7 +28,7 @@ export function SelectionBar({ ticked, onAll, onDone }: Props) {
   const { t } = useTranslation()
   const { space } = useSession()
   const projects = useQuery(projectsQuery(space.id))
-  const [asking, setAsking] = useState<'category' | 'project'>()
+  const [asking, setAsking] = useState<'category' | 'project' | 'transfer'>()
   const { busy, error, run } = useAction()
   const none = !ticked.length || ticked.length > most
   return (
@@ -44,11 +45,15 @@ export function SelectionBar({ ticked, onAll, onDone }: Props) {
           {t('project')}
         </Button>
       )}
+      <Button variant="primary" isDisabled={none} onPress={() => setAsking('transfer')}>
+        {t('makeTransfer')}
+      </Button>
       <Button variant="link" onPress={onDone}>
         {t('cancel')}
       </Button>
       <ErrorMessage error={error} />
-      {asking && <FileDialog kind={asking} ticked={ticked} onClose={() => setAsking(undefined)} onDone={onDone} />}
+      {asking === 'transfer' && <MoveDialog ticked={ticked} onClose={() => setAsking(undefined)} onDone={onDone} />}
+      {asking && asking !== 'transfer' && <FileDialog kind={asking} ticked={ticked} onClose={() => setAsking(undefined)} onDone={onDone} />}
     </section>
   )
 }
@@ -105,6 +110,63 @@ function FileDialog({ kind, ticked, onClose, onDone }: { kind: 'category' | 'pro
         {left > 0 && <p className="hint">{t(kind === 'category' ? 'leftSeveral' : 'leftCurrency', { count: left })}</p>}
         <ErrorMessage error={error} />
         <Button variant="primary" type="submit" isPending={busy} isDisabled={to === undefined || !taken.length}>
+          {t('save')}
+        </Button>
+        <Button variant="link" onPress={onClose}>
+          {t('cancel')}
+        </Button>
+      </form>
+    </Dialog>
+  )
+}
+
+function MoveDialog({ ticked, onClose, onDone }: { ticked: Operation[]; onClose: () => void; onDone: () => void }) {
+  const { t } = useTranslation()
+  const { space } = useSession()
+  const refresh = useRefresh()
+  const toast = useToast()
+  const undo = useUndo()
+  const { busy, error, run } = useAction()
+  // A loan has its own way to be paid.
+  const accounts = useQuery(accountsQuery(space.id)).data?.accounts.filter((a) => canEdit(a) && a.type !== 'loan' && ticked.some((o) => movable(o, a))) ?? []
+  const [id, setId] = useState('')
+  const to = accounts.find((a) => a.id === id)
+  const taken = to ? ticked.filter((o) => movable(o, to)) : []
+  const left = ticked.length - taken.length
+  return (
+    <Dialog title={t('moveTitle', { count: ticked.length })} onClose={onClose}>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (busy || !to) return
+          void run(async () => {
+            await api.POST('/spaces/{space}/operations/move', {
+              params: { path: { space: space.id } },
+              body: { operation_ids: taken.map((o) => o.id), account_id: to.id },
+            })
+            toast({ message: t('filed', { count: taken.length }), action: { label: t('undo'), run: undo } })
+            onDone()
+            await refresh()
+          })
+        }}
+      >
+        <label className="field">
+          <span>{t('moveAccount')}</span>
+          <select value={id} onChange={(event) => setId(event.target.value)} required>
+            <option value="" disabled>
+              {t('choose')}
+            </option>
+            {accounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="hint">{t('moveHint')}</p>
+        {to && left > 0 && <p className="hint">{t('leftMove', { count: left })}</p>}
+        <ErrorMessage error={error} />
+        <Button variant="primary" type="submit" isPending={busy} isDisabled={!to}>
           {t('save')}
         </Button>
         <Button variant="link" onPress={onClose}>
