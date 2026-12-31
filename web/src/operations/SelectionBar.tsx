@@ -14,7 +14,7 @@ import { useAction } from '../ui/useAction'
 import { canEdit } from './actions'
 import { CategoryOptions } from './CategoryOptions'
 import { tree } from './CategoryPicker'
-import { fits, most, movable } from './filing'
+import { fits, most, movable, unfiled } from './filing'
 import { useUndo } from './UndoDialog'
 
 type Props = {
@@ -58,6 +58,9 @@ export function SelectionBar({ ticked, onAll, onDone }: Props) {
   )
 }
 
+/** The choice of the known names, among the ids of the categories. */
+const byNames = 'known'
+
 function FileDialog({ kind, ticked, onClose, onDone }: { kind: 'category' | 'project'; ticked: Operation[]; onClose: () => void; onDone: () => void }) {
   const { t } = useTranslation()
   const { space } = useSession()
@@ -69,7 +72,8 @@ function FileDialog({ kind, ticked, onClose, onDone }: { kind: 'category' | 'pro
   const projects = useQuery(projectsQuery(space.id)).data?.filter((p) => !p.closed) ?? []
   // Undefined: not chosen. An empty one takes it off.
   const [to, setTo] = useState<string>()
-  const taken = ticked.filter((o) => fits(o, kind === 'category' ? kind : { currency: projects.find((p) => p.id === to)?.amount.currency }))
+  const known = to === byNames
+  const taken = ticked.filter((o) => (known ? unfiled(o) : fits(o, kind === 'category' ? kind : { currency: projects.find((p) => p.id === to)?.amount.currency })))
   const left = ticked.length - taken.length
   return (
     <Dialog title={t(kind === 'category' ? 'fileCategory' : 'fileProject', { count: ticked.length })} onClose={onClose}>
@@ -80,7 +84,7 @@ function FileDialog({ kind, ticked, onClose, onDone }: { kind: 'category' | 'pro
           void run(async () => {
             const { data } = await api.POST('/spaces/{space}/operations/file', {
               params: { path: { space: space.id } },
-              body: { operation_ids: taken.map((o) => o.id), ...(kind === 'category' ? { category_id: to || null } : { project_id: to || null }) },
+              body: { operation_ids: taken.map((o) => o.id), ...(known ? { known_names: true } : kind === 'category' ? { category_id: to || null } : { project_id: to || null }) },
             })
             const { changed } = data!
             toast({ message: t('filed', { count: changed }), ...(changed && { action: { label: t('undo'), run: undo } }) })
@@ -95,6 +99,7 @@ function FileDialog({ kind, ticked, onClose, onDone }: { kind: 'category' | 'pro
             <option value="-" disabled>
               {t('choose')}
             </option>
+            {kind === 'category' && <option value={byNames}>{t('fileKnown')}</option>}
             <option value="">{t(kind === 'category' ? 'noCategory' : 'noProject')}</option>
             {kind === 'category' ? (
               <CategoryOptions categories={tree(categories)} />
@@ -107,7 +112,8 @@ function FileDialog({ kind, ticked, onClose, onDone }: { kind: 'category' | 'pro
             )}
           </select>
         </label>
-        {left > 0 && <p className="hint">{t(kind === 'category' ? 'leftSeveral' : 'leftCurrency', { count: left })}</p>}
+        {known && <p className="hint">{t('fileKnownHint')}</p>}
+        {left > 0 && <p className="hint">{t(known ? 'leftKnown' : kind === 'category' ? 'leftSeveral' : 'leftCurrency', { count: left })}</p>}
         <ErrorMessage error={error} />
         <Button variant="primary" type="submit" isPending={busy} isDisabled={to === undefined || !taken.length}>
           {t('save')}

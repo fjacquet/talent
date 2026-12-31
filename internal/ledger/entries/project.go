@@ -3,6 +3,7 @@ package entries
 import (
 	"context"
 	"errors"
+	"slices"
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
@@ -190,11 +191,51 @@ func checkProject(ctx context.Context, tx pgx.Tx, o *Operation) error {
 // maxFiled is how many operations one filing changes.
 const maxFiled = 1000
 
-// Filings sets one thing, the category or the project, on several operations; null takes it off.
+// Filings sets one thing, the category or the project, on several operations; null takes it off. Known gives
+// each one without a category that of the known names, and leaves the others.
 type Filings struct {
 	Operations []uuid.UUID         `json:"operation_ids"`
 	Category   Nullable[uuid.UUID] `json:"category_id"`
 	Project    Nullable[uuid.UUID] `json:"project_id"`
+	Known      bool                `json:"known_names"`
+}
+
+// guesser gives the category that the known names call for, by the bank's text of an operation, then its payee.
+func guesser(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) (func(*Operation) (*names.Category, error), error) {
+	known, err := names.LoadKnownTx(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.Query(ctx, "SELECT a.operation_id, l.text FROM allocation a JOIN bank_line l ON (l.space_id, l.id) = (a.space_id, a.line_id)"+
+		" WHERE a.space_id = "+base.CurSpace+" AND a.operation_id = ANY($1) ORDER BY l.id", ids)
+	if err != nil {
+		return nil, err
+	}
+	texts := map[uuid.UUID][]string{}
+	var id uuid.UUID
+	var text string
+	if _, err := pgx.ForEachRow(rows, []any{&id, &text}, func() error { texts[id] = append(texts[id], text); return nil }); err != nil {
+		return nil, err
+	}
+	read := map[uuid.UUID]*names.Category{}
+	return func(o *Operation) (*names.Category, error) {
+		sense := "expense"
+		if o.Amount.Amount.Sign() > 0 {
+			sense = "income"
+		}
+		id := known.Guess(sense, append(texts[o.ID], o.Payee)...)
+		if id == nil {
+			return nil, nil
+		}
+		if read[*id] == nil {
+			c, err := names.CategoryTx(ctx, tx, *id)
+			if err != nil {
+				return nil, err
+			}
+			read[*id] = &c
+		}
+		return read[*id], nil
+	}, nil
 }
 
 // FileOperations changes them in one action, undone as one. All or none: one that the caller may not change
@@ -203,7 +244,7 @@ func (s *Service) FileOperations(ctx context.Context, who store.Who, f Filings) 
 	if len(f.Operations) == 0 || len(f.Operations) > maxFiled {
 		return 0, base.Invalid("operation_ids")
 	}
-	if f.Category.Present == f.Project.Present {
+	if said := []bool{f.Category.Present, f.Project.Present, f.Known}; len(slices.DeleteFunc(said, func(x bool) bool { return !x })) != 1 {
 		return 0, base.Invalid("category_id")
 	}
 	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
@@ -213,6 +254,12 @@ func (s *Service) FileOperations(ctx context.Context, who store.Who, f Filings) 
 			if to, err = names.CategoryTx(ctx, tx, *f.Category.Value); errors.Is(err, terms.ErrNotFound) {
 				return base.Invalid("category_id")
 			} else if err != nil {
+				return err
+			}
+		}
+		var guess func(*Operation) (*names.Category, error)
+		if f.Known {
+			if guess, err = guesser(ctx, tx, f.Operations); err != nil {
 				return err
 			}
 		}
@@ -246,11 +293,26 @@ func (s *Service) FileOperations(ctx context.Context, who store.Who, f Filings) 
 					return err
 				}
 			} else {
-				if len(cur.Splits) != 1 || cur.Splits[0].Kind != "category" {
+				one := len(cur.Splits) == 1 && cur.Splits[0].Kind == "category"
+				category := f.Category.Value
+				if f.Known {
+					if !one || cur.Splits[0].Category != nil {
+						continue
+					}
+					c, err := guess(cur)
+					if err != nil {
+						return err
+					}
+					if c == nil {
+						continue
+					}
+					to, category = *c, &c.ID
+				}
+				if !one {
 					return base.Invalid("operation_ids")
 				}
 				line := cur.Splits[0]
-				line.Category = f.Category.Value
+				line.Category = category
 				line.Refund = to.Sense == "expense" && cur.Amount.Amount.Sign() > 0
 				next.Splits = []Split{line}
 			}
