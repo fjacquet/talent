@@ -13,6 +13,7 @@ import { dateText, shiftMonth } from '../lib/dateInput'
 import { formatMoney } from '../money/money'
 import { useOffline } from '../offline/Offline'
 import { Button } from '../ui/Button'
+import { OneCurrency } from './OneCurrency'
 import { Curve } from '../ui/Curve'
 import { Money } from '../ui/Money'
 import { Spark } from '../ui/Spark'
@@ -37,7 +38,28 @@ function useMissing(situation: Situation | undefined, accounts: Accounts) {
   return counts.flatMap(([key, count]) => (count ? [t(key, { count })] : [])).join(' · ')
 }
 
-export function Situation({ today, accounts }: { today: string; accounts: Accounts }) {
+type Props = { today: string; accounts: Accounts }
+
+/** Each currency by itself, or all of them in the one that the person chose, once there are rates for it. */
+export function Situation(props: Props) {
+  const { t } = useTranslation()
+  const { space, me } = useSession()
+  const offline = useOffline()
+  const currency = me.situation_currency
+  const converted = useQuery({
+    queryKey: ['situation', space.id, props.today, currency],
+    enabled: !offline && !!currency,
+    queryFn: async () =>
+      (await api.GET('/spaces/{space}/reports/situation/converted', { params: { path: { space: space.id }, query: { currency: currency! } } })).data!,
+    // The first question of a server that has just started waits for the rates.
+    refetchInterval: (query) => (query.state.data?.pending && 2000),
+  })
+  if (!currency || offline) return <ByCurrency {...props} />
+  if (converted.data?.ready) return <OneCurrency data={converted.data} today={props.today} />
+  return <ByCurrency {...props} note={converted.data?.pending || converted.isPending ? '\u00a0' : t('situationNoRates')} />
+}
+
+function ByCurrency({ today, accounts, note }: Props & { note?: string }) {
   const { t, i18n } = useTranslation()
   const { space } = useSession()
   const offline = useOffline()
@@ -132,7 +154,7 @@ export function Situation({ today, accounts }: { today: string; accounts: Accoun
               </Button>
             </>
           ) : (
-            missing || '\u00a0'
+            [note?.trim(), missing].filter(Boolean).join(' · ') || '\u00a0'
           )}
         </p>
       )}
@@ -141,10 +163,10 @@ export function Situation({ today, accounts }: { today: string; accounts: Accoun
 }
 
 /* The year of one currency: on a phone the block leads to the report where it is read. */
-const pointsOf = (line?: Line): Point[] => line?.points.map((p) => ({ day: p.date, value: p.balance?.amount })) ?? []
+export const pointsOf = (line?: Line): Point[] => line?.points.map((p) => ({ day: p.date, value: p.balance?.amount })) ?? []
 
 /** The same year on a computer, where any day of it is read, as in the reports. */
-function Year({ line }: { line?: Line }) {
+export function Year({ line }: { line?: Line }) {
   const { t, i18n } = useTranslation()
   const points = pointsOf(line)
   if (!line || !points.some((p) => p.value !== undefined)) return <div className="year" />

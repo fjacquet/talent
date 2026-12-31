@@ -39,7 +39,7 @@ func zipped(t *testing.T, text string) []byte {
 
 func table(t *testing.T) *Table {
 	t.Helper()
-	x, err := parse(strings.NewReader(sample), "2025-01-01")
+	x, err := Parse(strings.NewReader(sample), "2025-01-01")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestParseRefuses(t *testing.T) {
 		"cut short":      "Date,USD,CHF,\n2026-01-05,1\n",
 		"too old":        "Date,CHF,\n2020-01-05,1,\n",
 	} {
-		if _, err := parse(strings.NewReader(text), "2025-01-01"); err == nil {
+		if _, err := Parse(strings.NewReader(text), "2025-01-01"); err == nil {
 			t.Errorf("%s: read", name)
 		}
 	}

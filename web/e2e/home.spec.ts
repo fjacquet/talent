@@ -186,6 +186,42 @@ test('a block keeps its place while it loads, says that it failed, and leaves th
   await expect(situation(page)).toContainText(amount('5 000,00 CHF'))
 })
 
+test('my situation in one currency, chosen in the settings, and each by itself again', async ({ page, server, authenticator: _ }) => {
+  await start(page, server)
+  const space = await spaceId(page)
+  await account(page, space, 'Courant', 'CHF', '100')
+  await account(page, space, 'Euros', 'EUR', '10')
+  await page.goto('/settings')
+  await page.getByRole('radio', { name: 'Dans une seule monnaie' }).check()
+  await expect(page.getByLabel('Devise', { exact: true })).toHaveValue('CHF')
+
+  // Nothing leaves the server of a test: without rates, each currency stays by itself and the block says why.
+  await page.goto('/')
+  await expect(situation(page)).toContainText('Cours des monnaies indisponibles')
+  await expect(situation(page)).toContainText(amount('10,00 EUR'))
+
+  const money = (value: string) => ({ amount: value, currency: 'CHF' })
+  await page.route('**/situation/converted?*', (route) =>
+    route.fulfill({
+      json: {
+        currency: 'CHF', ready: true, pending: false, total: money('109.00'), change: money('4.50'), since: day(-30), rates_on: day(-1), left_out: 0,
+        without_rate: ['SEK'], points: [{ date: day(-30), balance: money('104.50') }, { date: day(), balance: money('109.00') }],
+      },
+    }),
+  )
+  await page.reload()
+  await expect(situation(page).locator('.sit-figures')).toHaveCount(1)
+  await expect(situation(page)).toContainText(amount('109,00 CHF'))
+  await expect(situation(page)).toContainText('Converti au cours du')
+  await expect(situation(page)).toContainText('sans SEK, faute de cours')
+  await accessible(page, 'home in one currency')
+
+  await page.goto('/settings')
+  await page.getByRole('radio', { name: 'Par monnaie' }).check()
+  await page.goto('/')
+  await expect(situation(page).locator('.sit-figures')).toHaveCount(2)
+})
+
 test('the securities block is on the phone with securities, says the value of its page and goes once all is sold', async ({ page, server, authenticator: _ }) => {
   await start(page, server)
   const space = await spaceId(page)

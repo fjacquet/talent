@@ -5,6 +5,7 @@ import { useRefresh } from '../api/queries'
 import { useSession } from '../auth/session'
 import { chooseColor, chooseFont, chooseMenu, colors, font, fonts, menu, menus, showAliases, useAliases, type Color, type Font, type Menu } from '../theme'
 import { ErrorMessage } from '../ui/ErrorMessage'
+import { Select } from '../imports/Select'
 import { useAction } from '../ui/useAction'
 import { useWide } from '../ui/useWide'
 
@@ -40,6 +41,44 @@ export function ColorChoice() {
           <span>{t(colorNames[choice])}</span>
         </label>
       ))}
+      <ErrorMessage error={error} />
+    </fieldset>
+  )
+}
+
+const currencies = ['CHF', 'EUR', 'USD', 'GBP'] as const
+
+/** « Ma situation » on the home page: each currency by itself, or all in one; for the person on all their devices. */
+export function SituationChoice() {
+  const { t } = useTranslation()
+  const { me } = useSession()
+  const refresh = useRefresh()
+  const { busy, error, run } = useAction()
+  const chosen = me.situation_currency
+  const choose = (situation_currency: '' | (typeof currencies)[number]) =>
+    run(async () => {
+      await api.PATCH('/me', { body: { situation_currency } })
+      await refresh()
+    })
+  return (
+    <fieldset disabled={busy}>
+      <legend>{t('mySituation')}</legend>
+      <label className="check">
+        <input type="radio" name="situation" checked={!chosen} onChange={() => choose('')} />
+        <span>{t('situationEach')}</span>
+      </label>
+      <label className="check">
+        <input type="radio" name="situation" checked={!!chosen} onChange={() => choose('CHF')} />
+        <span>{t('situationOne')}</span>
+      </label>
+      {chosen && (
+        <Select label={t('currency')} value={chosen} onChange={(event) => choose(event.target.value as typeof chosen)}>
+          {currencies.map((c) => (
+            <option key={c}>{c}</option>
+          ))}
+        </Select>
+      )}
+      <p className="hint">{t('situationHint')}</p>
       <ErrorMessage error={error} />
     </fieldset>
   )

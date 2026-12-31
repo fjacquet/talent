@@ -229,7 +229,7 @@ paths:
               schema: { $ref: "#/components/schemas/Profile" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
     patch:
-      summary: Choose the colour of the app, for all one's devices
+      summary: Choose the colour of the app, or the one currency of one's situation, for all one's devices
       requestBody:
         required: true
         content:
@@ -237,9 +237,11 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [color]
+              minProperties: 1
+              maxProperties: 1
               properties:
                 color: { $ref: "#/components/schemas/Palette" }
+                situation_currency: { type: string, enum: ["", CHF, EUR, USD, GBP], description: "Empty for each currency by itself" }
       responses:
         "204": { description: Kept }
         "400": { $ref: "#/components/responses/InvalidRequest" }
@@ -2107,6 +2109,23 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Situation" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/reports/situation/converted:
+    get:
+      summary: >
+        One's situation in one currency: the total, its last year and its change since a month, each figure at the
+        reference rate of its day. Computed on reading, never stored; the only sum of several currencies there is
+      parameters:
+        - { $ref: "#/components/parameters/Space" }
+        - { name: currency, in: query, required: true, schema: { type: string, pattern: "^[A-Z]{3}$" } }
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConvertedSituation" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/NotFound" }
   /spaces/{space}/pension:
@@ -5144,6 +5163,7 @@ components:
         id: { type: string, format: uuid }
         name: { type: string }
         color: { $ref: "#/components/schemas/Palette" }
+        situation_currency: { type: string, enum: [CHF, EUR, USD, GBP], description: "The one currency of one's situation; absent for each by itself" }
         spaces:
           type: array
           items: { $ref: "#/components/schemas/Space" }
@@ -5331,6 +5351,30 @@ components:
     Position: { type: object, additionalProperties: false, required: [id, account_id, name, symbol, nature, currency, quantity], properties: { id: { type: string, format: uuid }, account_id: { type: string, format: uuid }, name: { type: string }, symbol: { type: string }, isin: { type: string }, nature: { type: string, enum: [security, crypto] }, currency: { type: string }, quote_symbol: { type: string }, quantity: { type: string }, average_cost: { type: string }, cost: { $ref: "#/components/schemas/Money" }, value: { $ref: "#/components/schemas/Money" }, unrealised: { $ref: "#/components/schemas/Money" }, realised: { $ref: "#/components/schemas/Money" }, dividends: { $ref: "#/components/schemas/Money" }, withheld_tax: { $ref: "#/components/schemas/Money" }, rewards: { $ref: "#/components/schemas/Money" }, price: { type: string }, price_day: { type: string, format: date }, old_price: { type: boolean }, split_day: { type: string, format: date }, unpriced_reward: { type: boolean }, quoted: { type: boolean }, price_currency: { type: string }, quotes_on: { type: boolean }, announced_split: { type: object, additionalProperties: false, required: [day, numerator, denominator], properties: { day: { type: string, format: date }, numerator: { type: string }, denominator: { type: string }, entered_day: { type: string, format: date }, trade_id: { type: string, format: uuid } } }, move: { type: object, additionalProperties: false, required: [change, before, ratio, day], description: "What the quantity held today moved between the last two prices; absent when not known", properties: { change: { $ref: "#/components/schemas/Money" }, before: { $ref: "#/components/schemas/Money", description: "Value at the price before" }, ratio: { type: string, description: "Last price over the one before, minus one, six decimals" }, day: { type: string, format: date, description: "Day of the last price" } } } } }
     Portfolio: { type: object, additionalProperties: false, required: [positions, left_out], properties: { positions: { type: array, items: { $ref: "#/components/schemas/Position" } }, left_out: { type: integer, description: "Accounts of securities seen at the balance level only; 0 for one account" } } }
     Markets: { type: object, additionalProperties: false, required: [pending, markets], properties: { pending: { type: boolean, description: "The indices are being asked: read again" }, markets: { type: array, description: "Those with something to show", items: { type: object, additionalProperties: false, required: [symbol, name, day, ratio, closes], properties: { symbol: { type: string }, name: { type: string }, day: { type: string, format: date, description: "Of the last close" }, ratio: { type: string, description: "The last close over the one before, minus one, with six decimals" }, closes: { type: array, description: "About a month, oldest first; levels of an index, not amounts", items: { type: object, additionalProperties: false, required: [day, price], properties: { day: { type: string, format: date }, price: { type: string } } } } } } } } }
+    ConvertedSituation:
+      type: object
+      additionalProperties: false
+      required: [currency, ready, pending, points, left_out]
+      properties:
+        currency: { type: string }
+        ready: { type: boolean, description: "False without rates: nothing else is told" }
+        pending: { type: boolean, description: "The rates are being asked for" }
+        total: { $ref: "#/components/schemas/Money", description: "The last point" }
+        change: { $ref: "#/components/schemas/Money", description: "Of two totals, each at the rate of its day" }
+        since: { type: string, format: date }
+        points:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [date]
+            properties:
+              date: { type: string, format: date }
+              balance: { $ref: "#/components/schemas/Money" }
+        rates_on: { type: string, format: date, description: "The day of the rates of the total; absent when it took none" }
+        without_rate: { type: array, items: { type: string }, description: "Currencies without a rate, left out of every figure" }
+        unpriced: { type: array, items: { type: string }, description: "Holdings without a price, which the total lacks" }
+        left_out: { type: integer, description: "Accounts of which one sees the balance alone" }
     Situation: { type: object, additionalProperties: false, required: [since, currencies, left_out], properties: { since: { type: string, format: date }, left_out: { type: integer, description: "Accounts of the total seen at the balance level only" }, currencies: { type: array, items: { type: object, additionalProperties: false, required: [currency, added_accounts, added_holdings, unpriced], properties: { currency: { type: string }, change: { $ref: "#/components/schemas/Money", description: "Absent when nothing of the currency was there on both days" }, added_accounts: { type: integer, description: "Accounts opened since" }, added_holdings: { type: integer, description: "Holdings of the other accounts with securities entered or taken out since, on neither side, as is the money of their buys and sales since" }, unpriced: { type: integer, description: "Holdings without a price on one of the two days" } } } } } }
     HoldingDetail: { type: object, additionalProperties: false, required: [id, account_id, name, symbol, nature, currency, quantity, trades, prices, curve], properties: { curve: { type: array, description: "The price of one unit held today on each day with one, oldest first, in price_currency or else currency", items: { type: object, additionalProperties: false, required: [day, price], properties: { day: { type: string, format: date }, price: { type: string } } } }, id: { type: string, format: uuid }, account_id: { type: string, format: uuid }, name: { type: string }, symbol: { type: string }, isin: { type: string }, nature: { type: string, enum: [security, crypto] }, currency: { type: string }, quote_symbol: { type: string }, quantity: { type: string }, average_cost: { type: string }, cost: { $ref: "#/components/schemas/Money" }, value: { $ref: "#/components/schemas/Money" }, unrealised: { $ref: "#/components/schemas/Money" }, realised: { $ref: "#/components/schemas/Money" }, dividends: { $ref: "#/components/schemas/Money" }, withheld_tax: { $ref: "#/components/schemas/Money" }, rewards: { $ref: "#/components/schemas/Money" }, price: { type: string }, price_day: { type: string, format: date }, old_price: { type: boolean }, split_day: { type: string, format: date }, unpriced_reward: { type: boolean }, quoted: { type: boolean }, price_currency: { type: string }, quotes_on: { type: boolean }, announced_split: { type: object, additionalProperties: false, required: [day, numerator, denominator], properties: { day: { type: string, format: date }, numerator: { type: string }, denominator: { type: string }, entered_day: { type: string, format: date }, trade_id: { type: string, format: uuid } } }, move: { type: object, additionalProperties: false, required: [change, before, ratio, day], description: "What the quantity held today moved between the last two prices; absent when not known", properties: { change: { $ref: "#/components/schemas/Money" }, before: { $ref: "#/components/schemas/Money", description: "Value at the price before" }, ratio: { type: string, description: "Last price over the one before, minus one, six decimals" }, day: { type: string, format: date, description: "Day of the last price" } } }, trades: { type: array, items: { $ref: "#/components/schemas/Trade" } }, prices: { type: array, items: { type: object, additionalProperties: false, required: [day, price, source], properties: { day: { type: string, format: date }, price: { type: string }, source: { type: string, enum: [manual, file] } } } } } }
     TransferSide:

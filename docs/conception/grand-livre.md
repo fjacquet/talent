@@ -92,4 +92,4 @@ Aucun solde n'est stocké. Tous excluent les opérations prévues et annulées.
 - **Dépenses et revenus** : les lignes `category`, par devise. Les virements en sont exclus par nature, leurs frais inclus.
 - Une catégorie `expense` ou `income` place toujours ses lignes de son côté ; un montant de signe contraire la réduit. Un remboursement diminue ainsi la dépense sans créer de revenu.
 - Pour une catégorie `both` ou une ligne sans catégorie, le signe décide. L'indicateur `refund` inverse ce choix.
-- **Rien n'est converti** : chaque total est donné par devise ([ADR-005](../adr/ADR-005-montants-exacts.md)).
+- **Rien n'est converti** : chaque total est donné par devise ([ADR-005](../adr/ADR-005-montants-exacts.md)). Seule exception, à la demande : « Ma situation » sur l'accueil ([ADR-034](../adr/ADR-034-une-seule-monnaie.md)).

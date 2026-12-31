@@ -37,3 +37,4 @@ Une page par choix : le contexte, la décision, ses effets et ce qui a été éc
 | [031](ADR-031-grand-livre-en-packages.md) | Le grand livre est découpé en packages à couches |
 | [032](ADR-032-virements-par-instant.md) | Les comptes Revolut se relient par l'instant |
 | [033](ADR-033-reconciliateur.md) | Les virements se relient aussi après coup, sur proposition |
+| [034](ADR-034-une-seule-monnaie.md) | « Ma situation » peut se lire dans une seule monnaie |

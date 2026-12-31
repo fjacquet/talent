@@ -20,6 +20,20 @@ func TestColorOfAPerson(t *testing.T) {
 	}
 	ann.problem(ann.do("PATCH", "/me", map[string]string{"color": "pink"}), 400, "invalid_request")
 	ann.problem(ann.do("PATCH", "/me", map[string]string{}), 400, "invalid_request")
+	// The one currency of her situation, or each by itself.
+	currency := func(c *client) any { return c.want(c.do("GET", "/me", nil), 200)["situation_currency"] }
+	if got := currency(ann); got != nil {
+		t.Fatalf("to begin with: %v", got)
+	}
+	ann.want(ann.do("PATCH", "/me", map[string]string{"situation_currency": "CHF"}), 204)
+	if a, b := currency(ann), currency(ben); a != "CHF" || b != nil || color(ann) != "plum" {
+		t.Fatalf("Ann %v, Ben %v", a, b)
+	}
+	ann.problem(ann.do("PATCH", "/me", map[string]string{"situation_currency": "XYZ"}), 400, "invalid_request")
+	ann.want(ann.do("PATCH", "/me", map[string]string{"situation_currency": ""}), 204)
+	if got := currency(ann); got != nil {
+		t.Fatalf("each by itself again: %v", got)
+	}
 	// A second device of hers, and the other member.
 	clear(ann.cookies)
 	ann.want(ann.login(), 204)

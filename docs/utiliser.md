@@ -61,6 +61,9 @@ L'accueil répond d'abord à ces questions.
   mois**. L'écart ne compare que ce qui existait aux deux dates : un compte ou un titre ajouté depuis n'est
   pas un gain, et une ligne sous les chiffres dit ce qui est laissé de côté. La toucher (sur un ordinateur,
   **Patrimoine net**) ouvre le [patrimoine net](rapports.md#patrimoine-net).
+  **Réglages**, « Ma situation », permet de tout voir **dans une seule monnaie** (CHF, EUR, USD ou GBP) : un total et une
+  courbe, chaque montant converti au cours de son jour. La courbe bouge donc aussi avec les monnaies. Une monnaie sans cours
+  est laissée de côté et nommée. Les autres écrans restent par devise, et ce choix vaut pour vous seul, sur tous vos appareils.
 - **Reste à vivre** : [ci-dessous](#le-reste-a-vivre).
 - **Mon budget** : **Dans le budget**, **sauf** certaines lignes, ou **Au-dessus de** tant, en comptant ce
   qui est dépensé et ce qui est [encore prévu](budgets.md). Une ligne dépasse quand les deux ensemble

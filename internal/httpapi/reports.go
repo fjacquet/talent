@@ -16,6 +16,12 @@ func (a *api) situation(w http.ResponseWriter, r *http.Request) {
 	a.reply(w, http.StatusOK, out, err)
 }
 
+// convertedSituation is the situation in one currency, the only sum of several there is.
+func (a *api) convertedSituation(w http.ResponseWriter, r *http.Request) {
+	out, err := a.ledger.Reports.Converted(r.Context(), membership(r).who, r.URL.Query().Get("currency"))
+	a.reply(w, http.StatusOK, out, err)
+}
+
 func (a *api) savedReports(w http.ResponseWriter, r *http.Request) {
 	list, err := a.ledger.Reports.SavedReports(r.Context(), membership(r).who)
 	a.reply(w, http.StatusOK, map[string]any{"reports": list}, err)

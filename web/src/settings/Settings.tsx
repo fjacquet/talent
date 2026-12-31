@@ -18,7 +18,7 @@ import { LanguageSelect } from '../shell/LanguageSelect'
 import { Page } from '../shell/Page'
 import { useShowCodes } from '../shell/Shell'
 import { chooseTheme, theme, type Theme } from '../theme'
-import { Appearance, ColorChoice } from './Appearance'
+import { Appearance, ColorChoice, SituationChoice } from './Appearance'
 import { LastBackup } from './LastBackup'
 import { Tokens } from './Tokens'
 import { Button } from '../ui/Button'
@@ -56,6 +56,7 @@ export function Settings() {
           <NeedsNetwork>
             <Card>
               <ColorChoice />
+              <SituationChoice />
             </Card>
             <Passkeys />
             <Codes />

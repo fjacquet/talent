@@ -96,9 +96,9 @@ func (t *Table) Convert(amount *apd.Decimal, from, to, day string) (out apd.Deci
 	return out, on, true
 }
 
-// parse reads the file: a line for each day, the latest first, a column for each currency, "N/A" without a rate.
+// Parse reads the file: a line for each day, the latest first, a column for each currency, "N/A" without a rate.
 // Days before since are left out.
-func parse(r io.Reader, since string) (*Table, error) {
+func Parse(r io.Reader, since string) (*Table, error) {
 	lines := csv.NewReader(r)
 	head, err := lines.Read()
 	if err != nil || head[0] != "Date" {
@@ -154,5 +154,5 @@ func unzip(data []byte, since string) (*Table, error) {
 	if err != nil || len(text) > maxOpened {
 		return nil, errFile
 	}
-	return parse(bytes.NewReader(text), since)
+	return Parse(bytes.NewReader(text), since)
 }
