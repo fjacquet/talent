@@ -86,7 +86,10 @@ export function Doubts({ categories }: { categories: Category[] }) {
                   <p className="hint">{t('doubtCount', { count: d.count, total: d.total, to: name(d.chosen_category_id) })}</p>
                   {pastOffered(d) && (
                     <label className="check">
-                      <input type="checkbox" checked={!unticked.has(key)} onChange={(event) => setUnticked(toggled(unticked, key, !event.target.checked))} />
+                      <input
+                        type="checkbox"
+                        aria-label={`${t('doubtPast')} : ${about}`}
+                        checked={!unticked.has(key)} onChange={(event) => setUnticked(toggled(unticked, key, !event.target.checked))} />
                       {t('doubtPast')}
                     </label>
                   )}
