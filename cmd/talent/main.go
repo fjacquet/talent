@@ -23,6 +23,7 @@ import (
 	"github.com/fjacquet/talent/internal/ledger"
 	"github.com/fjacquet/talent/internal/ledger/export"
 	"github.com/fjacquet/talent/internal/quotes"
+	"github.com/fjacquet/talent/internal/rates"
 	"github.com/fjacquet/talent/internal/store"
 	"github.com/fjacquet/talent/web"
 )
@@ -263,6 +264,7 @@ func serve(cfg config.Config) error {
 	suggest := suggester(cfg)
 	if cfg.Quotes {
 		book.Securities.Quotes, book.Securities.Log = &quotes.Client{}, log
+		book.Reports.Rates = &rates.Source{Log: log}
 	}
 	if signer.Demo = cfg.Demo; cfg.Demo {
 		if err := demo.Fill(context.Background(), signer, book, time.Now()); err != nil {

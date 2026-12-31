@@ -188,6 +188,7 @@ func (a *api) routes() []route {
 		{"GET /api/v1/spaces/{space}/reports/year", a.requireSpace(a.yearReport), []string{"year"}},
 		{"GET /api/v1/spaces/{space}/reports/running", a.requireSpace(a.runningTotal), []string{"among", "budget", "category", "currency", "date", "from", "line", "side", "subcategories", "to"}},
 		{"GET /api/v1/spaces/{space}/reports/situation", a.requireSpace(a.situation), nil},
+		{"GET /api/v1/spaces/{space}/reports/situation/converted", a.requireSpace(a.convertedSituation), []string{"currency"}},
 		{"GET /api/v1/spaces/{space}/pension", a.requireSpace(a.pension), []string{"year"}},
 		{"GET /api/v1/spaces/{space}/reports/tax", a.requireSpace(a.tax), []string{"year"}},
 		{"GET /api/v1/spaces/{space}/reports/tax/csv", a.requireSpace(a.taxCSV), []string{"language", "year"}},
@@ -586,15 +587,27 @@ func (a *api) me(w http.ResponseWriter, r *http.Request) {
 	}{profile, session(r).Limited})
 }
 
-// updateProfile changes what a person chooses for themself: the colour.
+// updateProfile changes what a person chooses for themself: the colour, or the one currency of their situation,
+// one at a time. An empty currency is each by itself.
 func (a *api) updateProfile(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Color string `json:"color"`
+		Color             string  `json:"color"`
+		SituationCurrency *string `json:"situation_currency"`
 	}
 	if !decode(w, r, &body) {
 		return
 	}
-	if err := a.auth.SetColor(r.Context(), session(r).User, body.Color); err != nil {
+	var err error
+	switch {
+	case body.SituationCurrency != nil && body.Color != "":
+		WriteProblem(w, http.StatusBadRequest, "invalid_request", "color")
+		return
+	case body.SituationCurrency != nil:
+		err = a.auth.SetSituationCurrency(r.Context(), session(r).User, *body.SituationCurrency)
+	default:
+		err = a.auth.SetColor(r.Context(), session(r).User, body.Color)
+	}
+	if err != nil {
 		a.fail(w, err)
 		return
 	}

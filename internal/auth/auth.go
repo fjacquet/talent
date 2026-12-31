@@ -408,6 +408,8 @@ type Profile struct {
 	RecoveryCodes int       `json:"recovery_codes_left"`
 	// Color is one of colors: the look of the app, the same on every device of the person.
 	Color string `json:"color"`
+	// SituationCurrency is the one currency of the situation on the home page, empty for each by itself.
+	SituationCurrency string `json:"situation_currency,omitempty"`
 	// Deleted are the families that were theirs and can still be taken back.
 	Deleted []DeletedSpace `json:"deleted_spaces"`
 }
@@ -426,12 +428,27 @@ func (s *Service) SetColor(ctx context.Context, user uuid.UUID, color string) er
 	})
 }
 
+// situationCurrencies are those offered: the reference rates always have them.
+var situationCurrencies = []string{"CHF", "EUR", "USD", "GBP"}
+
+// SetSituationCurrency keeps the one currency in which user sees their situation; empty is each by itself. The
+// user must come from a session.
+func (s *Service) SetSituationCurrency(ctx context.Context, user uuid.UUID, currency string) error {
+	if currency != "" && !slices.Contains(situationCurrencies, currency) {
+		return &Error{http.StatusBadRequest, "invalid_request", "situation_currency"}
+	}
+	return s.write(ctx, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, "UPDATE app_user SET situation_currency = nullif($2, '') WHERE id = $1", user, currency)
+		return err
+	})
+}
+
 // Me returns the profile of user. The user must come from a session.
 func (s *Service) Me(ctx context.Context, user uuid.UUID) (p Profile, err error) {
 	err = s.read(ctx, func(tx pgx.Tx) error {
 		p.ID = user
-		err := tx.QueryRow(ctx, `SELECT name, color, (SELECT count(*) FROM recovery_code WHERE user_id = $1)
-			FROM app_user WHERE id = $1`, user).Scan(&p.Name, &p.Color, &p.RecoveryCodes)
+		err := tx.QueryRow(ctx, `SELECT name, color, coalesce(situation_currency, ''), (SELECT count(*) FROM recovery_code WHERE user_id = $1)
+			FROM app_user WHERE id = $1`, user).Scan(&p.Name, &p.Color, &p.SituationCurrency, &p.RecoveryCodes)
 		if err != nil {
 			return err
 		}

@@ -42,6 +42,8 @@ type SituationLine struct {
 	AddedAccounts int `json:"added_accounts"`
 	AddedHoldings int `json:"added_holdings"`
 	Unpriced      int `json:"unpriced"`
+	// was and is are the two sums that Change compares, nil when nothing was there: a conversion needs each.
+	was, is *apd.Decimal
 }
 
 // partKey is the money of an account, holding 0, or one of its holdings.
@@ -80,10 +82,10 @@ func changes(then, now []part) []SituationLine {
 			opened[p.of.account] = true
 		}
 	}
-	// total is nil while nothing of the currency was compared.
+	// was and is are nil while nothing of the currency was compared on that side.
 	type line struct {
 		accounts, holdings, unpriced int
-		total                        *apd.Decimal
+		was, is                      *apd.Decimal
 	}
 	lines := map[string]*line{}
 	of := func(currency string) *line {
@@ -92,17 +94,16 @@ func changes(then, now []part) []SituationLine {
 		}
 		return lines[currency]
 	}
-	add := func(currency string, amount *apd.Decimal, sign func(d, x, y *apd.Decimal) (apd.Condition, error)) {
-		l := of(currency)
-		if l.total == nil {
-			l.total = new(apd.Decimal)
+	put := func(into **apd.Decimal, amount *apd.Decimal, sign func(d, x, y *apd.Decimal) (apd.Condition, error)) {
+		if *into == nil {
+			*into = new(apd.Decimal)
 		}
-		_, _ = sign(l.total, l.total, amount)
+		_, _ = sign(*into, *into, amount)
 	}
 	// A holding left aside takes the money it moved with it.
 	leave := func(p part) {
 		if p.money != nil {
-			add(p.paidIn, p.money, base.Sum.Sub)
+			put(&of(p.paidIn).is, p.money, base.Sum.Sub)
 		}
 	}
 	// why says what left a holding aside: an entry by hand, or the want of a price. A swap passes value
@@ -147,12 +148,12 @@ func changes(then, now []part) []SituationLine {
 			leave(p)
 			of(p.currency).unpriced++
 		default:
-			add(p.currency, p.amount, base.Sum.Add)
+			put(&of(p.currency).is, p.amount, base.Sum.Add)
 			if there {
-				add(old.currency, old.amount, base.Sum.Sub)
+				put(&of(old.currency).was, old.amount, base.Sum.Add)
 			} else if p.opening != nil {
 				// An account opened since: its opening balance is no gain.
-				add(p.currency, p.opening, base.Sum.Sub)
+				put(&of(p.currency).is, p.opening, base.Sum.Sub)
 				of(p.currency).accounts++
 			}
 		}
@@ -160,9 +161,16 @@ func changes(then, now []part) []SituationLine {
 	var out []SituationLine
 	for _, currency := range slices.Sorted(maps.Keys(lines)) {
 		l := lines[currency]
-		row := SituationLine{Currency: currency, AddedAccounts: l.accounts, AddedHoldings: l.holdings, Unpriced: l.unpriced}
-		if l.total != nil {
-			if m, err := money.Parse(l.total.Text('f'), currency); err == nil {
+		row := SituationLine{Currency: currency, AddedAccounts: l.accounts, AddedHoldings: l.holdings, Unpriced: l.unpriced, was: l.was, is: l.is}
+		if l.was != nil || l.is != nil {
+			var total apd.Decimal
+			if l.is != nil {
+				total.Set(l.is)
+			}
+			if l.was != nil {
+				_, _ = base.Sum.Sub(&total, &total, l.was)
+			}
+			if m, err := money.Parse(total.Text('f'), currency); err == nil {
 				row.Change = &m
 			}
 		}

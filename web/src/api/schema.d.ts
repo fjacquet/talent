@@ -515,7 +515,7 @@ export interface paths {
         };
         options?: never;
         head?: never;
-        /** Choose the colour of the app, for all one's devices */
+        /** Choose the colour of the app, or the one currency of one's situation, for all one's devices */
         patch: {
             parameters: {
                 query?: never;
@@ -526,7 +526,12 @@ export interface paths {
             requestBody: {
                 content: {
                     "application/json": {
-                        color: components["schemas"]["Palette"];
+                        color?: components["schemas"]["Palette"];
+                        /**
+                         * @description Empty for each currency by itself
+                         * @enum {string}
+                         */
+                        situation_currency?: "" | "CHF" | "EUR" | "USD" | "GBP";
                     };
                 };
             };
@@ -4886,6 +4891,49 @@ export interface paths {
                         "application/json": components["schemas"]["Situation"];
                     };
                 };
+                401: components["responses"]["Unauthenticated"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/reports/situation/converted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One's situation in one currency: the total, its last year and its change since a month, each figure at the reference rate of its day. Computed on reading, never stored; the only sum of several currencies there is */
+        get: {
+            parameters: {
+                query: {
+                    currency: string;
+                };
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ConvertedSituation"];
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
                 401: components["responses"]["Unauthenticated"];
                 404: components["responses"]["NotFound"];
             };
@@ -10013,6 +10061,11 @@ export interface components {
             id: string;
             name: string;
             color: components["schemas"]["Palette"];
+            /**
+             * @description The one currency of one's situation; absent for each by itself
+             * @enum {string}
+             */
+            situation_currency?: "CHF" | "EUR" | "USD" | "GBP";
             spaces: components["schemas"]["Space"][];
             recovery_codes_left: number;
             passkey_required: boolean;
@@ -10304,6 +10357,39 @@ export interface components {
                     price: string;
                 }[];
             }[];
+        };
+        ConvertedSituation: {
+            currency: string;
+            /** @description False without rates: nothing else is told */
+            ready: boolean;
+            /** @description The rates are being asked for */
+            pending: boolean;
+            /** @description Of the accounts of today, those of which one sees the balance alone too, which the points lack; absent when nothing is held */
+            total?: components["schemas"]["Money"];
+            /** @description Of two totals, each at the rate of its day */
+            change?: components["schemas"]["Money"];
+            /** Format: date */
+            since: string;
+            points: {
+                /** Format: date */
+                date: string;
+                balance?: components["schemas"]["Money"];
+            }[];
+            /**
+             * Format: date
+             * @description The day of the rates of the total; absent when it took none
+             */
+            rates_on?: string;
+            /** @description What is held in the currencies without a rate, left out of every figure */
+            without_rate?: components["schemas"]["Money"][];
+            /** @description Opened since, no gain */
+            added_accounts: number;
+            /** @description Entered or taken out by hand since, no gain */
+            added_holdings: number;
+            /** @description Holdings without a price */
+            unpriced: number;
+            /** @description Accounts of which one sees the balance alone */
+            left_out: number;
         };
         Situation: {
             /** Format: date */

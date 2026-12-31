@@ -95,3 +95,4 @@ nav:
           - "ADR-031 : le grand livre en packages à couches": adr/ADR-031-grand-livre-en-packages.md
           - "ADR-032 : les comptes Revolut se relient par l'instant": adr/ADR-032-virements-par-instant.md
           - "ADR-033 : relier les virements après coup": adr/ADR-033-reconciliateur.md
+          - "ADR-034 : ma situation dans une seule monnaie": adr/ADR-034-une-seule-monnaie.md

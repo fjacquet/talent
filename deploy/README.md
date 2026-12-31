@@ -205,6 +205,10 @@ n'est pas officiel : il peut refuser ou changer ; un refus arrête les demandes 
 Un ISIN que Yahoo Finance ne connaît pas est cherché dans l'annuaire public **OpenFIGI**
 (`api.openfigi.com`, en HTTPS, sans clé), qui ne reçoit que cet ISIN et voit l'adresse du serveur.
 
+Pour qui choisit de voir sa situation dans une seule monnaie, le serveur télécharge le fichier public des cours de la
+**Banque centrale européenne** (`www.ecb.europa.eu`, en HTTPS), le même pour tous, quatre fois par jour au plus, ou
+chaque heure tant qu'il n'obtient pas de réponse. Il le garde en mémoire.
+
 Pour tout éteindre, mettez `TALENT_QUOTES=off` dans `.env`, puis `docker compose up -d --wait`. Les cours
 déjà reçus restent, la saisie et les fichiers CSV aussi.
 

@@ -100,7 +100,11 @@ Quand Yahoo ne connaît pas un ISIN, le serveur le cherche chez **OpenFIGI**, un
 pour en trouver le symbole : de lui-même pour un titre détenu sans cotation, ou quand vous cherchez cet
 ISIN. Seul l'ISIN part, sans date ni rien d'autre. OpenFIGI voit l'adresse du serveur.
 
-La personne qui héberge éteint les deux avec le réglage `TALENT_QUOTES=off`.
+**Pour « Ma situation » dans une seule monnaie**, le serveur télécharge le fichier public des cours de la **Banque centrale
+européenne**, entier et le même pour tous, quelques fois par jour et seulement si quelqu'un a fait ce choix. Ni vos monnaies,
+ni une date, ni un montant ne partent ; la banque voit l'adresse du serveur.
+
+La personne qui héberge éteint tout cela avec le réglage `TALENT_QUOTES=off`.
 
 **Un assistant IA**, si la personne qui héberge l'a permis (`TALENT_MCP=on`) et si vous créez un jeton :
 ses questions reçoivent ce que vous voyez, **montants, libellés et notes compris**, et l'envoient au
