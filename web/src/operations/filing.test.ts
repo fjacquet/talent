@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Operation } from '../api/client'
-import { fits, movable, tickable, unfiled } from './filing'
+import { fits, movable, tickable } from './filing'
 
 const op = (more: Partial<Operation> = {}) =>
   ({ state: 'posted', amount: { amount: '-1', currency: 'CHF' }, splits: [{ kind: 'category' }], ...more }) as Operation
@@ -41,10 +41,4 @@ test('what cannot become a transfer with an account is left out', () => {
   expect(movable(from({ account_id: 'savings' }), to)).toBe(false)
   expect(movable(from({ amount: { amount: '-1', currency: 'EUR' } }), to)).toBe(false)
   expect(movable(from({ splits: [{ kind: 'category' }, { kind: 'category' }] as Operation['splits'] }), to)).toBe(false)
-})
-
-test('the known names file only what has no category', () => {
-  expect(unfiled(op())).toBe(true)
-  expect(unfiled(op({ splits: [{ kind: 'category', category_id: 'c' }] as Operation['splits'] }))).toBe(false)
-  expect(unfiled(op({ splits: [{ kind: 'category' }, { kind: 'category' }] as Operation['splits'] }))).toBe(false)
 })

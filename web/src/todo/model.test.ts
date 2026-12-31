@@ -24,8 +24,9 @@ describe('what is left to do', () => {
       uncategorised: { ...nothing.uncategorised, count: 12 },
       lines: [{ account_id: 'a', count: 3 }, { account_id: 'b', count: 1 }],
       transfers: 9,
+      names: 2,
     }
-    expect(countTodo(todo, budgets)).toBe(6)
+    expect(countTodo(todo, budgets)).toBe(7)
   })
 
   it('opens the list that the server counted', () => {

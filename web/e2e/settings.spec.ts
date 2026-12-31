@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { account, call, categories, dialog, operation, spaceId, start } from './app'
+import { accessible, account, call, categories, day, dialog, entered, operation, spaceId, start } from './app'
 import { button, expect, test, title, toScreen } from './fixtures'
 
 test.use({ locale: 'fr-CH' })
@@ -221,6 +221,73 @@ test('known names', async ({ page, server, authenticator: _ }) => {
   await page.goto('/settings/known-names')
   await choose.setInputFiles([file('debtors.yaml', '- faux')])
   await expect(page.getByRole('alert')).toBeVisible()
+})
+
+test('what is filed by hand reaches the known names, is settled, and changes many at once', async ({ page, server, authenticator: _ }) => {
+  test.slow()
+  await start(page, server)
+  const space = await spaceId(page)
+  const courant = (await account(page, space, 'Courant')).id
+  const c = await categories(page, space)
+  const filed = (payee: string, category: string, date: string) => operation(page, space, courant, '-10', 'CHF', { payee, category: c[category], date })
+  const under = async (category: string) => (await entered(page, space)).filter((o) => o.splits[0].category_id === c[category]).length
+  const known = (name: string, category: string) => page.getByRole('button', { name: new RegExp(`${name}.*${category}`) })
+  const bar = page.getByRole('region', { name: 'Noms choisis' })
+
+  await filed('Boulanger', 'Courses', day(-3))
+  await filed('Kiosque Exemple', 'Courses', day(-3))
+  await toScreen(page, '/settings/known-names')
+  await expect(known('Boulanger', 'Courses')).toBeVisible()
+  await expect(known('Kiosque Exemple', 'Courses')).toBeVisible()
+
+  // Filed otherwise since: to settle, and said so in « À faire ».
+  await filed('Boulanger', 'Loisirs', day())
+  await filed('Kiosque Exemple', 'Santé', day())
+  await page.goto('/todo')
+  await expect(page.getByText('2 noms à trancher')).toBeVisible()
+  await page.getByRole('link', { name: 'Voir : Noms à trancher' }).click()
+  await expect(page.getByRole('heading', { name: 'À trancher' })).toBeVisible()
+  await expect(page.getByText('Dans les noms connus : Courses. Choisi depuis : Loisirs.')).toBeVisible()
+  await accessible(page, 'à trancher')
+  await button(page, 'Changer pour tous : Boulanger, Dépense').click()
+  await expect(page.getByText('1 opération changée.')).toBeVisible()
+  await expect(known('Boulanger', 'Loisirs')).toBeVisible()
+  expect(await under('Loisirs')).toBe(2)
+  await page.getByRole('checkbox', { name: /Kiosque Exemple/ }).check()
+  await button(page, 'Une seule fois pour le nom coché').click()
+  await expect(page.getByRole('heading', { name: 'À trancher' })).toHaveCount(0)
+  await expect(known('Kiosque Exemple', 'Courses')).toBeVisible()
+
+  // Many at once, by the keyboard too.
+  await button(page, 'Sélectionner').click()
+  await button(page, 'Tout cocher').click()
+  await expect(bar).toContainText('2 choisis')
+  await page.getByLabel('Chercher un nom').fill('boul')
+  await expect(bar).toContainText('0 choisi')
+  await page.getByLabel('Chercher un nom').fill('')
+  await page.getByRole('checkbox', { name: /Boulanger/ }).focus()
+  await page.keyboard.press('Space')
+  await page.getByRole('checkbox', { name: /Kiosque Exemple/ }).check()
+  await accessible(page, 'noms choisis')
+  await bar.getByRole('button', { name: 'Catégorie' }).click()
+  await dialog(page).getByLabel('Catégorie').selectOption({ label: 'Cadeaux' })
+  await dialog(page).getByRole('button', { name: 'Enregistrer' }).click()
+  await expect(page.getByText('2 noms changés.')).toBeVisible()
+  await expect(known('Boulanger', 'Cadeaux')).toBeVisible()
+  await button(page, 'Sélectionner').click()
+  await button(page, 'Tout cocher').click()
+  await bar.getByRole('button', { name: 'Supprimer' }).click()
+  await expect(dialog(page)).toContainText('Supprimer 2 noms ?')
+  await accessible(page, 'supprimer des noms')
+  await dialog(page).getByRole('button', { name: 'Supprimer' }).click()
+  await expect(page.getByText('Noms et mots-clés : 0')).toBeVisible()
+
+  // What was filed by hand and is no longer in the list is offered at once.
+  await expect(page.getByText('2 noms à ajouter')).toBeVisible()
+  await accessible(page, 'noms à ajouter')
+  await button(page, 'Tout ajouter').click()
+  await expect(page.getByText('2 noms ajoutés.')).toBeVisible()
+  await expect(page.getByText('Noms et mots-clés : 2')).toBeVisible()
 })
 
 test('licence of the icons, and the version', async ({ page, server, authenticator: _ }) => {

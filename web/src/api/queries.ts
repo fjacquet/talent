@@ -20,6 +20,12 @@ export const categoriesQuery = (space: string) => ({
   select: naming[short(i18n.language)],
 })
 
+/** The names to settle, and how many the known names lack. */
+export const learntQuery = (space: string) => ({
+  queryKey: ['learnt', space],
+  queryFn: async () => (await api.GET('/spaces/{space}/learnt-names', { params: { path: { space } } })).data!,
+})
+
 /** The starting categories in one language; what the family renamed stays as it is. */
 export const named = (language: ShortLanguage) => (list: Category[]): Category[] =>
   list.map((c) => ({ ...c, name: c.names?.[language] ?? c.name }))
