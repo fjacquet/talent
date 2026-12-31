@@ -75,12 +75,12 @@ Exportez les trois fichiers (comptes, titres, crypto) jusqu'au même jour, et im
 - Un achat ou une vente de crypto est payé par une poche. Talent le relie à cette ligne : le compte de crypto garde un solde
   à zéro, et le débit de la banque dit si les frais étaient compris dans la valeur.
 - Sans cette ligne, l'achat ou la vente n'est pas ajouté et l'aperçu le dit. Importez le relevé des comptes qui manque,
-  puis redonnez le même fichier de crypto. **L'ajouter quand même** l'écrit seul : son argent manquera au compte de crypto.
+  puis redonnez le même fichier de crypto. De même si la banque dit un autre montant : Talent le montre et demande. **L'ajouter quand même** l'écrit seul : son argent manquera au compte de crypto.
 - Les mises et retraits de staking ne changent pas ce que vous détenez : ils sont montrés et ne sont pas écrits.
 
 Talent cherche l'autre côté d'un virement **pendant un import**, parmi ce qui est déjà là. L'ordre des fichiers ne compte
 donc pas, sauf pour la crypto. Deux côtés déjà importés sans être reliés ne sont pas recherchés après coup : annulez l'un
-des deux imports, puis refaites-le.
+des deux imports, puis refaites-le. Il en va de même pour les fichiers Revolut importés avant la version 0.21.
 
 ## Titres et crypto
 

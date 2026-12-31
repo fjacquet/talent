@@ -131,7 +131,7 @@ func TestPaidByBank(t *testing.T) {
 		if got := r.decision + " " + r.reason + " " + r.amount.String() + " " + r.moved.String() + " " + r.fee.String(); got != x.want {
 			t.Errorf("%s: %s, want %s", name, got, x.want)
 		}
-		if joined := len(r.targets) == 1 && *r.targets[0].Operation == c.id; joined != (r.reason == "other_half") {
+		if joined := r.paid != nil && *r.paid == c.id; joined != (r.reason == "other_half") {
 			t.Errorf("%s: targets = %+v", name, r.targets)
 		}
 		if (r.spare != "") != (r.decision == "ignored") {
@@ -152,13 +152,105 @@ func TestPaidByBankTakesEachLineOnce(t *testing.T) {
 	if within.reason != "no_bank_line" || onTop.reason != "other_half" {
 		t.Fatalf("reasons = %q, %q", within.reason, onTop.reason)
 	}
-	// What may not be joined pays nothing.
+	// Another account of securities pays nothing; a validated statement keeps its line, which still pays.
 	r, broker, locked := coin(t, "buy", "-101", "-100", "1"), paying(t, "-101", paidAt), paying(t, "-101", paidAt)
 	locked.locked = true
-	d := &importDraft{format: "revolut-crypto", rows: []*importRow{r}, editable: map[uuid.UUID]editableAccount{broker.account: {invest: true}}}
+	d := &importDraft{format: revolutCrypto, rows: []*importRow{r}, editable: map[uuid.UUID]editableAccount{broker.account: {invest: true}}}
+	paidByBank(d, []*candidate{broker})
+	if r.paid != nil {
+		t.Fatal("paid by another broker")
+	}
 	paidByBank(d, []*candidate{broker, locked})
-	if r.reason != "" {
-		t.Fatalf("reason = %q", r.reason)
+	if r.paid == nil || *r.paid != locked.id {
+		t.Fatalf("paid = %v", r.paid)
+	}
+}
+
+// waiting is a side of a transfer in the books that awaits the other, from a file of source.
+func waiting(t *testing.T, account uuid.UUID, amount, source string, at string) *candidate {
+	t.Helper()
+	m := francs(t, amount, "CHF")
+	c := &candidate{id: uuid.NewV7(), account: account, amount: *m, transferred: *m, awaiting: true, state: "posted", day: dayNumber(at[:10])}
+	if source != "" {
+		c.seconds, c.sources, c.fingerprints = []string{at}, []string{source}, []string{"row:1:" + at}
+	}
+	return c
+}
+
+// The books hold one side of a daily move: only that of its own second takes it, without a question.
+func TestDailyMovesJoinTheirOwnDay(t *testing.T) {
+	current, savings := uuid.NewV7(), uuid.NewV7()
+	monday := waiting(t, current, "-1", "revolut", "2026-01-05T10:00:00")
+	rows := []*importRow{half(t, savings, "1", "CHF", "2026-01-05T10:00:00"), half(t, savings, "1", "CHF", "2026-01-06T11:00:00")}
+	d := &importDraft{format: "revolut", source: "revolut", rows: rows, editable: map[uuid.UUID]editableAccount{current: {}, savings: {}}}
+	halves(d, []*candidate{monday}, map[uuid.UUID]bool{})
+	if rows[0].reason != "other_half" || rows[1].reason != "" || rows[0].decision != "new" || rows[1].decision != "new" {
+		t.Fatalf("reasons = %q, %q", rows[0].reason, rows[1].reason)
+	}
+	// Another kind of file has its own clock: the amount and the day speak.
+	r := half(t, savings, "1", "CHF", "2026-01-06T11:00:00")
+	d.rows = []*importRow{r}
+	halves(d, []*candidate{waiting(t, current, "-1", "csv:x", "2026-01-05T10:00:00")}, map[uuid.UUID]bool{})
+	if r.reason != "other_half" {
+		t.Fatalf("another source: %q", r.reason)
+	}
+}
+
+// The accounts taken back and given again find the side that the file of crypto wrote.
+func TestBankLineFindsTheMoneyOfItsTrade(t *testing.T) {
+	pocket, coins, other := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	for name, x := range map[string]struct {
+		from   uuid.UUID
+		source string
+		want   string
+	}{"the account of crypto": {coins, "", "other_half"}, "an account of money": {other, "", ""}, "a line of a bank": {coins, "revolut-invest", ""}} {
+		r := half(t, pocket, "-100", "CHF", paidAt)
+		r.data.Row.Kind = "exchange"
+		d := &importDraft{format: "revolut", source: "revolut", rows: []*importRow{r},
+			editable: map[uuid.UUID]editableAccount{pocket: {}, coins: {invest: true}, other: {}}}
+		halves(d, []*candidate{waiting(t, x.from, "100", x.source, paidAt)}, map[uuid.UUID]bool{})
+		if r.reason != x.want {
+			t.Errorf("%s: %q", name, r.reason)
+		}
+	}
+}
+
+// A payment by card of the moment of a top-up is no side of it.
+func TestAPlainRowIsNoSideOfATopUp(t *testing.T) {
+	card, broker := uuid.NewV7(), uuid.NewV7()
+	r := half(t, card, "-5", "EUR", paidAt)
+	r.data.Row.Kind = ""
+	d := &importDraft{rows: []*importRow{r}, editable: map[uuid.UUID]editableAccount{card: {}, broker: {invest: true}}}
+	halves(d, []*candidate{waiting(t, broker, "110", "revolut-invest", paidAt)}, map[uuid.UUID]bool{})
+	if len(r.targets) != 0 {
+		t.Fatalf("targets = %+v", r.targets)
+	}
+}
+
+// What the bank took instead is shown, and is no choice.
+func TestAnotherAmountShowsTheBankLine(t *testing.T) {
+	r, c := coin(t, "buy", "-101", "-100", "1"), paying(t, "-90", paidAt)
+	settle([]*importRow{r}, []*candidate{c})
+	if len(r.targets) != 1 || r.targets[0].Kind != "same" || r.targets[0].Amount.String() != "-90.00" {
+		t.Fatalf("targets = %+v", r.targets)
+	}
+}
+
+// joinsBank says whether the other side is written: not for a trade said to be no transfer.
+func TestJoinsBank(t *testing.T) {
+	id := uuid.NewV7()
+	for name, x := range map[string]struct {
+		row  importRow
+		want bool
+	}{
+		"tied":              {importRow{paid: &id, reason: "other_half"}, true},
+		"not a transfer":    {importRow{paid: &id, reason: "other_half", choice: &Choice{New: true}}, false},
+		"typed, added anew": {importRow{paid: &id, reason: "in_books", choice: &Choice{New: true}}, true},
+		"not tied":          {importRow{reason: "other_half"}, false},
+	} {
+		if got := x.row.joinsBank(); got != x.want {
+			t.Errorf("%s: %v", name, got)
+		}
 	}
 }
 

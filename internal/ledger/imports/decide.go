@@ -884,7 +884,8 @@ func (s *Service) candidates(ctx context.Context, tx pgx.Tx, d *importDraft) (li
 	}
 	var accounts []uuid.UUID
 	for id, a := range d.editable {
-		if !a.closed {
+		// A closed pocket paid for crypto all the same: joining its line changes nothing there.
+		if !a.closed || d.format == revolutCrypto {
 			accounts = append(accounts, id)
 		}
 	}
@@ -1207,13 +1208,11 @@ func halvesInBooks(d *importDraft, list []*candidate, claimed map[uuid.UUID]bool
 					return c.amount.Currency != opposite.Currency && c.transferred.Amount.Sign() == opposite.Amount.Sign()
 				})
 			}
-		} else if found = near(d.atMoment(r, at), every); len(found) == 0 {
-			if found = near(moving[k], every); len(found) > 1 {
-				// Moves of one amount, day after day: that of its own second.
-				if one := near(moving[k], func(c *candidate) bool { return sameMoment(row.At, c.seconds) }); len(one) == 1 {
-					found = one
-				}
+			if len(found) == 0 {
+				found = near(moving[k], func(c *candidate) bool { return d.moneyOfTrade(r, c) })
 			}
+		} else if found = near(d.atMoment(r, at), every); len(found) == 0 {
+			found = near(moving[k], func(c *candidate) bool { return !d.anotherMoment(r, c) })
 			if len(found) == 0 && r.known == nil {
 				found, reason = near(plain[k], every), "same_amount"
 			}
@@ -1241,6 +1240,9 @@ func halvesInBooks(d *importDraft, list []*candidate, claimed map[uuid.UUID]bool
 // atMoment gives the incomplete transfers of the very moment of r between a broker and an account of money,
 // whose currencies may differ: at are the incomplete ones by the second of their bank line.
 func (d *importDraft) atMoment(r *importRow, at map[string][]*candidate) (out []*candidate) {
+	if r.data.Row.Kind == "" {
+		return nil
+	}
 	opposite := r.moved.Neg()
 	for _, second := range around(r.data.Row.At) {
 		for _, c := range at[second] {
@@ -1646,7 +1648,7 @@ func (d *importDraft) digest(shown Preview) string {
 				splits[i].ID = uuid.Nil()
 			}
 		}
-		_ = w.Encode([]any{r.data, r.account, r.fingerprint, splits})
+		_ = w.Encode([]any{r.data, r.account, r.fingerprint, splits, r.paid})
 	}
 	for _, m := range d.moves {
 		_ = w.Encode([]any{m.account, m.date, m.oldDate, m.balance.String()})

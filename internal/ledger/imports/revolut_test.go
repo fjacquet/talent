@@ -5,6 +5,7 @@ import (
 	"testing"
 	"uuid"
 
+	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 )
@@ -154,4 +155,45 @@ func TestUndoCryptoFreesTheBankLine(t *testing.T) {
 	if n := awaiting(b, pocket); n != 2 {
 		t.Fatalf("again: %d awaiting", n)
 	}
+}
+
+// A buy typed before the files is linked, and its money comes from the pocket all the same.
+func TestCryptoTypedByHandIsPaidToo(t *testing.T) {
+	b := investor(t)
+	pocket, _ := loaded(b, ledgertest.CoinMoney([2]string{"2026-01-05 10:00:00", "-100.00"}))
+	a, err := b.Accounts.CreateAccount(ctx, b.Alice, accounts.AccountInput{Name: "Coins", Type: "invest", Currency: "CHF",
+		OpeningBalance: ledgertest.Amount("CHF", "0"), OpeningDate: "2026-01-01"})
+	b.Must(err)
+	h := b.Holding(b.Alice, a.ID, "BTC", "BTC", "CHF")
+	b.Trade(b.Alice, ledgertest.Deal(h, "2026-01-05", "buy", "1", "100.00", ""))
+	p := b.Onto(b.Alice, b.PreviewFile(b.Alice, coins(`BTC,Achat,"1","100,00 CHF","100,00 CHF","0,00 CHF","5 janv. 2026, 10:00:00"`)), a.ID)
+	ledgertest.Want(t, ledgertest.Decisions(p), "link:match")
+	b.Commit(b.Alice, p)
+	if got := b.Balance(b.Alice, a.ID); got != "0.00" || awaiting(b, pocket) != 0 {
+		t.Fatalf("balance %s, %d awaiting", got, awaiting(b, pocket))
+	}
+}
+
+// Either of two tied imports may be taken back and given again.
+func TestAccountsGivenAgainAfterCrypto(t *testing.T) {
+	b := investor(t)
+	pocket, r := loaded(b, coinMoney())
+	account, _ := loaded(b, coins(feeWithin, feeOnTop, coinSale))
+	b.Must(b.Imports.UndoImport(ctx, b.Alice, r.ID))
+	if n := awaiting(b, account); n != 3 {
+		t.Fatalf("awaiting = %d", n)
+	}
+	b.Commit(b.Alice, b.Onto(b.Alice, b.PreviewFile(b.Alice, coinMoney()), pocket))
+	if n := awaiting(b, pocket) + awaiting(b, account); n != 0 {
+		t.Fatalf("awaiting = %d", n)
+	}
+}
+
+// A sale of the amount of an earlier buy is not the money that came for it.
+func TestSaleIsNotTheMoneyOfABuy(t *testing.T) {
+	b := investor(t)
+	loaded(b, ledgertest.CoinMoney([2]string{"2026-01-05 10:00:00", "-100.00"}, [2]string{"2026-01-06 10:00:00", "100.00"}))
+	account, _ := loaded(b, coins(`BTC,Achat,"1","100,00 CHF","100,00 CHF","0,00 CHF","5 janv. 2026, 10:00:00"`))
+	p := b.Onto(b.Alice, b.PreviewFile(b.Alice, coins(`BTC,Vente,"1","100,00 CHF","100,00 CHF","0,00 CHF","6 janv. 2026, 10:00:00"`)), account)
+	ledgertest.Want(t, ledgertest.Decisions(p), "new:other_half")
 }

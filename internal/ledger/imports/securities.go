@@ -267,7 +267,8 @@ func (s *Service) apartFromTrades(ctx context.Context, tx pgx.Tx, d *importDraft
 		asked := len(same(r)) > 0
 		// The money alone may have been entered by hand.
 		for _, c := range list {
-			if !c.trade && c.account == r.account && !r.amount.Amount.IsZero() && base.SameMoney(&c.amount, r.amount) &&
+			// The side of a whole transfer is the money of what it was written for.
+			if !c.trade && (c.transfer == nil || c.awaiting) && c.account == r.account && !r.amount.Amount.IsZero() && base.SameMoney(&c.amount, r.amount) &&
 				len(c.fingerprints) == 0 && base.Apart(c.day, r.day) <= 3 {
 				targets, asked = append(targets, c.target("same")), true
 			}
@@ -783,7 +784,7 @@ func (d *importDraft) moveBack(first, a *importAccount, id uuid.UUID, before []*
 	if !proposed.Amount.IsZero() {
 		for _, r := range before {
 			// One that the bank paid leaves the balance as it is.
-			if r.writes() && r.paid == nil {
+			if r.writes() && !r.joinsBank() {
 				m, err := entries.Minus(proposed, *r.amount)
 				if err != nil {
 					return false

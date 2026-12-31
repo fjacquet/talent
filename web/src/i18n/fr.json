@@ -1050,7 +1050,7 @@
   "importDoubt_no_bank_line": "Son paiement n’est pas encore importé : importez le relevé Revolut des comptes, puis redonnez ce fichier.",
   "importWaiting_one": "{{count}} achat ou vente attend la ligne de la banque : importez d’abord le relevé Revolut des comptes",
   "importWaiting_other": "{{count}} achats ou ventes attendent la ligne de la banque : importez d’abord le relevé Revolut des comptes",
-  "importAskBank": "La banque a débité ou versé un autre montant au même moment. L’ajouter ?",
+  "importAskBank": "La banque a débité ou versé un autre montant au même moment. L’ajouter sans le relier à la banque ?",
   "importAddKnown": "L’ajouter quand même",
   "importTagAdded": "ajoutée quand même",
   "importDontAdd": "Ne pas l’ajouter",

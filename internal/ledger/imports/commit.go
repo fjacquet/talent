@@ -310,6 +310,14 @@ func (s *Service) linkRows(ctx context.Context, tx pgx.Tx, c *commitRun, linking
 			return err
 		}
 		c.line(r, cur.ID)
+		// A trade typed by hand: the bank paid it all the same.
+		if r.joinsBank() {
+			transfer, err := s.join(ctx, tx, c.seq, *r.paid, c.wrote)
+			if err != nil {
+				return err
+			}
+			c.ops = append(c.ops, moneyOf(r, *transfer, c.who, c.at))
+		}
 		if other != nil && other.State == "planned" && !linked[other.ID] {
 			both := *other
 			both.Version++
@@ -409,7 +417,7 @@ func newOperation(r *importRow, who store.Who, at time.Time, payees map[*importR
 // halves of a pair in the file share a new one.
 func (s *Service) transferOf(ctx context.Context, tx pgx.Tx, c *commitRun, r *importRow) (transfer *uuid.UUID, err error) {
 	switch {
-	case r.paid != nil && !(r.saysNew() && r.reason == "other_half"):
+	case r.joinsBank():
 		if transfer, err = s.join(ctx, tx, c.seq, *r.paid, c.wrote); err != nil {
 			return nil, err
 		}
