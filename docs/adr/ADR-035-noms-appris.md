@@ -17,7 +17,8 @@ le compte et l'auteur n'y entrent jamais.
 
 - Rien n'est appris de ce que Talent propose seul, d'un virement, d'une opération à plusieurs lignes ni d'un remboursement.
 - Un nom déjà connu sous une autre catégorie ne change pas seul. L'écart est calculé à la lecture, sur les opérations que la personne
-  voit, et elle le tranche : pour tous, ou une seule fois. Seul « une seule fois » est enregistré.
+  voit, et elle le tranche : pour tous, ou une seule fois. Il se lit sur la dernière opération, qu'une personne, une règle ou un import
+  l'ait classée. Seul « une seule fois » est enregistré.
 - À l'import d'un CSV de camt-csv, le nom connu identique passe avant la colonne de catégorie, pour qu'une correction tienne.
 
 ## Conséquences

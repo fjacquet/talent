@@ -97,19 +97,22 @@ liste. **Toute la famille en profite, et peut donc lire ce nom**, même s'il vie
 votre nom n'y entrent jamais. Talent n'apprend rien de ce qu'il propose seul, ni d'un virement, d'un remboursement ou d'une opération à
 plusieurs lignes.
 
-Si le nom est déjà connu sous une autre catégorie, la liste ne change pas : l'écart vous attend sous **À trancher**, en haut de
-**Noms connus**, et la page [À faire](utiliser.md#ce-quil-reste-a-faire) le rappelle.
+Si le nom est déjà connu sous une autre catégorie, la liste ne change pas : l'écart entre le nom et la dernière opération vous attend
+sous **À trancher**, en haut de **Noms connus**, même si c'est une règle ou un import qui l'a classée. La page [À faire](utiliser.md#ce-quil-reste-a-faire) le rappelle.
 
 - **Changer pour tous** : le nom prend la nouvelle catégorie. La case reclasse aussi les opérations passées restées à l'ancienne, parmi
   celles que vous pouvez modifier. **Défaire** reprend les opérations, pas le nom. Il est refusé si un relevé validé en tient une.
 - **Une seule fois** : rien ne change, et la question n'est plus posée à personne.
 
-**Tout ajouter** reprend d'un coup les noms que vous aviez classés avant que Talent n'apprenne.
+**Tout ajouter** reprend d'un coup les noms classés dans vos opérations et absents de la liste, y compris par une règle ou un import.
 
 ### Changer plusieurs noms
 
 Cherchez, cochez des noms ou **Tout cocher** (tout ce que la recherche trouve), puis choisissez **Catégorie** ou **Supprimer**. Une
-action porte sur 1 000 noms au plus. La liste n'a pas de **Défaire** : [exportez-la](#importer-et-exporter) avant un grand changement.
+action porte sur 1 000 noms au plus. La case, cochée d'avance, reclasse aussi les opérations passées restées à l'ancienne catégorie. Sans
+elle, l'import suivant suit encore la dernière opération, et le nom revient sous **À trancher**.
+
+Un nom supprimé revient si vous classez de nouveau ce tiers, ou avec **Tout ajouter**. La liste n'a pas de **Défaire** : [exportez-la](#importer-et-exporter) avant un grand changement.
 
 ## Les règles
 

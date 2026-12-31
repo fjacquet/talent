@@ -46,7 +46,7 @@ test('makes a rule from an operation, sees what it changes, lists it', async ({ 
   await expect(page.getByRole('button', { name: /Kiosque Exemple/ }).first()).toBeVisible()
   await page.screenshot({ path: shot('3-rule-list'), fullPage: true })
   await phone(page, 'rule list')
-  await page.getByRole('button', { name: /^Kiosque Exemple/ }).click()
+  await page.getByRole('button', { name: /^Kiosque Exemple Dépense/ }).click()
   await dialog.getByText('Plus de détails').click()
   await expect(dialog.getByLabel('Montant à partir de (CHF)')).toHaveValue('5,00')
   await button(page, 'Annuler').click()

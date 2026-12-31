@@ -28,7 +28,8 @@ Talent ne demande aucun identifiant de banque.
   et logos retenus, et les tiers utilisés sur un compte partagé.
 - **Les noms que vous classez, même sur un compte privé** : le nom du tiers, dépense ou recette, et la catégorie entrent dans les
   [noms connus](categories.md#ce-que-talent-apprend). Un magasin, un médecin ou une personne peut donc y être lu par la famille, sans
-  montant, date, compte ni auteur. Le site et le logo trouvés pour ce nom sont communs aussi. Supprimez de la liste ce qui ne doit pas y rester.
+  montant, date, compte ni auteur. Le site et le logo trouvés pour ce nom sont communs aussi. Supprimez de la liste ce qui ne doit pas y rester ; classer de
+  nouveau ce tiers l'y remet.
 - **Un administrateur** invite et retire des membres. Ce rôle ne donne accès à aucun compte.
 - **Une autre famille** du même serveur ne voit rien de la vôtre.
 - **La personne qui héberge le serveur peut techniquement tout lire**, comptes privés compris : la base
