@@ -5055,6 +5055,137 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/spaces/{space}/learnt-names": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The known names that the last operation of a payee contradicts, among the operations of the accounts that one may edit, and how many payees filed there the list lacks */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description What is to settle */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            doubts: components["schemas"]["Doubt"][];
+                            missing: number;
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        /** Settle payees, all or none. With once the known name stays, and the pair is not proposed again; else the name takes the category, and with past so do the operations still in the one it had, that the person may edit and that no statement locks: one action, undone as one, the names apart */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        decisions: {
+                            /** Format: uuid */
+                            payee_id: string;
+                            /** @enum {string} */
+                            sense: "expense" | "income";
+                            /** Format: uuid */
+                            category_id: string;
+                            once?: boolean;
+                            past?: boolean;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description Operations filed again */
+                            changed: number;
+                        };
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/learnt-names/missing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add to the known names those that the list lacks */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Added */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            added: number;
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/spaces/{space}/todo": {
         parameters: {
             query?: never;
@@ -10570,6 +10701,8 @@ export interface components {
             right: components["schemas"]["TransferSide"][];
         };
         Todo: {
+            /** @description Known names that a later choice contradicts */
+            names: number;
             /** @description Transfers that may be tied */
             transfers: number;
             /** @description Open claims older than 60 days, oldest first */
@@ -10609,6 +10742,27 @@ export interface components {
             }[];
             /** @description Planned operations whose day is past, oldest first, a transfer once, by the side that leaves */
             late: components["schemas"]["Operation"][];
+        };
+        Doubt: {
+            /** Format: uuid */
+            payee_id: string;
+            name: string;
+            /** @enum {string} */
+            sense: "expense" | "income";
+            /**
+             * Format: uuid
+             * @description That of the known name
+             */
+            known_category_id: string;
+            /**
+             * Format: uuid
+             * @description That of the last operation
+             */
+            chosen_category_id: string;
+            /** @description Operations of the payee that one reads, already in the chosen category */
+            count: number;
+            /** @description Operations of the payee in that direction that one reads */
+            total: number;
         };
         Trade: {
             /** Format: uuid */

@@ -29,6 +29,7 @@ est absent.
 | `projects[]` | Les projets de la famille : `id`, `name`, `amount` (montant prévu), `closed_at` (terminé). |
 | `payee_aliases[]` | Les alias de la famille : `id`, `name`, `starts` (débuts, sans majuscules, accents ni signes), `category_id`. |
 | `known_labels[]` | Noms connus : `kind` (`name` ou `word`), `sense`, `label`, `category_id`, `position` (entre deux mots trouvés, le plus petit l'emporte). |
+| `label_once[]` | Classements faits « une seule fois », qui ne sont plus proposés : `sense`, `label`, `category_id`. |
 | `known_sites[]` | Sites des commerçants : `label`, `site` (absent : refusé), `file` (le logo dans le ZIP). |
 | `payees[]` | Tiers : `id`, `name`, `shared`, `logo`, `site_refused`, `merged_into` (un ancien nom, fusionné dans ce tiers, qui y mène toujours). |
 | `accounts[]` | Voir ci-dessous. |

@@ -43,4 +43,6 @@ func TestTheFamilyWinsOverCamtCSV(t *testing.T) {
 	last.Payee = "Cafe"
 	b.Create(b.Alice, last)
 	camtcsv(b.Food, "the last operation")
+	b.Exec(b.Alice, "INSERT INTO label_once (space_id, sense, label, category_id) VALUES (current_setting('app.space_id')::uuid, 'expense', 'cafe', $1)", b.Food)
+	camtcsv(b.Fees, "a last operation that was for once")
 }

@@ -263,18 +263,26 @@ const insertKnown = `INSERT INTO known_label (space_id, kind, sense, label, writ
 
 // SetKnownLabel adds a label or changes its category. A new word comes after the others.
 func (s *Service) SetKnownLabel(ctx context.Context, who store.Who, l KnownLabel) error {
-	key, err := l.key()
-	if err != nil {
+	if _, err := l.key(); err != nil {
 		return err
 	}
 	return s.db.Write(ctx, who, func(tx pgx.Tx, _ int64) error {
 		if _, err := CategoryTx(ctx, tx, l.Category); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, insertKnown+"UPDATE SET written = excluded.written, category_id = excluded.category_id",
-			key.kind, key.sense, key.label, strings.TrimSpace(l.Label), l.Category)
-		return err
+		return SetKnownTx(ctx, tx, l)
 	})
+}
+
+// SetKnownTx is SetKnownLabel for a category that the caller has read.
+func SetKnownTx(ctx context.Context, tx pgx.Tx, l KnownLabel) error {
+	key, err := l.key()
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, insertKnown+"UPDATE SET written = excluded.written, category_id = excluded.category_id",
+		key.kind, key.sense, key.label, strings.TrimSpace(l.Label), l.Category)
+	return err
 }
 
 // DeleteKnownLabel forgets a label; one that is not there is no error.

@@ -191,6 +191,9 @@ func (s *Service) DeleteCategory(ctx context.Context, who store.Who, id uuid.UUI
 			" AND category_id = $1 AND EXISTS (SELECT FROM category WHERE space_id = "+base.CurSpace+" AND id = $2)", id, replacement); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(ctx, MoveOnce, id, replacement); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, MoveAliases, id, replacement); err != nil {
 			return err
 		}

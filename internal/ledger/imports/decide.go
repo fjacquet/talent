@@ -196,6 +196,7 @@ type importDraft struct {
 	categories       map[uuid.UUID]names.Category
 	ordered          []names.Category // by id
 	names            *names.KnownNames
+	once             names.Once
 	own              []ImportRule    // those of the caller, the winner first
 	members          map[string]bool // words of the names of the family, when suggestions are offered
 	suggestable      int             // merchants without category, when suggestions are offered
@@ -298,6 +299,9 @@ func (s *Service) load(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 		return nil, err
 	}
 	d.names, err = names.LoadKnownTx(ctx, tx)
+	if err == nil {
+		d.once, err = names.OnceTx(ctx, tx)
+	}
 	return d, err
 }
 
@@ -1351,11 +1355,15 @@ func (r *importRow) fits() {
 // propose fills the payee and the category: the choice, else the CSV's when the family has one of
 // that name, else the last one used for the payee, else what the known names and words say, else the last one used for the
 // chain of the payee. The column of camt-csv gives way to the last use, then to the exact known name: it
-// still says what the family has since corrected.
+// still says what the family has since corrected. A last use that was for once is not repeated.
 func (d *importDraft) propose(r *importRow, used map[string]uuid.UUID) {
 	row := r.data.Row
 	sense := senseOf(*r.amount)
-	if id, ok := used[strings.ToLower(r.payee)]; ok {
+	lastUse := func(payee string) (uuid.UUID, bool) {
+		id, ok := used[strings.ToLower(payee)]
+		return id, ok && !d.once.Has(sense, payee, id)
+	}
+	if id, ok := lastUse(r.payee); ok {
 		r.category = &id
 	}
 	if row.Category != "" {
@@ -1371,7 +1379,7 @@ func (d *importDraft) propose(r *importRow, used map[string]uuid.UUID) {
 		if id := d.names.Exact(sense, r.payee, row.Text); id != nil {
 			r.category = id
 		}
-		if id, ok := used[strings.ToLower(r.payee)]; ok {
+		if id, ok := lastUse(r.payee); ok {
 			r.category = &id
 		}
 	}
@@ -1379,7 +1387,7 @@ func (d *importDraft) propose(r *importRow, used map[string]uuid.UUID) {
 		r.category = r.known
 	}
 	// Else that of the chain: "Coop" for "Coop-2231 Montreux".
-	if id, ok := used[strings.ToLower(statement.Alike(r.payee))]; ok && r.category == nil {
+	if id, ok := lastUse(statement.Alike(r.payee)); ok && r.category == nil {
 		r.category = &id
 	}
 	// A rule of the caller wins over the file, the last use and the known names.

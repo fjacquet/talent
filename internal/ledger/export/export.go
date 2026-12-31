@@ -51,6 +51,7 @@ type Document struct {
 	Categories []ExportCategory   `json:"categories"`
 	Projects   []ExportProject    `json:"projects,omitempty"`
 	Known      []ExportKnownRow   `json:"known_labels"`
+	Once       []names.OncePair   `json:"label_once,omitempty"`
 	Aliases    []names.PayeeAlias `json:"payee_aliases,omitempty"`
 	Sites      []ExportSite       `json:"known_sites"`
 	Payees     []ExportPayee      `json:"payees"`

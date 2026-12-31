@@ -1,0 +1,232 @@
+package learnt_test
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"testing"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/ledger/entries"
+	"github.com/fjacquet/talent/internal/ledger/learnt"
+	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/names"
+	"github.com/fjacquet/talent/internal/ledger/terms"
+	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5"
+)
+
+var ctx = context.Background()
+
+// setup is a family whose list files Shop under Food, and whose last operation at Shop, on the shared account,
+// is under Fees. Before that: two on the shared account and one on Alice's private one, under Food.
+type setup struct {
+	ledgertest.Book
+	old, private, latest entries.Operation
+}
+
+func newSetup(t *testing.T) setup {
+	b := ledgertest.New(t)
+	s := setup{Book: b}
+	s.spend(b.Joint, "2026-01-01", "Shop", &b.Food)
+	s.old = s.spend(b.Joint, "2026-01-02", "SHOP", &b.Food)
+	s.private = s.spend(b.Private, "2026-01-03", "Shop", &b.Food)
+	s.latest = s.spend(b.Joint, "2026-01-04", "Shop", &b.Fees)
+	return s
+}
+
+func (s setup) spend(account uuid.UUID, day, payee string, category *uuid.UUID) entries.Operation {
+	s.T.Helper()
+	in := s.Spend(account, "-1.00")
+	in.Payee, in.OperatedOn, in.Splits[0].Category = payee, ledgertest.Date(day), category
+	return s.Create(s.Alice, in)
+}
+
+func (s setup) read(who store.Who) ([]learnt.Doubt, int) {
+	s.T.Helper()
+	doubts, missing, err := s.Learnt.Pending(ctx, who)
+	s.Must(err)
+	return doubts, missing
+}
+
+func (s setup) category(o entries.Operation) uuid.UUID {
+	s.T.Helper()
+	return *s.Get(s.Alice, o.ID).Splits[0].Category
+}
+
+func (s setup) known() (labels []uuid.UUID) {
+	s.T.Helper()
+	list, _, err := s.Names.KnownLabels(ctx, s.Alice, "shop")
+	s.Must(err)
+	for _, l := range list {
+		labels = append(labels, l.Category)
+	}
+	return labels
+}
+
+func (s setup) decide(once, past bool) learnt.Decision {
+	return learnt.Decision{Payee: *s.latest.PayeeID, Sense: "expense", Category: s.Fees, Once: once, Past: past}
+}
+
+// Each counts what they read, and who may only read, or see balances, has nothing to settle.
+func TestDoubtOfWhoReads(t *testing.T) {
+	s := newSetup(t)
+	// Bruno sees only the balance of the savings.
+	s.spend(s.Savings, "2026-01-01", "Shop", &s.Food)
+	for _, skip := range []bool{false, true} {
+		s.SetSkipAccessChecks(skip)
+		for name, c := range map[string]struct {
+			who          store.Who
+			count, total int
+		}{"holder": {s.Alice, 1, 5}, "editor": {s.Bruno, 1, 3}} {
+			doubts, missing := s.read(c.who)
+			want := learnt.Doubt{Payee: *s.latest.PayeeID, Name: "Shop", Sense: "expense", Known: s.Food, Chosen: s.Fees,
+				Count: c.count, Total: c.total}
+			if !slices.Equal(doubts, []learnt.Doubt{want}) || missing != 0 {
+				t.Fatalf("skip %v, %s: %+v, %d missing", skip, name, doubts, missing)
+			}
+		}
+		for name, who := range map[string]store.Who{"reader": s.Chloe, "another family": s.David} {
+			if doubts, missing := s.read(who); len(doubts) != 0 || missing != 0 {
+				t.Fatalf("skip %v, %s: %+v, %d missing", skip, name, doubts, missing)
+			}
+		}
+	}
+	todo, err := s.Todo(ctx, s.Bruno)
+	s.Must(err)
+	if todo.Names != 1 {
+		t.Fatalf("todo = %d", todo.Names)
+	}
+}
+
+// A payee of Alice's private account is not there for Bruno: not counted, not missing, not settled.
+func TestPrivatePayeeStaysUnknown(t *testing.T) {
+	s := newSetup(t)
+	hidden := s.spend(s.Private, "2026-02-01", "Hidden", &s.Food)
+	s.spend(s.Private, "2026-02-02", "Hidden", &s.Fees)
+	if doubts, missing := s.read(s.Bruno); len(doubts) != 1 || missing != 0 {
+		t.Fatalf("%+v, %d missing", doubts, missing)
+	}
+	_, err := s.Learnt.Settle(ctx, s.Bruno, []learnt.Decision{{Payee: *hidden.PayeeID, Sense: "expense", Category: s.Fees}})
+	if !errors.Is(err, terms.ErrNotFound) {
+		t.Fatal(err)
+	}
+}
+
+// For all, with the past: what may be changed and is still where the name said follows, in one action whose
+// undo leaves the name.
+func TestSettleForAll(t *testing.T) {
+	s := newSetup(t)
+	other := s.spend(s.Joint, "2026-01-01", "Shop", nil)
+	locked := s.spend(s.Joint, "2026-01-01", "Shop", &s.Food)
+	// Joint opens at 500.00.
+	v := s.Open(s.Joint, ledgertest.January31("499.00"))
+	_, err := s.Entries.Tick(ctx, s.Alice, v.ID, []uuid.UUID{locked.ID}, true)
+	s.Must(err)
+	_, err = s.Entries.CloseStatement(ctx, s.Alice, v.ID)
+	s.Must(err)
+
+	changed, err := s.Learnt.Settle(ctx, s.Bruno, []learnt.Decision{s.decide(false, true)})
+	s.Must(err)
+	// The two of the shared account: the private one is not Bruno's, one is locked, one has no category.
+	if changed != 2 || s.category(s.old) != s.Fees || s.category(s.private) != s.Food || s.category(locked) != s.Food {
+		t.Fatalf("changed %d", changed)
+	}
+	if o := s.Get(s.Alice, other.ID); o.Splits[0].Category != nil {
+		t.Fatal("an operation without category changed")
+	}
+	if got := s.known(); !slices.Equal(got, []uuid.UUID{s.Fees}) {
+		t.Fatalf("known = %v", got)
+	}
+	if doubts, _ := s.read(s.Alice); len(doubts) != 0 {
+		t.Fatalf("%+v", doubts)
+	}
+
+	preview, err := s.NextUndo(ctx, s.Bruno)
+	s.Must(err)
+	_, err = s.Undo(ctx, s.Bruno, preview.ActionRef)
+	s.Must(err)
+	if s.category(s.old) != s.Food || !slices.Equal(s.known(), []uuid.UUID{s.Fees}) {
+		t.Fatal("undo takes the operations back, and leaves the name")
+	}
+}
+
+func TestSettleWithoutPastAndOnce(t *testing.T) {
+	s := newSetup(t)
+	history := func() (n int) {
+		s.Must(s.DB.App.Read(ctx, s.Alice, func(tx pgx.Tx) error {
+			return tx.QueryRow(ctx, "SELECT count(*) FROM change_log").Scan(&n)
+		}))
+		return n
+	}
+	before := history()
+	changed, err := s.Learnt.Settle(ctx, s.Alice, []learnt.Decision{s.decide(true, true)})
+	s.Must(err)
+	if doubts, _ := s.read(s.Bruno); changed != 0 || len(doubts) != 0 || !slices.Equal(s.known(), []uuid.UUID{s.Food}) {
+		t.Fatalf("once: %d, %+v, %v", changed, doubts, s.known())
+	}
+	// For all after all: the pair goes.
+	changed, err = s.Learnt.Settle(ctx, s.Alice, []learnt.Decision{s.decide(false, false)})
+	s.Must(err)
+	if changed != 0 || s.category(s.old) != s.Food || !slices.Equal(s.known(), []uuid.UUID{s.Fees}) {
+		t.Fatalf("without the past: %d, %v", changed, s.known())
+	}
+	if history() != before {
+		t.Fatal("an action without a change")
+	}
+	var once names.Once
+	s.Must(s.DB.App.Read(ctx, s.Alice, func(tx pgx.Tx) (err error) { once, err = names.OnceTx(ctx, tx); return err }))
+	if len(once) != 0 {
+		t.Fatalf("once = %v", once)
+	}
+}
+
+// All or none, and only what reads as a decision.
+func TestSettleRefuses(t *testing.T) {
+	s := newSetup(t)
+	ok := s.decide(false, true)
+	stranger, wrong := ok, ok
+	stranger.Payee, wrong.Sense = uuid.NewV7(), "both"
+	for name, list := range map[string][]learnt.Decision{"none": nil, "too many": make([]learnt.Decision, 1001),
+		"twice": {ok, ok}, "no such payee": {ok, stranger}, "sense": {wrong}} {
+		if _, err := s.Learnt.Settle(ctx, s.Alice, list); err == nil {
+			t.Error(name)
+		}
+	}
+	if s.category(s.old) != s.Food || !slices.Equal(s.known(), []uuid.UUID{s.Food}) {
+		t.Fatal("a refusal changed something")
+	}
+}
+
+// What was filed before the list learnt is added at once; a name that a family of names alone gives, too.
+func TestAddMissing(t *testing.T) {
+	s := newSetup(t)
+	s.Exec(s.Alice, "DELETE FROM known_label")
+	refund := s.Spend(s.Joint, "3.00")
+	refund.Payee, refund.Splits[0].Category = "Refunded", &s.Food
+	s.Create(s.Alice, refund)
+	s.spend(s.Joint, "2026-02-01", "Unfiled", nil)
+	s.spend(s.Private, "2026-02-01", "Corner Two", &s.Food)
+	s.Exec(s.Alice, "DELETE FROM known_label")
+	if doubts, missing := s.read(s.Alice); len(doubts) != 0 || missing != 2 {
+		t.Fatalf("%+v, %d missing", doubts, missing)
+	}
+	added, err := s.Learnt.AddMissing(ctx, s.Bruno)
+	s.Must(err)
+	if _, missing := s.read(s.Alice); added != 1 || missing != 1 || !slices.Equal(s.known(), []uuid.UUID{s.Fees}) {
+		t.Fatalf("added %d, %d missing", added, missing)
+	}
+}
+
+// The pairs follow a category that is merged into another.
+func TestOnceFollowsAMerge(t *testing.T) {
+	s := newSetup(t)
+	_, err := s.Learnt.Settle(ctx, s.Alice, []learnt.Decision{s.decide(true, false)})
+	s.Must(err)
+	other, err := s.Names.CreateCategory(ctx, s.Alice, names.CategoryInput{Name: "Other", Sense: "expense"})
+	s.Must(err)
+	s.Must(s.MergeCategory(ctx, s.Alice, s.Fees, other.ID))
+	if doubts, _ := s.read(s.Alice); len(doubts) != 0 {
+		t.Fatalf("%+v", doubts)
+	}
+}

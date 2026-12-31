@@ -1,0 +1,108 @@
+package learnt
+
+import (
+	"context"
+	"errors"
+	"uuid"
+
+	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/names"
+	"github.com/fjacquet/talent/internal/ledger/terms"
+	"github.com/fjacquet/talent/internal/store"
+	"github.com/jackc/pgx/v5"
+)
+
+// maxSettled is how many decisions one call takes.
+const maxSettled = 1000
+
+// Decision settles a payee in one direction. Once leaves the known name as it is; else the name takes the
+// category, and Past also the operations that are still in the one it had.
+type Decision struct {
+	Payee    uuid.UUID `json:"payee_id"`
+	Sense    string    `json:"sense"`
+	Category uuid.UUID `json:"category_id"`
+	Once     bool      `json:"once"`
+	Past     bool      `json:"past"`
+}
+
+// Settle takes all the decisions, or none, and counts the operations it changed: one action, undone as one.
+// The names are not in the history. An operation that the caller may not edit, or that a statement locks, is
+// left as it is without a word.
+func (s *Service) Settle(ctx context.Context, who store.Who, list []Decision) (changed int, err error) {
+	if len(list) == 0 || len(list) > maxSettled {
+		return 0, base.Invalid("decisions")
+	}
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
+		changed = 0
+		b, err := s.loadTx(ctx, tx)
+		if err != nil {
+			return err
+		}
+		done := map[*group]bool{}
+		for _, d := range list {
+			if d.Sense != "expense" && d.Sense != "income" {
+				return base.Invalid("sense")
+			}
+			// A payee out of sight answers like one that is not there.
+			g := b.of[payeeKey(d.Sense, d.Payee)]
+			if g == nil || g.payee == uuid.Nil() {
+				return terms.ErrNotFound
+			}
+			if done[g] {
+				return base.Invalid("decisions")
+			}
+			done[g] = true
+			c, err := names.CategoryTx(ctx, tx, d.Category)
+			if errors.Is(err, terms.ErrNotFound) || err == nil && c.Sense != d.Sense && c.Sense != "both" {
+				return base.Invalid("category_id")
+			} else if err != nil {
+				return err
+			}
+			if d.Once {
+				if err := names.KeepOnceTx(ctx, tx, d.Sense, g.name, c.ID); err != nil {
+					return err
+				}
+				continue
+			}
+			old := b.known.Exact(d.Sense, g.name)
+			if err := names.SetKnownTx(ctx, tx, names.KnownLabel{Kind: "name", Sense: d.Sense, Label: g.name, Category: c.ID}); err != nil {
+				return err
+			}
+			if err := names.ForgetOnceTx(ctx, tx, d.Sense, g.name, c.ID); err != nil {
+				return err
+			}
+			if !d.Past || old == nil || *old == c.ID {
+				continue
+			}
+			var ids []uuid.UUID
+			for _, l := range g.lines {
+				if l.editable && !l.locked && l.category != nil && *l.category == *old {
+					ids = append(ids, l.id)
+				}
+			}
+			if len(ids) == 0 {
+				continue
+			}
+			if err := s.entries.RefileTx(ctx, tx, seq, ids, c); err != nil {
+				return err
+			}
+			changed += len(ids)
+		}
+		return nil
+	})
+	return changed, err
+}
+
+// AddMissing adds to the list the names that it lacks, and counts them.
+func (s *Service) AddMissing(ctx context.Context, who store.Who) (added int, err error) {
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, _ int64) error {
+		b, err := s.loadTx(ctx, tx)
+		if err != nil {
+			return err
+		}
+		_, missing := b.open()
+		added = len(missing)
+		return names.LearnTx(ctx, tx, missing)
+	})
+	return added, err
+}

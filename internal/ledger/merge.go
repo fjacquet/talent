@@ -141,6 +141,9 @@ func (s *Service) merge(ctx context.Context, who store.Who, from, into uuid.UUID
 		// Before the merge: the rules would go with the category that it removes.
 		if m.Kind == "category" {
 			// shortcut: undoing the merge leaves the alias on the category that stays; its owner sets it back.
+			if _, err := tx.Exec(ctx, names.MoveOnce, from, into); err != nil {
+				return err
+			}
 			if _, err := tx.Exec(ctx, names.MoveAliases, from, into); err != nil {
 				return err
 			}

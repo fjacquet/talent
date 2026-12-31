@@ -2187,6 +2187,79 @@ paths:
         "400": { $ref: "#/components/responses/InvalidRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/learnt-names:
+    get:
+      summary: >
+        The known names that the last operation of a payee contradicts, among the operations of the accounts that
+        one may edit, and how many payees filed there the list lacks
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      responses:
+        "200":
+          description: What is to settle
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [doubts, missing]
+                properties:
+                  doubts: { type: array, items: { $ref: "#/components/schemas/Doubt" } }
+                  missing: { type: integer }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      summary: >
+        Settle payees, all or none. With once the known name stays, and the pair is not proposed again; else the name
+        takes the category, and with past so do the operations still in the one it had, that the person may edit and
+        that no statement locks: one action, undone as one, the names apart
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decisions]
+              properties:
+                decisions:
+                  type: array
+                  minItems: 1
+                  maxItems: 1000
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [payee_id, sense, category_id]
+                    properties:
+                      payee_id: { type: string, format: uuid }
+                      sense: { type: string, enum: [expense, income] }
+                      category_id: { type: string, format: uuid }
+                      once: { type: boolean }
+                      past: { type: boolean }
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [changed], properties: { changed: { type: integer, description: Operations filed again } } }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/learnt-names/missing:
+    post:
+      summary: Add to the known names those that the list lacks
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      responses:
+        "200":
+          description: Added
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [added], properties: { added: { type: integer } } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /spaces/{space}/todo:
     get:
       summary: >
@@ -5433,7 +5506,19 @@ components:
         sure: { type: boolean, description: "One pair is possible, and its two sides are transfers already" }
         left: { $ref: "#/components/schemas/TransferSide", description: "The side that leaves an account" }
         right: { type: array, minItems: 1, items: { $ref: "#/components/schemas/TransferSide" } }
-    Todo: { type: object, additionalProperties: false, required: [imports, uncategorised, statements, lines, late, loans, claims, transfers], properties: { transfers: { type: integer, description: "Transfers that may be tied" }, claims: { type: array, description: "Open claims older than 60 days, oldest first", items: { $ref: "#/components/schemas/Claim" } }, loans: { type: array, description: "Loans with an instalment past and not recorded, the oldest one", items: { type: object, additionalProperties: false, required: [account_id, day], properties: { account_id: { type: string, format: uuid }, day: { type: string, format: date } } } }, imports: { type: array, description: "Accounts that have had a file and neither a bank line nor an imported movement for 31 days", items: { type: object, additionalProperties: false, required: [account_id, last], properties: { account_id: { type: string, format: uuid }, last: { type: string, format: date } } } }, uncategorised: { type: object, additionalProperties: false, required: [count, from, account_ids], properties: { count: { type: integer, description: "As the list of operations counts them: posted since from, in account_ids" }, from: { type: string, format: date }, account_ids: { type: array, items: { type: string, format: uuid } } } }, statements: { type: array, description: "Accounts checked before or fed by files whose last whole month is not validated", items: { type: object, additionalProperties: false, required: [account_id, month], properties: { account_id: { type: string, format: uuid }, month: { type: string, pattern: "^[0-9]{4}-[0-9]{2}$" } } } }, lines: { type: array, description: "Bank lines still to link", items: { type: object, additionalProperties: false, required: [account_id, count], properties: { account_id: { type: string, format: uuid }, count: { type: integer } } } }, late: { type: array, description: "Planned operations whose day is past, oldest first, a transfer once, by the side that leaves", items: { $ref: "#/components/schemas/Operation" } } } }
+    Todo: { type: object, additionalProperties: false, required: [imports, uncategorised, statements, lines, late, loans, claims, transfers, names], properties: { names: { type: integer, description: "Known names that a later choice contradicts" }, transfers: { type: integer, description: "Transfers that may be tied" }, claims: { type: array, description: "Open claims older than 60 days, oldest first", items: { $ref: "#/components/schemas/Claim" } }, loans: { type: array, description: "Loans with an instalment past and not recorded, the oldest one", items: { type: object, additionalProperties: false, required: [account_id, day], properties: { account_id: { type: string, format: uuid }, day: { type: string, format: date } } } }, imports: { type: array, description: "Accounts that have had a file and neither a bank line nor an imported movement for 31 days", items: { type: object, additionalProperties: false, required: [account_id, last], properties: { account_id: { type: string, format: uuid }, last: { type: string, format: date } } } }, uncategorised: { type: object, additionalProperties: false, required: [count, from, account_ids], properties: { count: { type: integer, description: "As the list of operations counts them: posted since from, in account_ids" }, from: { type: string, format: date }, account_ids: { type: array, items: { type: string, format: uuid } } } }, statements: { type: array, description: "Accounts checked before or fed by files whose last whole month is not validated", items: { type: object, additionalProperties: false, required: [account_id, month], properties: { account_id: { type: string, format: uuid }, month: { type: string, pattern: "^[0-9]{4}-[0-9]{2}$" } } } }, lines: { type: array, description: "Bank lines still to link", items: { type: object, additionalProperties: false, required: [account_id, count], properties: { account_id: { type: string, format: uuid }, count: { type: integer } } } }, late: { type: array, description: "Planned operations whose day is past, oldest first, a transfer once, by the side that leaves", items: { $ref: "#/components/schemas/Operation" } } } }
+    Doubt:
+      type: object
+      additionalProperties: false
+      required: [payee_id, name, sense, known_category_id, chosen_category_id, count, total]
+      properties:
+        payee_id: { type: string, format: uuid }
+        name: { type: string }
+        sense: { type: string, enum: [expense, income] }
+        known_category_id: { type: string, format: uuid, description: "That of the known name" }
+        chosen_category_id: { type: string, format: uuid, description: "That of the last operation" }
+        count: { type: integer, description: "Operations of the payee that one reads, already in the chosen category" }
+        total: { type: integer, description: "Operations of the payee in that direction that one reads" }
     Trade:
       type: object
       additionalProperties: false

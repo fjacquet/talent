@@ -238,6 +238,33 @@ func guesser(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) (func(*Operation) 
 	}, nil
 }
 
+// refiled is the one category line of o, put in category, which is to.
+func refiled(o *Operation, category *uuid.UUID, to names.Category) []Split {
+	line := o.Splits[0]
+	line.Category = category
+	line.Refund = to.Sense == "expense" && o.Amount.Amount.Sign() > 0
+	return []Split{line}
+}
+
+// RefileTx puts operations of one category line under to, as part of the write seq. It checks no right: the
+// caller chose among those that the person may edit. It teaches nothing.
+func (s *Service) RefileTx(ctx context.Context, tx pgx.Tx, seq int64, ids []uuid.UUID, to names.Category) error {
+	list, err := s.OperationsTx(ctx, tx, ids)
+	if err != nil {
+		return err
+	}
+	for i := range list {
+		cur := &list[i]
+		next := *cur
+		next.Version++
+		next.Splits = refiled(cur, &to.ID, to)
+		if err := s.ApplyTx(ctx, tx, seq, "update", cur, &next, 0); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // FileOperations changes them in one action, undone as one. All or none: one that the caller may not change
 // refuses the whole, as does one with several lines, whose categories are not for one choice to replace.
 func (s *Service) FileOperations(ctx context.Context, who store.Who, f Filings) (changed int, err error) {
@@ -312,10 +339,7 @@ func (s *Service) FileOperations(ctx context.Context, who store.Who, f Filings) 
 				if !one {
 					return base.Invalid("operation_ids")
 				}
-				line := cur.Splits[0]
-				line.Category = category
-				line.Refund = to.Sense == "expense" && cur.Amount.Amount.Sign() > 0
-				next.Splits = []Split{line}
+				next.Splits = refiled(cur, category, to)
 			}
 			if Unchanged(cur, &next) {
 				continue
