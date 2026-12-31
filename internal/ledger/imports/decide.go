@@ -1350,7 +1350,8 @@ func (r *importRow) fits() {
 
 // propose fills the payee and the category: the choice, else the CSV's when the family has one of
 // that name, else the last one used for the payee, else what the known names and words say, else the last one used for the
-// chain of the payee.
+// chain of the payee. The column of camt-csv gives way to the last use, then to the exact known name: it
+// still says what the family has since corrected.
 func (d *importDraft) propose(r *importRow, used map[string]uuid.UUID) {
 	row := r.data.Row
 	sense := senseOf(*r.amount)
@@ -1364,6 +1365,14 @@ func (d *importDraft) propose(r *importRow, used map[string]uuid.UUID) {
 				r.category = &c.ID
 				break
 			}
+		}
+	}
+	if d.format == "camt-csv" {
+		if id := d.names.Exact(sense, r.payee, row.Text); id != nil {
+			r.category = id
+		}
+		if id, ok := used[strings.ToLower(r.payee)]; ok {
+			r.category = &id
 		}
 	}
 	if r.category == nil {
