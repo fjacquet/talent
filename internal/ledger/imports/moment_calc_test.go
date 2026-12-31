@@ -76,7 +76,8 @@ func TestInvestmentTransferAcrossCurrencies(t *testing.T) {
 		targets          int
 	}{
 		"another currency":     {[]*candidate{from(pocket, "-100", "CHF", at)}, "new", "other_half", 1},
-		"three seconds":        {[]*candidate{from(pocket, "-100", "CHF", "2026-01-05T10:00:03")}, "new", "", 0},
+		"seven seconds":        {[]*candidate{from(pocket, "-100", "CHF", "2026-01-05T10:00:07")}, "new", "other_half", 1},
+		"nine seconds":         {[]*candidate{from(pocket, "-100", "CHF", "2026-01-05T10:00:09")}, "new", "", 0},
 		"another broker":       {[]*candidate{from(other, "-100", "CHF", at)}, "new", "", 0},
 		"the same way":         {[]*candidate{from(pocket, "100", "CHF", at)}, "new", "", 0},
 		"other sum of dollars": {[]*candidate{from(pocket, "-100", "USD", at)}, "new", "", 0},
