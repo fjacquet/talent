@@ -54,6 +54,12 @@ nav:
   - Installer: installer.md
   - Projet:
       - Document produit: PRD.md
+      - Règles internes:
+          - conception/index.md
+          - Grand livre: conception/grand-livre.md
+          - États et verrous: conception/transitions.md
+          - Lignes bancaires: conception/allocations.md
+          - Droits et isolation: conception/droits.md
       - Décisions d'architecture:
           - adr/index.md
           - "ADR-001 : un seul binaire Go, interface web comprise": adr/ADR-001-un-seul-binaire.md
