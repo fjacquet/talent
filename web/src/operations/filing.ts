@@ -10,6 +10,10 @@ export const most = 1000
 export const tickable = (o: Operation, account?: Pick<Account, 'level' | 'closed'>) =>
   canEdit(account) && !o.transfer && !o.trade && o.state !== 'cancelled' && !(o.state === 'planned' && o.schedule && !o.schedule.apart)
 
+/** What can become a transfer with `to`: done, of one line and its currency, elsewhere, in no project nor validated statement. */
+export const movable = (o: Operation, to: Pick<Account, 'id' | 'currency'>) =>
+  o.state === 'posted' && o.status !== 'locked' && !o.project_id && fits(o, 'category') && o.account_id !== to.id && o.amount.currency === to.currency
+
 /** One category is for one line; a project takes the whole operation, in its currency. */
 export const fits = (o: Operation, to: 'category' | { currency?: string }) =>
   to === 'category' ? o.splits.length === 1 && o.splits[0].kind === 'category' : !to.currency || o.amount.currency === to.currency

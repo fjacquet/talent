@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Operation } from '../api/client'
-import { fits, tickable } from './filing'
+import { fits, movable, tickable } from './filing'
 
 const op = (more: Partial<Operation> = {}) =>
   ({ state: 'posted', amount: { amount: '-1', currency: 'CHF' }, splits: [{ kind: 'category' }], ...more }) as Operation
@@ -29,4 +29,16 @@ test('several lines have no single category, and a project has one currency', ()
   expect(fits(op(), { currency: 'EUR' })).toBe(false)
   // Out of any project, whatever the currency.
   expect(fits(op(), {})).toBe(true)
+})
+
+test('what cannot become a transfer with an account is left out', () => {
+  const to = { id: 'savings', currency: 'CHF' }
+  const from = (more: Partial<Operation> = {}) => op({ account_id: 'current', ...more })
+  expect(movable(from(), to)).toBe(true)
+  expect(movable(from({ state: 'planned' }), to)).toBe(false)
+  expect(movable(from({ status: 'locked' }), to)).toBe(false)
+  expect(movable(from({ project_id: 'p' }), to)).toBe(false)
+  expect(movable(from({ account_id: 'savings' }), to)).toBe(false)
+  expect(movable(from({ amount: { amount: '-1', currency: 'EUR' } }), to)).toBe(false)
+  expect(movable(from({ splits: [{ kind: 'category' }, { kind: 'category' }] as Operation['splits'] }), to)).toBe(false)
 })

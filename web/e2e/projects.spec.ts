@@ -80,6 +80,26 @@ test('all that a filter shows gets a category at once, and one undo takes it bac
   await expect.poll(filed).toEqual([])
 })
 
+test('ticked expenses become transfers to another account, and one undo takes them back', async ({ page, server, authenticator: _ }) => {
+  const { space } = await books(page, server)
+  await account(page, space, 'Pilier', 'CHF', '0')
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await toScreen(page, '/operations')
+  await button(page, 'Sélectionner').click()
+  await box(page, 'Boulanger').check()
+  await expect(bar(page)).toContainText('1 choisie')
+  await bar(page).getByRole('button', { name: 'Faire un virement' }).click()
+  await page.getByRole('dialog').getByLabel('Autre compte').selectOption({ label: 'Pilier' })
+  await accessible(page, 'virement de plusieurs')
+  await page.getByRole('dialog').getByRole('button', { name: 'Enregistrer' }).click()
+  await expect(page.getByText('1 opération changée.')).toBeVisible()
+  const moved = async () => (await entered(page, space)).filter((o) => o.transfer).length
+  expect(await moved()).toBe(2)
+  await page.getByRole('status').getByRole('button', { name: 'Défaire' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Défaire' }).click()
+  await expect.poll(moved).toBe(0)
+})
+
 test('an expense is entered in a project, and taken out on its page', async ({ page, server, authenticator: _ }) => {
   const { space } = await books(page, server)
   await call(page, 'POST', `/spaces/${space}/projects`, { name: 'Voyage', amount: { amount: '2000', currency: 'CHF' } })
