@@ -178,10 +178,12 @@ func TestImportCrypto(t *testing.T) {
 	file := []byte(ledgertest.CoinHead +
 		`BTC,Achat,"0,002","50 000,00 CHF","100,00 CHF","1,00 CHF","5 janv. 2026, 10:00:00"` + "\n" +
 		`BTC,Récompense de staking,"0,000000000000000001",,,,"6 janv. 2026, 10:00:00"` + "\n")
+	b.Load(b.Alice, ledgertest.CoinMoney([2]string{"2026-01-05 10:00:00", "-101.00"}))
 	p, r := b.Load(b.Alice, file)
 	account := *p.Accounts[0].Account
-	ledgertest.Want(t, ledgertest.Decisions(p), "new", "new")
-	if r.Added != 2 || b.OperationCount(b.Alice, account) != 1 {
+	ledgertest.Want(t, ledgertest.Decisions(p), "new:other_half", "new")
+	// The buy, and the money that came for it.
+	if r.Added != 2 || b.OperationCount(b.Alice, account) != 2 {
 		t.Fatalf("result = %+v", r)
 	}
 	wantHeld(t, held(b, account), "BTC", "0.002000000000000001")

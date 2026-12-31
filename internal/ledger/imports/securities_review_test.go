@@ -187,6 +187,7 @@ func TestImportOfRegularRewards(t *testing.T) {
 	}
 	buy := `BTC,Achat,"1","5,00 CHF","5,00 CHF","0,00 CHF","5 janv. 2026, 10:00:00"`
 	file := func(rows ...string) []byte { return []byte(ledgertest.CoinHead + strings.Join(rows, "\n") + "\n") }
+	b.Load(b.Alice, ledgertest.CoinMoney([2]string{"2026-01-05 10:00:00", "-5.00"}))
 	p, _ := b.Load(b.Alice, file(buy, reward(6), reward(7), reward(8)))
 	account := *p.Accounts[0].Account
 	p = b.PreviewFile(b.Alice, file(buy, reward(9), reward(10), reward(11), reward(12)))
@@ -243,6 +244,7 @@ func TestImportPairsBuysByTheirAmount(t *testing.T) {
 		return `BTC,Achat,"1","100,00 CHF","100,00 CHF","` + fee + ` CHF","5 janv. 2026, 10:00:00"`
 	}
 	file := func(rows ...string) []byte { return []byte(ledgertest.CoinHead + strings.Join(rows, "\n") + "\n") }
+	b.Load(b.Alice, ledgertest.CoinMoney([2]string{"2026-01-05 10:00:00", "-100.10"}, [2]string{"2026-01-05 10:00:00", "-100.20"}))
 	b.Load(b.Alice, file(buy("0,10"), buy("0,20")))
 	ledgertest.Want(t, ledgertest.Decisions(b.PreviewFile(b.Alice, file(buy("0,20"), buy("0,10")))), "known", "known")
 }

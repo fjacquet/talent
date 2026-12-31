@@ -1,6 +1,7 @@
 package imports_test
 
 import (
+	"strings"
 	"testing"
 	"uuid"
 
@@ -54,5 +55,103 @@ func TestFrenchPocketIsNoExpense(t *testing.T) {
 		"Transfer,Savings,2026-01-06 11:00:00,2026-01-06 11:00:00,"+text+",1.00,0.00,CHF,COMPLETED,2.00"))
 	if r.Added != 4 || r.Uncategorised != 0 || r.Awaiting != 0 {
 		t.Fatalf("result = %+v", r)
+	}
+}
+
+func coins(rows ...string) []byte {
+	return []byte(ledgertest.CoinHead + strings.Join(rows, "\n") + "\n")
+}
+
+const (
+	feeWithin = `BTC,Achat,"1","99,00 CHF","100,00 CHF","1,00 CHF","5 janv. 2026, 10:00:00"`
+	feeOnTop  = `BTC,Achat,"1","100,00 CHF","100,00 CHF","1,00 CHF","6 janv. 2026, 10:00:00"`
+	coinSale  = `BTC,Vente,"1","50,00 CHF","50,00 CHF","1,00 CHF","7 janv. 2026, 10:00:00"`
+	coinGift  = `BTC,Récompense de staking,"0,5",,,,"8 janv. 2026, 10:00:00"`
+)
+
+func coinMoney() []byte {
+	return ledgertest.CoinMoney([2]string{"2026-01-05 10:00:00", "-100.00"}, [2]string{"2026-01-06 10:00:01", "-101.00"},
+		[2]string{"2026-01-07 10:00:00", "49.00"})
+}
+
+func awaiting(b ledgertest.Book, account uuid.UUID) (n int) {
+	for _, o := range b.OperationsOf(b.Alice, account) {
+		if o.Transfer != nil && o.Transfer.State == "awaiting" {
+			n++
+		}
+	}
+	return n
+}
+
+func TestCryptoPaidByTheBank(t *testing.T) {
+	b := investor(t)
+	pocket, r := loaded(b, coinMoney())
+	if r.Awaiting != 3 {
+		t.Fatalf("bank = %+v", r)
+	}
+	file := coins(feeWithin, feeOnTop, coinSale, coinGift)
+	p, r := b.Load(b.Alice, file)
+	ledgertest.Want(t, ledgertest.Decisions(p), "new:other_half", "new:other_half", "new:other_half", "new")
+	account := *p.Accounts[0].Account
+	if got := b.Balance(b.Alice, account); got != "0.00" || r.Awaiting != 0 || awaiting(b, pocket)+awaiting(b, account) != 0 {
+		t.Fatalf("balance %s, result %+v", got, r)
+	}
+	// What the bank took is what the coins cost, fees within: 201 for two, one of them sold.
+	list, err := b.Securities.Portfolio(ctx, b.Alice, &account)
+	b.Must(err)
+	if x := list.Positions[0]; x.Quantity != "1.5" || x.Cost == nil || x.Cost.String() != "100.50" {
+		t.Fatalf("position = %+v", x)
+	}
+	ledgertest.Want(t, ledgertest.Decisions(b.PreviewFile(b.Alice, file)), "known", "known", "known", "known")
+}
+
+func TestCryptoWaitsForItsBankLine(t *testing.T) {
+	b := investor(t)
+	file := coins(feeWithin, coinGift)
+	p, r := b.Load(b.Alice, file)
+	ledgertest.Want(t, ledgertest.Decisions(p), "ignored:no_bank_line", "new")
+	account := *p.Accounts[0].Account
+	if r.Added != 1 || b.OperationCount(b.Alice, account) != 0 {
+		t.Fatalf("result = %+v", r)
+	}
+	loaded(b, coinMoney())
+	p = b.Onto(b.Alice, b.PreviewFile(b.Alice, file), account)
+	ledgertest.Want(t, ledgertest.Decisions(p), "new:other_half", "known")
+	b.Commit(b.Alice, p)
+	wantHeld(t, held(b, account), "BTC", "1.5")
+	if got := b.Balance(b.Alice, account); got != "0.00" {
+		t.Fatalf("balance = %s", got)
+	}
+}
+
+func TestCryptoAddedWithoutItsBankLine(t *testing.T) {
+	b := investor(t)
+	p := b.MakeAccounts(b.Alice, b.PreviewFile(b.Alice, coins(feeOnTop)))
+	p = b.Choose(b.Alice, imports.RowChoice{Position: p.Rows[0].Position, Choice: imports.Choice{New: true}})
+	account := *p.Accounts[0].Account
+	if r := b.Commit(b.Alice, p); r.Added != 1 {
+		t.Fatalf("result = %+v", r)
+	}
+	if got := b.Balance(b.Alice, account); got != "-101.00" || b.OperationCount(b.Alice, account) != 1 {
+		t.Fatalf("balance = %s", got)
+	}
+}
+
+func TestUndoCryptoFreesTheBankLine(t *testing.T) {
+	b := investor(t)
+	pocket, _ := loaded(b, coinMoney())
+	account, r := loaded(b, coins(feeWithin))
+	if n := awaiting(b, pocket); n != 2 {
+		t.Fatalf("awaiting = %d", n)
+	}
+	b.Must(b.Imports.UndoImport(ctx, b.Alice, r.ID))
+	if n := awaiting(b, pocket); n != 3 || b.OperationCount(b.Alice, account) != 0 || len(held(b, account)) != 0 {
+		t.Fatalf("after the undo: %d awaiting", n)
+	}
+	p := b.Onto(b.Alice, b.PreviewFile(b.Alice, coins(feeWithin)), account)
+	ledgertest.Want(t, ledgertest.Decisions(p), "new:other_half")
+	b.Commit(b.Alice, p)
+	if n := awaiting(b, pocket); n != 2 {
+		t.Fatalf("again: %d awaiting", n)
 	}
 }

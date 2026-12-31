@@ -149,6 +149,7 @@ type importRow struct {
 	rule               *ImportRule  // the rule of the caller that files the row
 	short              *money.Money // what the books lack of a row known with another amount
 	owed               []owedCharge // charges of a movement to write by themselves
+	paid               *uuid.UUID   // of a trade of crypto: the side of the bank that paid it, or got its money
 }
 
 // transfers reports a row that the bank marks as one side of a transfer, with money to move.
@@ -1488,8 +1489,14 @@ func (s *Service) decide(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 		if err := s.positions(ctx, tx, d); err != nil {
 			return nil, err
 		}
+		if d.format == revolutCrypto {
+			paidByBank(d, list)
+		}
 		if err := s.apartFromTrades(ctx, tx, d, list); err != nil {
 			return nil, err
+		}
+		if d.format == revolutCrypto {
+			waitForBank(d)
 		}
 	}
 	d.addSpares()

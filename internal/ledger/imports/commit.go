@@ -349,6 +349,9 @@ func (s *Service) createRows(ctx context.Context, tx pgx.Tx, c *commitRun, creat
 			if o.Splits, err = s.movementLines(ctx, tx, r); err != nil {
 				return err
 			}
+			if transfer != nil {
+				c.ops = append(c.ops, moneyOf(r, *transfer, c.who, c.at))
+			}
 			if err := s.moveRow(ctx, tx, c, r, o); err != nil {
 				return err
 			}
@@ -367,6 +370,16 @@ func (s *Service) createRows(ctx context.Context, tx pgx.Tx, c *commitRun, creat
 		c.line(r, o.ID)
 	}
 	return nil
+}
+
+// moneyOf is the other side of the transfer of the bank that paid the trade of r, or got its money: the
+// account of the trade is left as it was. No line of a bank says it, so it has none.
+func moneyOf(r *importRow, transfer uuid.UUID, who store.Who, at time.Time) *entries.Operation {
+	o := newOperation(r, who, at, nil)
+	o.Amount = r.amount.Neg()
+	o.Splits = []entries.Split{{ID: uuid.NewV7(), Kind: "transfer", Amount: o.Amount, Transfer: &transfer}}
+	o.Status = o.Label()
+	return o
 }
 
 // moveRow writes the movement of a row of securities, for its operation if it has one.
@@ -406,6 +419,10 @@ func newOperation(r *importRow, who store.Who, at time.Time, payees map[*importR
 // halves of a pair in the file share a new one.
 func (s *Service) transferOf(ctx context.Context, tx pgx.Tx, c *commitRun, r *importRow) (transfer *uuid.UUID, err error) {
 	switch {
+	case r.paid != nil && !(r.saysNew() && r.reason == "other_half"):
+		if transfer, err = s.join(ctx, tx, c.seq, *r.paid, c.wrote); err != nil {
+			return nil, err
+		}
 	case r.choice != nil && r.choice.New:
 	case r.choice != nil && r.choice.Transfer != nil:
 		if transfer, err = s.join(ctx, tx, c.seq, *r.choice.Transfer, c.wrote); err != nil {

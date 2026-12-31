@@ -87,3 +87,93 @@ func TestInvestmentTransferAcrossCurrencies(t *testing.T) {
 		}
 	}
 }
+
+const paidAt = "2026-01-05T10:00:00"
+
+// coin is a new row of a file of crypto, as read: the fee of a buy on top of its value, that of a sale taken off.
+func coin(t *testing.T, kind, amount, moved, fee string) *importRow {
+	t.Helper()
+	return &importRow{account: uuid.NewV7(), amount: francs(t, amount, "CHF"), moved: francs(t, moved, "CHF"), fee: francs(t, fee, "CHF"),
+		decision: "new", fingerprint: "row:1:x", day: dayNumber(paidAt[:10]),
+		data: storedRow{Row: &statement.Row{OperatedOn: paidAt[:10], At: paidAt, Security: &statement.Movement{Kind: kind, Crypto: true}}}}
+}
+
+func paying(t *testing.T, amount, at string) *candidate {
+	t.Helper()
+	m := francs(t, amount, "CHF")
+	return &candidate{id: uuid.NewV7(), account: uuid.NewV7(), amount: *m, transferred: *m, awaiting: true, state: "posted", seconds: []string{at}}
+}
+
+// settle runs the two steps of a file of crypto over rows.
+func settle(rows []*importRow, list []*candidate) {
+	d := &importDraft{format: "revolut-crypto", rows: rows, editable: map[uuid.UUID]editableAccount{}}
+	paidByBank(d, list)
+	waitForBank(d)
+}
+
+func TestPaidByBank(t *testing.T) {
+	for name, x := range map[string]struct {
+		kind, amount, moved, fee string
+		bank, at                 string
+		want                     string // decision, reason, amount, moved, fee
+	}{
+		"fee within the value": {"buy", "-101", "-100", "1", "-100", paidAt, "new other_half -100.00 -99.00 1.00"},
+		"fee on top":           {"buy", "-101", "-100", "1", "-101", "2026-01-05T10:00:02", "new other_half -101.00 -100.00 1.00"},
+		"another amount":       {"buy", "-101", "-100", "1", "-90", paidAt, "check bank_amount -101.00 -100.00 1.00"},
+		"another moment":       {"buy", "-101", "-100", "1", "-101", "2026-01-05T10:00:03", "ignored no_bank_line -101.00 -100.00 1.00"},
+		"the other way":        {"buy", "-101", "-100", "1", "101", paidAt, "ignored no_bank_line -101.00 -100.00 1.00"},
+		"a sale":               {"sell", "49", "50", "1", "49", paidAt, "new other_half 49.00 50.00 1.00"},
+		"a sale, its value":    {"sell", "49", "50", "1", "50", paidAt, "check bank_amount 49.00 50.00 1.00"},
+		"a reward":             {"reward", "0", "0", "0", "-1", paidAt, "new  0.00 0.00 0.00"},
+	} {
+		r, c := coin(t, x.kind, x.amount, x.moved, x.fee), paying(t, x.bank, x.at)
+		settle([]*importRow{r}, []*candidate{c})
+		if got := r.decision + " " + r.reason + " " + r.amount.String() + " " + r.moved.String() + " " + r.fee.String(); got != x.want {
+			t.Errorf("%s: %s, want %s", name, got, x.want)
+		}
+		if joined := len(r.targets) == 1 && *r.targets[0].Operation == c.id; joined != (r.reason == "other_half") {
+			t.Errorf("%s: targets = %+v", name, r.targets)
+		}
+		if (r.spare != "") != (r.decision == "ignored") {
+			t.Errorf("%s: spare = %q", name, r.spare)
+		}
+	}
+}
+
+func TestPaidByBankTakesEachLineOnce(t *testing.T) {
+	a, b, c := coin(t, "buy", "-101", "-100", "1"), coin(t, "buy", "-101", "-100", "1"), coin(t, "buy", "-20", "-20", "0")
+	settle([]*importRow{a, b, c}, []*candidate{paying(t, "-20", paidAt), paying(t, "-101", paidAt)})
+	if a.reason != "other_half" || b.reason != "no_bank_line" || c.reason != "other_half" {
+		t.Fatalf("reasons = %q, %q, %q", a.reason, b.reason, c.reason)
+	}
+	// The line of the full amount first, whatever the order of the file.
+	within, onTop := coin(t, "buy", "-101", "-100", "1"), coin(t, "buy", "-100", "-99", "1")
+	settle([]*importRow{within, onTop}, []*candidate{paying(t, "-100", paidAt)})
+	if within.reason != "no_bank_line" || onTop.reason != "other_half" {
+		t.Fatalf("reasons = %q, %q", within.reason, onTop.reason)
+	}
+	// What may not be joined pays nothing.
+	r, broker, locked := coin(t, "buy", "-101", "-100", "1"), paying(t, "-101", paidAt), paying(t, "-101", paidAt)
+	locked.locked = true
+	d := &importDraft{format: "revolut-crypto", rows: []*importRow{r}, editable: map[uuid.UUID]editableAccount{broker.account: {invest: true}}}
+	paidByBank(d, []*candidate{broker, locked})
+	if r.reason != "" {
+		t.Fatalf("reason = %q", r.reason)
+	}
+}
+
+// A second reading of a trade whose fee was within its value finds it as it was written.
+func TestKnownBuyKeepsTheFeeOfTheBank(t *testing.T) {
+	for held, want := range map[string]string{"-100": "known", "-101": "known", "-90": "rejected"} {
+		r := coin(t, "buy", "-101", "-100", "1")
+		r.decision = "known"
+		d := &importDraft{format: "revolut-crypto", rows: []*importRow{r}}
+		if err := d.reconcile(func(uuid.UUID, string) money.Money { return *francs(t, held, "CHF") },
+			func(uuid.UUID, string) []string { return nil }); err != nil {
+			t.Fatal(err)
+		}
+		if r.decision != want {
+			t.Errorf("held %s: %s", held, r.decision)
+		}
+	}
+}
