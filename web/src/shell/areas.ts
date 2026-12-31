@@ -6,7 +6,7 @@ import { ChartColumn, Landmark, List, PiggyBank, Settings, TrendingUp, type Luci
 type AreaId = 'daily' | 'bank' | 'budget' | 'invest' | 'reports' | 'settings'
 
 /** The steps of « À faire ». */
-export type Step = 'import' | 'classify' | 'check' | 'confirm' | 'loan' | 'claim' | 'budget'
+export type Step = 'import' | 'classify' | 'tie' | 'check' | 'confirm' | 'loan' | 'claim' | 'budget'
 
 /** `also` are the addresses of its details. */
 type Screen = { to: string; label: string; also?: readonly string[] }
@@ -36,10 +36,11 @@ export const areas: readonly Area[] = [
       { to: '/import', label: 'import' },
       { to: '/bank/control', label: 'bankControl' },
       { to: '/bank/lines', label: 'bankLines' },
+      { to: '/bank/transfers', label: 'reconcile' },
       { to: '/settings/known-names', label: 'knownNames' },
     ],
     actions: [{ to: '/import', label: 'importStatement' }],
-    steps: ['import', 'check'],
+    steps: ['import', 'tie', 'check'],
   },
   {
     id: 'budget',

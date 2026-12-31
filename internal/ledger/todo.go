@@ -32,6 +32,8 @@ type Todo struct {
 	Loans []loans.LoanDue `json:"loans"`
 	// Claims are open and old, oldest first.
 	Claims []claims.Claim `json:"claims"`
+	// Transfers counts those whose two sides are there and may be tied.
+	Transfers int `json:"transfers"`
 }
 
 // ImportDue is an account whose latest bank line or imported movement, of the day Last, is old.
@@ -153,7 +155,11 @@ func (s *Service) Todo(ctx context.Context, who store.Who) (out Todo, err error)
 		if out.Loans, err = s.Loans.LoansDueTx(ctx, tx, ids, today); err != nil {
 			return err
 		}
-		out.Claims, err = s.Claims.LateTx(ctx, tx, ids, today)
+		if out.Claims, err = s.Claims.LateTx(ctx, tx, ids, today); err != nil {
+			return err
+		}
+		proposals, err := s.Reconcile.ProposalsTx(ctx, tx)
+		out.Transfers = len(proposals)
 		return err
 	})
 	if err != nil {

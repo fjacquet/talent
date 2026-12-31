@@ -5484,3 +5484,26 @@ label.position.pick {
     grid-area: 1 / 2 / span 2;
   }
 }
+
+/* The transfers to tie: a side under the other, its money on the right. */
+.reconcile {
+  display: grid;
+  gap: 0.5rem;
+}
+.reconcile-side {
+  display: flex;
+  flex: 1;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.reconcile-side small {
+  display: block;
+}
+.reconcile fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.reconcile .button {
+  justify-self: start;
+}

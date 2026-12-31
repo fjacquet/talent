@@ -22,4 +22,9 @@ GRANT SELECT, INSERT ON talent.transfer_refused TO talent_app;
 
 CREATE POLICY own ON talent.transfer_refused TO talent_app
   USING (space_id = nullif(current_setting('app.space_id', true), '')::uuid
-    AND user_id = nullif(current_setting('app.user_id', true), '')::uuid AND talent.is_member());
+    AND user_id = nullif(current_setting('app.user_id', true), '')::uuid AND talent.is_member())
+  WITH CHECK (space_id = nullif(current_setting('app.space_id', true), '')::uuid
+    AND user_id = nullif(current_setting('app.user_id', true), '')::uuid
+    -- Row-level security hides the operations that the person does not read.
+    AND 2 = (SELECT count(*) FROM talent.operation o WHERE o.space_id = transfer_refused.space_id AND o.id IN (one, two)
+      AND o.account_id IN (SELECT talent.accounts_at(3::smallint))));

@@ -21,7 +21,7 @@ export function TodoSteps({ only, title }: { only?: readonly Kind[]; title?: str
   const { todo, budgets, count } = useTodo()
   const here = useHere()
   if (!count || !books || !todo.data || !budgets.data) return null
-  const { imports, uncategorised, statements, lines, late, loans, claims } = todo.data
+  const { imports, uncategorised, statements, lines, late, loans, claims, transfers } = todo.data
   const over = overLines(budgets.data)
   const now = today()
   // The year is said when it is not this one.
@@ -49,6 +49,13 @@ export function TodoSteps({ only, title }: { only?: readonly Kind[]; title?: str
       <Step title={t('todoClassify')}>
         <Row button={t('todoClassify')} to={uncategorisedPath(uncategorised)}>
           <span>{t('todoUncategorised', { count: uncategorised.count })}</span>
+        </Row>
+      </Step>
+    ),
+    tie: transfers > 0 && (
+      <Step title={t('reconcile')}>
+        <Row button={t('todoSee')} to="/bank/transfers" about={t('reconcile')}>
+          <span>{t('todoTransfers', { count: transfers })}</span>
         </Row>
       </Step>
     ),

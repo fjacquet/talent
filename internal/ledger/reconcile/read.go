@@ -17,18 +17,23 @@ import (
 // Proposals lists the transfers that may be tied, among the open accounts that who may edit.
 func (s *Service) Proposals(ctx context.Context, who store.Who) (out []Proposal, err error) {
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
-		list, err := sidesTx(ctx, tx, nil)
-		if err != nil {
-			return err
-		}
-		refused, err := refusedTx(ctx, tx)
-		if err != nil {
-			return err
-		}
-		out = propose(list, refused)
-		return nil
+		out, err = s.ProposalsTx(ctx, tx)
+		return err
 	})
 	return out, err
+}
+
+// ProposalsTx is Proposals in a transaction. It checks no right: the reading keeps to what the caller edits.
+func (s *Service) ProposalsTx(ctx context.Context, tx pgx.Tx) ([]Proposal, error) {
+	list, err := sidesTx(ctx, tx, nil)
+	if err != nil {
+		return nil, err
+	}
+	refused, err := refusedTx(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	return propose(list, refused), nil
 }
 
 // sidesTx reads the operations that may be a side: those that await the other, and the plain ones of one line.
