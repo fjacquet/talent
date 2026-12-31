@@ -2407,7 +2407,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Put several known names or words under one category, or forget them when it is null. All or none: a label that is not there refuses the whole */
+        /** Put several known names or words under one category, or forget them when it is null. All or none: a label that is not there refuses the whole. With past, the operations done of the payees of those names that are still in the category each said, and that the person may edit, follow: one action, undone as one, the names apart */
         post: {
             parameters: {
                 query?: never;
@@ -2429,6 +2429,8 @@ export interface paths {
                         }[];
                         /** Format: uuid */
                         category_id: string | null;
+                        /** @description Only with a category */
+                        past?: boolean;
                     };
                 };
             };
@@ -2440,7 +2442,10 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
+                            /** @description Names */
                             changed: number;
+                            /** @description Operations filed again */
+                            operations: number;
                         };
                     };
                 };

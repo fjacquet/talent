@@ -73,29 +73,78 @@ func (s *Service) Settle(ctx context.Context, who store.Who, list []Decision) (c
 			if err := names.SetKnownTx(ctx, tx, names.KnownLabel{Kind: "name", Sense: d.Sense, Label: g.name, Category: c.ID}); err != nil {
 				return err
 			}
-			if err := names.ForgetOnceTx(ctx, tx, names.OncePair{Sense: d.Sense, Label: base.LabelKey(g.name), Category: c.ID}); err != nil {
-				return err
-			}
-			if !d.Past || *old == c.ID {
+			if !d.Past {
 				continue
 			}
-			var ids []uuid.UUID
-			for _, l := range g.lines {
-				if l.editable && l.category != nil && *l.category == *old {
-					ids = append(ids, l.id)
-				}
-			}
-			if len(ids) == 0 {
-				continue
-			}
-			if err := s.entries.RefileTx(ctx, tx, seq, ids, c); err != nil {
+			n, err := s.refileTx(ctx, tx, seq, g, *old, c)
+			if err != nil {
 				return err
 			}
-			changed += len(ids)
+			changed += n
 		}
 		return nil
 	})
 	return changed, err
+}
+
+// refileTx puts under to the operations of g that the caller may edit and that are still in old, and counts them.
+func (s *Service) refileTx(ctx context.Context, tx pgx.Tx, seq int64, g *group, old uuid.UUID, to names.Category) (int, error) {
+	var ids []uuid.UUID
+	for _, l := range g.lines {
+		if old != to.ID && l.editable && l.category != nil && *l.category == old {
+			ids = append(ids, l.id)
+		}
+	}
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	return len(ids), s.entries.RefileTx(ctx, tx, seq, ids, to)
+}
+
+// SetNames changes many known labels at once, or forgets them without a category, and counts them. With past,
+// the operations of the payees of those names that are still where each name said follow, as with Settle: one
+// action, undone as one, the names apart. Words only change.
+func (s *Service) SetNames(ctx context.Context, who store.Who, list []names.KnownLabel, category *uuid.UUID, past bool) (changed, operations int, err error) {
+	if past && category == nil {
+		return 0, 0, base.Invalid("past")
+	}
+	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
+		operations = 0
+		var b books
+		if past {
+			// What the names say is read before they change.
+			if b, err = s.loadTx(ctx, tx); err != nil {
+				return err
+			}
+		}
+		if changed, err = names.SetKnownLabelsTx(ctx, tx, list, category); err != nil || !past {
+			return err
+		}
+		to, err := names.CategoryTx(ctx, tx, *category)
+		if err != nil {
+			return err
+		}
+		done := map[*group]bool{}
+		for _, l := range list {
+			g := b.groups[groupKey{l.Sense, base.LabelKey(l.Label)}]
+			old := b.known.Exact(l.Sense, l.Label)
+			// A category of the other sense files nothing, as when settling.
+			if l.Kind != "name" || g == nil || done[g] || old == nil || to.Sense != l.Sense && to.Sense != "both" {
+				continue
+			}
+			done[g] = true
+			n, err := s.refileTx(ctx, tx, seq, g, *old, to)
+			if err != nil {
+				return err
+			}
+			operations += n
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, 0, err
+	}
+	return changed, operations, nil
 }
 
 // AddMissing adds to the list the names that it lacks, and counts them.

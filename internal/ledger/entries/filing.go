@@ -22,8 +22,8 @@ func oneLine(o *Operation) bool { return len(o.Splits) == 1 && o.Splits[0].Kind 
 // that category were said to be for once.
 type filing func(o *Operation, refile bool) (*names.Category, error)
 
-// filingByNames reads what decides for the operations of ids. The names are asked the bank's text of an
-// operation, then its payee.
+// filingByNames reads what decides for the operations of ids. A known name of the payee wins over one of the
+// bank's text; the rest is asked the bank's text of an operation, then its payee.
 func filingByNames(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) (filing, error) {
 	known, err := names.LoadKnownTx(ctx, tx)
 	if err != nil {
@@ -63,7 +63,10 @@ func filingByNames(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) (filing, err
 		if o.Amount.Amount.Sign() > 0 {
 			sense = "income"
 		}
-		to := known.Guess(sense, append(texts[o.ID], o.Payee)...)
+		to := known.Exact(sense, append([]string{o.Payee}, texts[o.ID]...)...)
+		if to == nil {
+			to = known.Guess(sense, append(texts[o.ID], o.Payee)...)
+		}
 		if to == nil {
 			return nil, nil
 		}

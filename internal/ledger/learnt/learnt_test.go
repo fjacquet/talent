@@ -301,3 +301,32 @@ func TestSettleStale(t *testing.T) {
 		t.Fatal("a refusal changed something")
 	}
 }
+
+// Names changed at once take along the past operations that are still where each said: nothing is left to
+// settle, and one Undo takes the operations back. Words only change.
+func TestSetNamesWithThePast(t *testing.T) {
+	s := newSetup(t)
+	baker := s.spend(s.Joint, "2026-01-01", "Bakery", &s.Food)
+	word := names.KnownLabel{Kind: "word", Sense: "both", Label: "crumbs", Category: s.Food}
+	s.Must(s.Names.SetKnownLabel(ctx, s.Alice, word))
+	list := []names.KnownLabel{{Kind: "name", Sense: "expense", Label: "shop"}, {Kind: "name", Sense: "expense", Label: "Bakery"}, word}
+
+	_, _, err := s.Learnt.SetNames(ctx, s.Bruno, list, nil, true)
+	ledgertest.Code(t, err, "invalid_request")
+	changed, operations, err := s.Learnt.SetNames(ctx, s.Bruno, list, &s.Fees, true)
+	s.Must(err)
+	// Shop: the two of the shared account still under Food; the private one is not Bruno's.
+	if changed != 3 || operations != 3 || s.category(s.old) != s.Fees || s.category(baker) != s.Fees || s.category(s.private) != s.Food {
+		t.Fatalf("%d names, %d operations", changed, operations)
+	}
+	if doubts, _ := s.read(s.Bruno); len(doubts) != 0 {
+		t.Fatalf("%+v", doubts)
+	}
+	preview, err := s.NextUndo(ctx, s.Bruno)
+	s.Must(err)
+	_, err = s.Undo(ctx, s.Bruno, preview.ActionRef)
+	s.Must(err)
+	if s.category(s.old) != s.Food || s.category(baker) != s.Food {
+		t.Fatal("undo takes the operations back")
+	}
+}

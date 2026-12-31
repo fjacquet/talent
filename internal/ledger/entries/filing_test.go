@@ -99,3 +99,25 @@ func TestPreviewSaysWhatFilingByNamesDoes(t *testing.T) {
 		t.Fatal("refile without the names")
 	}
 }
+
+// The name of the payee is asked before the text of the bank.
+func TestFilingAsksThePayeeFirst(t *testing.T) {
+	b := ledgertest.New(t)
+	b.Exec(b.Alice, "UPDATE account_private SET iban = $2 WHERE account_id = $1", b.Joint, ledgertest.IbanJoint)
+	b.Load(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 100_000, 1, 31, []ledgertest.BankEntry{{Day: 5, Cents: -1200, Ref: "R1", Info: "Bank Text"}}))
+	var id uuid.UUID
+	b.Must(b.DB.Super.QueryRow(ctx, "SELECT operation_id FROM talent.allocation").Scan(&id))
+	o := b.Get(b.Alice, id)
+	payee, line := "Settled", o.Splits[0]
+	b.Patch(b.Alice, id, o.Version, entries.OperationPatch{Payee: &payee,
+		Splits: []entries.SplitInput{{Amount: line.Amount}}})
+	b.Exec(b.Alice, "DELETE FROM known_label")
+	for name, category := range map[string]uuid.UUID{"Bank Text": b.Food, "Settled": b.Fees} {
+		b.Must(b.Names.SetKnownLabel(ctx, b.Alice, names.KnownLabel{Kind: "name", Sense: "expense", Label: name, Category: category}))
+	}
+	_, err := b.Entries.FileOperations(ctx, b.Alice, entries.Filings{Operations: []uuid.UUID{id}, Known: true})
+	b.Must(err)
+	if c := b.Get(b.Alice, id).Splits[0].Category; c == nil || *c != b.Fees {
+		t.Fatalf("filed under %v", c)
+	}
+}

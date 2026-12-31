@@ -230,7 +230,8 @@ type KnownLabel struct {
 func (l KnownLabel) key() (knownKey, error) {
 	key := knownKey{l.Kind, l.Sense, base.LabelKey(l.Label)}
 	switch n := utf8.RuneCountInString(key.label); {
-	case !base.Searchable(l.Label) || n == 0 || n > base.MaxLabel || utf8.RuneCountInString(l.Label) > maxWritten:
+	// Not base.Searchable: a file may hold a name longer than what is searched for.
+	case !utf8.ValidString(l.Label) || strings.ContainsRune(l.Label, 0) || n == 0 || n > base.MaxLabel || utf8.RuneCountInString(l.Label) > maxWritten:
 		return key, base.Invalid("label")
 	case l.Kind == "name" && (l.Sense == "expense" || l.Sense == "income"), l.Kind == "word" && l.Sense == "both":
 		return key, nil
@@ -288,7 +289,11 @@ func SetKnownTx(ctx context.Context, tx pgx.Tx, l KnownLabel) error {
 	}
 	_, err = tx.Exec(ctx, insertKnown+"UPDATE SET written = excluded.written, category_id = excluded.category_id",
 		key.kind, key.sense, key.label, strings.TrimSpace(l.Label), l.Category)
-	return err
+	if err != nil {
+		return err
+	}
+	// What the name now says is not "just this once".
+	return ForgetOnceTx(ctx, tx, OncePair{key.sense, key.label, l.Category})
 }
 
 // DeleteKnownLabel forgets a label; one that is not there is no error.
@@ -307,9 +312,9 @@ func (s *Service) DeleteKnownLabel(ctx context.Context, who store.Who, l KnownLa
 	})
 }
 
-// SetKnownLabels puts all the labels of list under category, or forgets them without one, and counts them. All
-// or none: a label that is not there refuses the whole. The category of each label of list is not read.
-func (s *Service) SetKnownLabels(ctx context.Context, who store.Who, list []KnownLabel, category *uuid.UUID) (changed int, err error) {
+// SetKnownLabelsTx puts all the labels of list under category, or forgets them without one, and counts them.
+// All or none: a label that is not there refuses the whole. The category of each label of list is not read.
+func SetKnownLabelsTx(ctx context.Context, tx pgx.Tx, list []KnownLabel, category *uuid.UUID) (changed int, err error) {
 	if len(list) == 0 || len(list) > maxKnown {
 		return 0, base.Invalid("labels")
 	}
@@ -332,30 +337,24 @@ func (s *Service) SetKnownLabels(ctx context.Context, who store.Who, list []Know
 	}
 	const these = " unnest($1::text[], $2::text[], $3::text[]) AS x(k, s, l) "
 	const match = " WHERE n.space_id = " + base.CurSpace + " AND n.kind = x.k AND n.sense = x.s AND n.label = x.l"
-	err = s.db.Write(ctx, who, func(tx pgx.Tx, _ int64) error {
-		sql, args := "DELETE FROM known_label n USING"+these+match, []any{kinds, senses, labels}
-		if category != nil {
-			if _, err := CategoryTx(ctx, tx, *category); err != nil {
-				return err
-			}
-			sql, args = "UPDATE known_label n SET category_id = $4 FROM"+these+match, append(args, *category)
+	sql, args := "DELETE FROM known_label n USING"+these+match, []any{kinds, senses, labels}
+	if category != nil {
+		if _, err := CategoryTx(ctx, tx, *category); err != nil {
+			return 0, err
 		}
-		tag, err := tx.Exec(ctx, sql, args...)
-		if err != nil {
-			return err
-		}
-		if changed = int(tag.RowsAffected()); changed != len(seen) {
-			return terms.ErrNotFound
-		}
-		if category == nil {
-			return forgetNamesOnceTx(ctx, tx, senses, labels)
-		}
-		return ForgetOnceTx(ctx, tx, pairs...)
-	})
+		sql, args = "UPDATE known_label n SET category_id = $4 FROM"+these+match, append(args, *category)
+	}
+	tag, err := tx.Exec(ctx, sql, args...)
 	if err != nil {
 		return 0, err
 	}
-	return changed, nil
+	if changed = int(tag.RowsAffected()); changed != len(seen) {
+		return 0, terms.ErrNotFound
+	}
+	if category == nil {
+		return changed, forgetNamesOnceTx(ctx, tx, senses, labels)
+	}
+	return changed, ForgetOnceTx(ctx, tx, pairs...)
 }
 
 // ExportKnown writes one of the files again, in the format that camt-csv and ImportKnown read.

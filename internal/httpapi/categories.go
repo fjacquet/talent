@@ -149,6 +149,7 @@ func (a *api) setKnownLabels(w http.ResponseWriter, r *http.Request) {
 			Label string `json:"label"`
 		} `json:"labels"`
 		Category jsontext.Value `json:"category_id"`
+		Past     bool           `json:"past"`
 	}
 	if !decode(w, r, &body) {
 		return
@@ -163,8 +164,8 @@ func (a *api) setKnownLabels(w http.ResponseWriter, r *http.Request) {
 	for i, l := range body.Labels {
 		list[i] = names.KnownLabel{Kind: l.Kind, Sense: l.Sense, Label: l.Label}
 	}
-	changed, err := a.ledger.Names.SetKnownLabels(r.Context(), membership(r).who, list, category)
-	a.reply(w, http.StatusOK, map[string]any{"changed": changed}, err)
+	changed, operations, err := a.ledger.Learnt.SetNames(r.Context(), membership(r).who, list, category, body.Past)
+	a.reply(w, http.StatusOK, map[string]any{"changed": changed, "operations": operations}, err)
 }
 
 func (a *api) exportKnown(w http.ResponseWriter, r *http.Request) {
