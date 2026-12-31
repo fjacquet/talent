@@ -46,6 +46,8 @@ The design documents are in French, in `private/docs/`. That folder is ignored b
 2. `private/docs/spec/decisions-conception.md` (D01 to D40), then `specification-fonctionnelle-v2.md` and `architecture-technique.md`. The numbered acceptance tests come from the functional spec (1 to 25) and `revue-conception.md` (26 to 35).
 3. `private/docs/superpowers/plans/`: execution plan per milestone, with interfaces and test names. Check it to know what is built and what is only designed.
 
+`docs/conception/` holds the public version of the ledger, state, allocation and access rules, checked against the code: it wins over the private page of the same name. Change it in the same pull request as a rule it states.
+
 `docs/adr/` holds the public decision records (ADR-001 onwards, in French): add one for a choice that a later reader would question.
 
 `private/docs/init/` is the superseded first specification: do not read or cite it.
