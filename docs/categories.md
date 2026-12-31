@@ -85,6 +85,10 @@ Pour proposer une catégorie, Talent regarde dans cet ordre :
 
 À l'import d'un CSV qui a une colonne de catégorie, une catégorie du même nom passe avant tout.
 
+Des noms ajoutés après un import ne changent pas ce qui est déjà là. Pour les appliquer : **Au quotidien > Opérations**,
+**Sélectionner**, cochez, puis **Catégorie** et **Selon les noms connus**. Seules les opérations sans catégorie changent, et un seul
+**Défaire** les reprend toutes.
+
 Vous pouvez toujours choisir une autre catégorie. Ni une saisie ni un import de relevé n'ajoutent rien à
 cette liste : toute la famille la voit, et un nom pourrait révéler un compte privé.
 

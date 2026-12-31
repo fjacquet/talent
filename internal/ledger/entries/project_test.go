@@ -8,6 +8,7 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/budgets"
 	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/reports"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
@@ -140,6 +141,38 @@ func TestFileOperations(t *testing.T) {
 	}
 	// Several lines go into a project whole.
 	file(b, b.Alice, entries.Filings{Operations: []uuid.UUID{lines.ID}, Project: entries.Set(&works)})
+}
+
+// What was imported before the names were known gets its category from them; what has one keeps it.
+func TestFileByKnownNames(t *testing.T) {
+	b := ledgertest.New(t)
+	_, err := b.Names.ImportKnown(ctx, b.Alice, names.KnownFiles{Debtors: "Burger House: Fees"})
+	b.Must(err)
+	spend := func(payee, amount string, category *uuid.UUID) entries.Operation {
+		in := b.Spend(b.Joint, amount)
+		in.Payee, in.Splits[0].Category = payee, category
+		return b.Create(b.Alice, in)
+	}
+	known, unknown, filed := spend("Burger House", "-1.00", nil), spend("Nobody Knows", "-2.00", nil), spend("Burger House", "-3.00", &b.Food)
+	split := b.Spend(b.Joint, "-5.00")
+	split.Splits = []entries.SplitInput{{Amount: ledgertest.Amount("CHF", "-2.00")}, {Category: &b.Fees, Amount: ledgertest.Amount("CHF", "-3.00")}}
+	several := b.Create(b.Alice, split)
+	f := entries.Filings{Operations: []uuid.UUID{known.ID, unknown.ID, filed.ID, several.ID}, Known: true}
+	if n := file(b, b.Alice, f); n != 1 {
+		t.Fatalf("changed %d", n)
+	}
+	of := func(o entries.Operation) *uuid.UUID { return b.Get(b.Alice, o.ID).Splits[0].Category }
+	if c := of(known); c == nil || *c != b.Fees || of(unknown) != nil || *of(filed) != b.Food || of(several) != nil {
+		t.Fatalf("categories = %v, %v, %v, %v", c, of(unknown), of(filed), of(several))
+	}
+	b.MustUndo(b.Alice)
+	if of(known) != nil {
+		t.Fatal("not undone")
+	}
+	f.Category = entries.Set(&b.Fees)
+	if _, err := b.Entries.FileOperations(ctx, b.Alice, f); err == nil {
+		t.Fatal("two things set at once")
+	}
 }
 
 func TestProjectRefusals(t *testing.T) {

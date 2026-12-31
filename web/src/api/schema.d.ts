@@ -2708,7 +2708,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Set the category or the project of several operations in one action, undone as one. All or none; an operation of several lines has no single category to set, and a transfer no project */
+        /** Set the category or the project of several operations in one action, undone as one. All or none; an operation of several lines has no single category to set, and a transfer no project. With known_names, each one without a category gets that of the known names, and the others stay */
         post: {
             parameters: {
                 query?: never;
@@ -2724,9 +2724,10 @@ export interface paths {
                         operation_ids: string[];
                         /**
                          * Format: uuid
-                         * @description Either this or project_id; null takes it off
+                         * @description One of this, project_id and known_names; null takes it off
                          */
                         category_id?: string | null;
+                        known_names?: boolean;
                         /** Format: uuid */
                         project_id?: string | null;
                     };

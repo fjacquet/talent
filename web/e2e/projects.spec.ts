@@ -80,6 +80,21 @@ test('all that a filter shows gets a category at once, and one undo takes it bac
   await expect.poll(filed).toEqual([])
 })
 
+test('names known since the import file what has no category yet', async ({ page, server, authenticator: _ }) => {
+  const { space, c } = await books(page, server)
+  await call(page, 'PUT', `/spaces/${space}/known-labels`, { kind: 'name', sense: 'expense', label: 'Carrelage', category_id: c['Logement'] })
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await toScreen(page, '/operations')
+  await button(page, 'Sélectionner').click()
+  await box(page, 'Carrelage').check()
+  await bar(page).getByRole('button', { name: 'Catégorie' }).click()
+  await page.getByRole('dialog').getByLabel('Catégorie').selectOption({ label: 'Selon les noms connus' })
+  await accessible(page, 'noms connus')
+  await page.getByRole('dialog').getByRole('button', { name: 'Enregistrer' }).click()
+  await expect(page.getByText('1 opération changée.')).toBeVisible()
+  expect((await entered(page, space)).filter((o) => o.splits[0].category_id === c['Logement']).map((o) => o.payee)).toEqual(['Carrelage'])
+})
+
 test('ticked expenses become transfers to another account, and one undo takes them back', async ({ page, server, authenticator: _ }) => {
   const { space } = await books(page, server)
   await account(page, space, 'Pilier', 'CHF', '0')
