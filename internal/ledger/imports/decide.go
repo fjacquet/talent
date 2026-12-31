@@ -1244,7 +1244,7 @@ func (d *importDraft) atMoment(r *importRow, at map[string][]*candidate) (out []
 		return nil
 	}
 	opposite := r.moved.Neg()
-	for _, second := range around(r.data.Row.At) {
+	for _, second := range entries.Around(r.data.Row.At) {
 		for _, c := range at[second] {
 			if d.editable[c.account].invest != d.editable[r.account].invest && !slices.Contains(out, c) &&
 				c.transferred.Amount.Sign() == opposite.Amount.Sign() &&
