@@ -16,7 +16,7 @@ export type Reason = components['schemas']['ImportReason']
 
 /** Something to look at before writing: a batch stops there. */
 export const needsLooking = (p: Preview) =>
-  !!(p.accounts?.some((a) => !a.account_id || a.unsure) || p.positions?.length || p.counts?.check || p.counts?.rejected || p.edge_day || p.unlinked)
+  !!(p.accounts?.some((a) => !a.account_id || a.unsure) || p.positions?.length || p.counts?.check || p.counts?.rejected || p.edge_day || p.unlinked || p.waiting)
 
 /** Oldest first, by name when two begin the same day. One with no period goes first: it says why at once. */
 export const byPeriod = <T extends { name: string; from?: string }>(files: T[]) =>
@@ -178,6 +178,8 @@ export const reasonKeys: Record<components['schemas']['ImportReason'], string> =
   above_header: 'importRejected_above_header',
   edge_day: 'importDoubt_edge_day',
   unlinked: 'importDoubt_unlinked',
+  no_bank_line: 'importDoubt_no_bank_line',
+  bank_amount: 'importAskBank',
   investment: 'importRejected_investment',
   amount: 'importRejected_amount',
   date: 'importRejected_date',
@@ -198,8 +200,8 @@ export const reasonKeys: Record<components['schemas']['ImportReason'], string> =
   kind: 'importRejected_kind',
 }
 
-/** A row held already that may be another movement. */
-export const doubtful = (r: Row) => r.reason === 'edge_day' || r.reason === 'unlinked'
+/** A row left out on a doubt, that may be added all the same. */
+export const doubtful = (r: Row) => r.reason === 'edge_day' || r.reason === 'unlinked' || r.reason === 'no_bank_line'
 
 /** The rows with those of an answer in their place. A row whose own answer is still on its way keeps what was given. */
 export function patched(rows: Row[], changed: Row[], waiting: Set<number>): Row[] {

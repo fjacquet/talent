@@ -61,6 +61,27 @@ Dans l'aperçu, **Changer** permet de prendre un autre compte, ou d'en créer un
 lui-même le compte. Après l'annulation d'un import, un tel fichier redemande son compte : vérifiez s'il
 existe déjà avant d'en créer un.
 
+## Revolut : un seul IBAN, plusieurs comptes
+
+Revolut donne un IBAN, mais tient un solde par poche et par devise. Talent fait donc **un compte par poche et par
+devise** : par exemple courant CHF, courant EUR et épargne CHF. Les titres et la crypto ont leurs propres comptes. Il n'y a
+rien à créer d'avance : l'aperçu propose chaque compte, une nouvelle devise comprise. Rangez-les ensuite dans un même
+groupe, et donnez un autre nom à l'épargne, proposée sous le même nom que le courant.
+
+Exportez les trois fichiers (comptes, titres, crypto) jusqu'au même jour, et importez **les comptes d'abord**.
+
+- Un change, un virement vers une poche ou un versement vers les titres se relient à leur **heure**, même entre deux
+  devises.
+- Un achat ou une vente de crypto est payé par une poche. Talent le relie à cette ligne : le compte de crypto garde un solde
+  à zéro, et le débit de la banque dit si les frais étaient compris dans la valeur.
+- Sans cette ligne, l'achat ou la vente n'est pas ajouté et l'aperçu le dit. Importez le relevé des comptes qui manque,
+  puis redonnez le même fichier de crypto. De même si la banque dit un autre montant : Talent le montre et demande. **L'ajouter quand même** l'écrit seul : son argent manquera au compte de crypto.
+- Les mises et retraits de staking ne changent pas ce que vous détenez : ils sont montrés et ne sont pas écrits.
+
+Talent cherche l'autre côté d'un virement **pendant un import**, parmi ce qui est déjà là. L'ordre des fichiers ne compte
+donc pas, sauf pour la crypto. Deux côtés déjà importés sans être reliés ne sont pas recherchés après coup : annulez l'un
+des deux imports, puis refaites-le. Il en va de même pour les fichiers Revolut importés avant la version 0.21.
+
 ## Titres et crypto
 
 Talent reconnaît à leurs titres de colonnes les exports de Selma (en anglais ou en français), de Revolut

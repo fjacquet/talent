@@ -310,6 +310,14 @@ func (s *Service) linkRows(ctx context.Context, tx pgx.Tx, c *commitRun, linking
 			return err
 		}
 		c.line(r, cur.ID)
+		// A trade typed by hand: the bank paid it all the same.
+		if r.joinsBank() {
+			transfer, err := s.join(ctx, tx, c.seq, *r.paid, c.wrote)
+			if err != nil {
+				return err
+			}
+			c.ops = append(c.ops, moneyOf(r, *transfer, c.who, c.at))
+		}
 		if other != nil && other.State == "planned" && !linked[other.ID] {
 			both := *other
 			both.Version++
@@ -348,6 +356,9 @@ func (s *Service) createRows(ctx context.Context, tx pgx.Tx, c *commitRun, creat
 		if r.movement() != nil {
 			if o.Splits, err = s.movementLines(ctx, tx, r); err != nil {
 				return err
+			}
+			if transfer != nil {
+				c.ops = append(c.ops, moneyOf(r, *transfer, c.who, c.at))
 			}
 			if err := s.moveRow(ctx, tx, c, r, o); err != nil {
 				return err
@@ -406,6 +417,10 @@ func newOperation(r *importRow, who store.Who, at time.Time, payees map[*importR
 // halves of a pair in the file share a new one.
 func (s *Service) transferOf(ctx context.Context, tx pgx.Tx, c *commitRun, r *importRow) (transfer *uuid.UUID, err error) {
 	switch {
+	case r.joinsBank():
+		if transfer, err = s.join(ctx, tx, c.seq, *r.paid, c.wrote); err != nil {
+			return nil, err
+		}
 	case r.choice != nil && r.choice.New:
 	case r.choice != nil && r.choice.Transfer != nil:
 		if transfer, err = s.join(ctx, tx, c.seq, *r.choice.Transfer, c.wrote); err != nil {

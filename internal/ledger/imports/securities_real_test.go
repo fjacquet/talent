@@ -8,15 +8,17 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/fjacquet/talent/internal/invest"
 	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 	"github.com/fjacquet/talent/internal/ledger/securities"
 	"github.com/fjacquet/talent/statement"
+	"github.com/jackc/pgx/v5"
 )
 
-// The files of securities under the folders of STATEMENT_REAL go into one family, the oldest first:
+// The files of securities, and the accounts of Revolut that paid them, under the folders of STATEMENT_REAL go into one family, the oldest first:
 // counts only are printed, never a name or an amount.
 //
 //	STATEMENT_REAL=/some/folder go test -run TestRealSecuritiesImport -v ./internal/ledger/imports
@@ -40,7 +42,7 @@ func TestRealSecuritiesImport(t *testing.T) {
 				return nil
 			}
 			format, ok := statement.Detect(data[:min(len(data), 4096)])
-			if !ok || format != "selma" && !strings.HasPrefix(format, "revolut-") {
+			if !ok || format != "selma" && !strings.HasPrefix(format, "revolut") {
 				return nil
 			}
 			res, err := statement.Parse(ctx, format, strings.NewReader(string(data)), nil)
@@ -61,7 +63,7 @@ func TestRealSecuritiesImport(t *testing.T) {
 	}
 	slices.SortStableFunc(files, func(a, b source) int { return strings.Compare(a.from, b.from) })
 
-	b := ledgertest.New(t)
+	b := ledgertest.New(t).At(time.Now().UTC().Format(time.RFC3339))
 	counts := map[string]map[string]int{}
 	add := func(format, key string, n int) {
 		if counts[format] == nil {
@@ -84,6 +86,9 @@ func TestRealSecuritiesImport(t *testing.T) {
 				if row.Decision == "rejected" {
 					add(f.format, who+"rejected "+row.Reason, 1)
 				}
+				if row.Decision == "ignored" {
+					add(f.format, who+"ignored "+row.Reason, 1)
+				}
 			}
 			if len(answers) > 0 {
 				p = b.Choose(b.David, answers...)
@@ -92,6 +97,8 @@ func TestRealSecuritiesImport(t *testing.T) {
 			b.Must(err)
 			add(f.format, who+"added", r.Added)
 			add(f.format, who+"known", r.Known)
+			add(f.format, who+"awaiting", r.Awaiting)
+			add(f.format, who+"uncategorised", r.Uncategorised)
 		}
 	}
 	check("")
@@ -101,6 +108,19 @@ func TestRealSecuritiesImport(t *testing.T) {
 	all := func(sql string) int { return b.RowCount(sql) }
 	t.Logf("securities: positions %d, traded %d", all("SELECT count(*) FROM talent.holding WHERE isin IS NOT NULL"),
 		all("SELECT count(DISTINCT holding_id) FROM talent.trade t JOIN talent.holding h ON h.id = t.holding_id WHERE h.isin IS NOT NULL AND t.kind IN ('buy', 'sell')"))
+	rows, err := b.DB.Super.Query(ctx, `SELECT a.type || ' ' || a.currency || ' ' || coalesce(left(l.text, 24), 'no line'), count(*)
+		FROM talent.split s JOIN talent.operation o ON (o.space_id, o.id) = (s.space_id, s.operation_id)
+		JOIN talent.account a ON (a.space_id, a.id) = (o.space_id, o.account_id)
+		LEFT JOIN talent.allocation x ON (x.space_id, x.operation_id) = (o.space_id, o.id)
+		LEFT JOIN talent.bank_line l ON (l.space_id, l.id) = (x.space_id, x.line_id)
+		WHERE s.kind = 'transfer' AND (SELECT count(*) FROM talent.split y WHERE y.transfer_id = s.transfer_id) = 1
+		  AND (l.text IS NULL OR l.text ~ 'Pocket|Digital Assets|investissement|CASH')
+		GROUP BY 1 ORDER BY 1`)
+	b.Must(err)
+	var kind string
+	var n int
+	_, err = pgx.ForEachRow(rows, []any{&kind, &n}, func() error { t.Logf("lone sides: %s: %d", kind, n); return nil })
+	b.Must(err)
 	accounts := b.AccountList(b.David)
 	for _, account := range accounts.Accounts {
 		if account.Type != "invest" {
@@ -134,7 +154,7 @@ func TestRealSecuritiesImport(t *testing.T) {
 			}
 			counted++
 		}
-		t.Logf("an account: positions %d, held %d, sold entirely %d, days negative %d, cash below zero %v", counted, held, sold,
-			negative, strings.HasPrefix(account.Balance.String(), "-"))
+		t.Logf("an account: positions %d, held %d, sold entirely %d, days negative %d, cash below zero %v, zero %v", counted, held, sold,
+			negative, strings.HasPrefix(account.Balance.String(), "-"), account.Balance.IsZero())
 	}
 }

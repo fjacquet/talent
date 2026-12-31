@@ -466,7 +466,7 @@ function Rest({ preview, books, onChoice }: { preview: Preview; books: Books; on
       <div className="section-head">
         <h2 id="rest-title">{t('importRest')}</h2>
         <select aria-label={t('importShow')} value={kind} onChange={(event) => setKind(event.target.value as typeof kind)}>
-          {shown.filter((k) => k !== 'doubt' || kind === 'doubt' || preview.edge_day || preview.unlinked).map((k) => (
+          {shown.filter((k) => k !== 'doubt' || kind === 'doubt' || preview.edge_day || preview.unlinked || preview.waiting).map((k) => (
             <option key={k} value={k}>
               {t(`importShow_${k}`)}
             </option>
@@ -477,6 +477,7 @@ function Rest({ preview, books, onChoice }: { preview: Preview; books: Books; on
         [
           ['importEdgeDay', preview.edge_day],
           ['importUnlinked', preview.unlinked],
+          ['importWaiting', preview.waiting],
         ] as const
       ).map(
         ([key, count]) =>

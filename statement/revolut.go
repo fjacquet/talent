@@ -31,7 +31,20 @@ var (
 
 	// "To CHF <pocket>" is how a move between one's own pockets is described.
 	pocketMove = regexp.MustCompile(`^(?:To|From|Vers) (?:pocket )?([A-Z]{3})\b(.*)$`)
+	// The French app says both ends: « Sur la Pocket CHF <its name> depuis CHF ».
+	frenchPocket = regexp.MustCompile(`^Sur la Pocket ([A-Z]{3}) .+ depuis ([A-Z]{3})$`)
+	ownWords     = regexp.MustCompile(`^(?:Vers le compte d['’]investissement|Retrait depuis une Pocket)$`)
 )
+
+// isOwnMove tells a move between one's own accounts at Revolut by its words.
+func isOwnMove(text, currency string) bool {
+	if m := frenchPocket.FindStringSubmatch(text); m != nil {
+		_, to := parseCurrency(m[1])
+		_, from := parseCurrency(m[2])
+		return to && from
+	}
+	return ownWords.MatchString(text) || isPocketMove(text, currency)
+}
 
 // isPocketMove tells a pocket, named by its currency, from a person in capitals whose first name is a
 // currency code too: the code must be all that follows, unless it is that of the row or one of the
@@ -130,7 +143,7 @@ func parseRevolut(b *builder, data []byte) error {
 		switch {
 		case kindOf == "EXCHANGE":
 			row.Kind = "exchange"
-		case kindOf == "TRANSFER" && (product != "current" || isPocketMove(text, cur)):
+		case kindOf == "TRANSFER" && (product != "current" || isOwnMove(text, cur)):
 			row.Kind = "transfer"
 		}
 		if state != "COMPLETED" {

@@ -149,6 +149,7 @@ type importRow struct {
 	rule               *ImportRule  // the rule of the caller that files the row
 	short              *money.Money // what the books lack of a row known with another amount
 	owed               []owedCharge // charges of a movement to write by themselves
+	paid               *uuid.UUID   // of a trade of crypto: the side of the bank that paid it, or got its money
 }
 
 // transfers reports a row that the bank marks as one side of a transfer, with money to move.
@@ -861,10 +862,10 @@ type candidate struct {
 }
 
 // candidates are the operations that a row of the file could join: of the same figure, or a transfer
-// that an exchange may complete, on an open account the caller edits, around the dates of the file.
+// that a row may complete by its moment, on an open account the caller edits, around the dates of the file.
 func (s *Service) candidates(ctx context.Context, tx pgx.Tx, d *importDraft) (list []*candidate, err error) {
 	var from, to string
-	var exchange bool
+	var moments bool
 	figures := map[string]bool{}
 	for _, r := range d.rows {
 		if r.decision == "new" {
@@ -875,7 +876,7 @@ func (s *Service) candidates(ctx context.Context, tx pgx.Tx, d *importDraft) (li
 			to = max(to, day)
 			figures[strings.TrimPrefix(r.amount.String(), "-")] = true
 			figures[strings.TrimPrefix(r.moved.String(), "-")] = true
-			exchange = exchange || r.data.Row.Kind == "exchange"
+			moments = moments || r.data.Row.At != "" && (r.data.Row.Kind != "" || r.movement() != nil)
 		}
 	}
 	if from == "" {
@@ -883,7 +884,8 @@ func (s *Service) candidates(ctx context.Context, tx pgx.Tx, d *importDraft) (li
 	}
 	var accounts []uuid.UUID
 	for id, a := range d.editable {
-		if !a.closed {
+		// A closed pocket paid for crypto all the same: joining its line changes nothing there.
+		if !a.closed || d.format == revolutCrypto {
 			accounts = append(accounts, id)
 		}
 	}
@@ -917,7 +919,7 @@ func (s *Service) candidates(ctx context.Context, tx pgx.Tx, d *importDraft) (li
 		  AND (abs(o.amount) = ANY($4::text[]::numeric[]) OR t.tolerance > 0 AND EXISTS (
 		    SELECT FROM unnest($4::text[]::numeric[]) f WHERE abs(abs(o.amount) - f) <= t.tolerance) OR s.transfer IS NOT NULL
 		    AND ($5 OR abs(s.transferred) = ANY($4::text[]::numeric[])))
-		ORDER BY o.op_date, o.id`, accounts, from, to, slices.Collect(maps.Keys(figures)), exchange)
+		ORDER BY o.op_date, o.id`, accounts, from, to, slices.Collect(maps.Keys(figures)), moments)
 	if err != nil {
 		return nil, err
 	}
@@ -1206,8 +1208,14 @@ func halvesInBooks(d *importDraft, list []*candidate, claimed map[uuid.UUID]bool
 					return c.amount.Currency != opposite.Currency && c.transferred.Amount.Sign() == opposite.Amount.Sign()
 				})
 			}
-		} else if found = near(moving[k], every); len(found) == 0 && r.known == nil {
-			found, reason = near(plain[k], every), "same_amount"
+			if len(found) == 0 {
+				found = near(moving[k], func(c *candidate) bool { return d.moneyOfTrade(r, c) })
+			}
+		} else if found = near(d.atMoment(r, at), every); len(found) == 0 {
+			found = near(moving[k], func(c *candidate) bool { return !d.anotherMoment(r, c) })
+			if len(found) == 0 && r.known == nil {
+				found, reason = near(plain[k], every), "same_amount"
+			}
 		}
 		if len(found) == 0 {
 			continue
@@ -1229,6 +1237,25 @@ func halvesInBooks(d *importDraft, list []*candidate, claimed map[uuid.UUID]bool
 	return asked
 }
 
+// atMoment gives the incomplete transfers of the very moment of r between a broker and an account of money,
+// whose currencies may differ: at are the incomplete ones by the second of their bank line.
+func (d *importDraft) atMoment(r *importRow, at map[string][]*candidate) (out []*candidate) {
+	if r.data.Row.Kind == "" {
+		return nil
+	}
+	opposite := r.moved.Neg()
+	for _, second := range around(r.data.Row.At) {
+		for _, c := range at[second] {
+			if d.editable[c.account].invest != d.editable[r.account].invest && !slices.Contains(out, c) &&
+				c.transferred.Amount.Sign() == opposite.Amount.Sign() &&
+				(c.transferred.Currency != opposite.Currency || base.SameMoney(&c.transferred, &opposite)) {
+				out = append(out, c)
+			}
+		}
+	}
+	return out
+}
+
 // halvesInFile pairs the rows of the file that are both halves: rows that the bank marks, one and only
 // one for each other.
 func halvesInFile(d *importDraft) {
@@ -1246,13 +1273,14 @@ func halvesInFile(d *importDraft) {
 		}
 		free, groups[k] = append(free, r), append(groups[k], r)
 	}
-	only := func(a *importRow) (found *importRow) {
+	only := func(a *importRow) *importRow {
 		x := a.data.Row
 		k := half{kind: x.Kind, at: x.At}
 		if x.Kind != "exchange" {
 			opposite := a.moved.Neg()
 			k = half{kind: x.Kind, currency: opposite.Currency, amount: opposite.String()}
 		}
+		var found, exact []*importRow
 		for _, b := range groups[k] {
 			fits := a.account != b.account && a.moved.Amount.Sign()*b.moved.Amount.Sign() < 0
 			if x.Kind == "exchange" {
@@ -1261,13 +1289,20 @@ func halvesInFile(d *importDraft) {
 				fits = fits && base.Apart(a.day, b.day) <= 3
 			}
 			if fits {
-				if found != nil {
-					return nil
+				found = append(found, b)
+				if x.At != "" && x.At == b.data.Row.At {
+					exact = append(exact, b)
 				}
-				found = b
 			}
 		}
-		return found
+		// Moves of one amount, day after day: that of its own second.
+		if len(found) > 1 {
+			found = exact
+		}
+		if len(found) != 1 {
+			return nil
+		}
+		return found[0]
 	}
 	for _, a := range free {
 		if b := only(a); b != nil && only(b) == a {
@@ -1436,8 +1471,14 @@ func (s *Service) decide(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 		if err := s.positions(ctx, tx, d); err != nil {
 			return nil, err
 		}
+		if d.format == revolutCrypto {
+			paidByBank(d, list)
+		}
 		if err := s.apartFromTrades(ctx, tx, d, list); err != nil {
 			return nil, err
+		}
+		if d.format == revolutCrypto {
+			waitForBank(d)
 		}
 	}
 	d.addSpares()
@@ -1607,7 +1648,7 @@ func (d *importDraft) digest(shown Preview) string {
 				splits[i].ID = uuid.Nil()
 			}
 		}
-		_ = w.Encode([]any{r.data, r.account, r.fingerprint, splits})
+		_ = w.Encode([]any{r.data, r.account, r.fingerprint, splits, r.paid})
 	}
 	for _, m := range d.moves {
 		_ = w.Encode([]any{m.account, m.date, m.oldDate, m.balance.String()})
@@ -1664,6 +1705,8 @@ func (d *importDraft) preview() Preview {
 			p.EdgeDay++
 		case r.decision == "known" && r.reason == "unlinked":
 			p.Unlinked++
+		case r.decision == "ignored" && r.reason == "no_bank_line":
+			p.Waiting++
 		}
 		p.Counts[r.decision]++
 		if d.history && r.open() && rowDate(r.data.Row) > d.today {

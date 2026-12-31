@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -164,6 +165,16 @@ func (b Book) Paid(who store.Who, account uuid.UUID, value, payee string) entrie
 }
 
 const CoinHead = "Symbol,Type,Quantity,Price,Value,Fees,Date\n"
+
+// CoinMoney is a file of accounts with the lines that paid trades of crypto: each a moment and an amount.
+func CoinMoney(lines ...[2]string) []byte {
+	out := "Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance\n"
+	for i, l := range lines {
+		// The balance only tells the lines apart.
+		out += "Exchange,Current," + l[0] + "," + l[0] + ",Transfer to the crypto account," + l[1] + ",0.00,CHF,COMPLETED," + strconv.Itoa(1000+i) + ".00\n"
+	}
+	return []byte(out)
+}
 
 const (
 	IbanJoint = "CH9300762011623852957"

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	_ "time/tzdata" // the zone of Revolut, wherever this package runs
 	"unicode"
 
 	"github.com/shopspring/decimal"
@@ -55,14 +56,15 @@ func securitiesFormat(h header) (string, bool) {
 	return "", false
 }
 
-// movement is one row on the account of its currency; the file names no account.
-func movement(b *builder, line int, day, cur, text string, amount, fee decimal.Decimal, m Movement, keys ...string) {
+// movement is one row on the account of its currency; the file names no account. at is its moment, "" when
+// the file gives none.
+func movement(b *builder, line int, day, at, cur, text string, amount, fee decimal.Decimal, m Movement, keys ...string) {
 	// Money that enters or leaves the account by itself is neither spent nor earned: one side of a transfer.
 	kind := ""
 	if m.Kind == "" && m.Charge == "" {
 		kind = "transfer"
 	}
-	row := Row{Kind: kind, Line: line, OperatedOn: day, Amount: amount, Fee: fee, Currency: cur, Text: text, Security: &m,
+	row := Row{Kind: kind, Line: line, OperatedOn: day, At: at, Amount: amount, Fee: fee, Currency: cur, Text: text, Security: &m,
 		// What the movement is, whatever the language of the file.
 		Key: movementKey(day, cur, m, amount.Add(fee), keys...)}
 	b.add("", cur, row)
@@ -236,7 +238,7 @@ func parseSelma(b *builder, data []byte) error {
 			m.Label = "transfer"
 		}
 		text := strings.TrimSpace(l.kind + " " + l.isin)
-		movement(b, l.line, l.day, l.cur, text, l.amount, l.fee, m, l.kind)
+		movement(b, l.line, l.day, "", l.cur, text, l.amount, l.fee, m, l.kind)
 	}
 	return nil
 }
@@ -267,6 +269,19 @@ func symbolOf(s string) (string, bool) {
 	control := func(r rune) bool { return unicode.In(r, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp) }
 	return s, s != "" && len([]rune(s)) <= 40 && !strings.ContainsFunc(s, control)
 }
+
+// moment is how a row says its time, without a zone.
+const moment = "2006-01-02T15:04:05"
+
+// zurich is the zone in which Revolut writes the accounts of a Swiss customer, and their crypto; the file of
+// securities is in UTC.
+var zurich = func() *time.Location {
+	zone, err := time.LoadLocation("Europe/Zurich")
+	if err != nil {
+		panic(err) // embedded above
+	}
+	return zone
+}()
 
 func parseInvest(b *builder, data []byte) error {
 	return readNamed(b, data, columns, investHeaders, func(h header, rec record) {
@@ -329,7 +344,7 @@ func parseInvest(b *builder, data []byte) error {
 		if m.Kind == "buy" || out {
 			amount = amount.Neg()
 		}
-		movement(b, rec.line, when.UTC().Format(time.DateOnly), cur, strings.TrimSpace(kind+" "+m.Symbol), amount,
+		movement(b, rec.line, when.UTC().Format(time.DateOnly), when.In(zurich).Format(moment), cur, strings.TrimSpace(kind+" "+m.Symbol), amount,
 			decimal.Zero, m, kind, when.UTC().Format(time.RFC3339Nano))
 	})
 }
@@ -348,7 +363,7 @@ func frenchTime(s string) (day, at string, ok bool) {
 	if err != nil {
 		return "", "", false
 	}
-	return t.Format(time.DateOnly), t.Format("2006-01-02T15:04:05"), true
+	return t.Format(time.DateOnly), t.Format(moment), true
 }
 
 // frenchMoney reads "69 924,87 CHF".
@@ -369,7 +384,7 @@ func parseCrypto(b *builder, data []byte) error {
 		at  string
 	}
 	var rewards []reward
-	var currencies []string
+	paidIn := map[string][]string{} // the currencies of the trades of each coin, "" for those of the file
 	err := readNamed(b, data, columns, cryptoHeaders, func(h header, rec record) {
 		get := func(column string) string { return strings.TrimSpace(h.get(rec.fields, column)) }
 		reject := func(reason string) { b.reject(rec.line, rec.raw, reason) }
@@ -421,19 +436,28 @@ func parseCrypto(b *builder, data []byte) error {
 		if m.Kind == "buy" {
 			amount = value.Add(fee).Neg()
 		}
-		currencies = append(currencies, cur)
-		movement(b, rec.line, day, cur, get("Type")+" "+m.Symbol, amount, fee, m, at)
+		for _, k := range []string{m.Symbol, ""} {
+			if !slices.Contains(paidIn[k], cur) {
+				paidIn[k] = append(paidIn[k], cur)
+			}
+		}
+		movement(b, rec.line, day, at, cur, get("Type")+" "+m.Symbol, amount, fee, m, at)
 	})
 	if err != nil {
 		return err
 	}
-	// A reward has no money, so no currency: that of the file, when it has only one.
+	// A reward has no money, so no currency: that of the trades of its coin, else that of the file, when there is
+	// only one.
 	for _, r := range rewards {
-		if len(currencies) == 0 || slices.ContainsFunc(currencies, func(c string) bool { return c != currencies[0] }) {
+		in := paidIn[r.m.Symbol]
+		if len(in) == 0 {
+			in = paidIn[""]
+		}
+		if len(in) != 1 {
 			b.reject(r.rec.line, r.rec.raw, "currency")
 			continue
 		}
-		movement(b, r.rec.line, r.day, currencies[0], "Récompense de staking "+r.m.Symbol, decimal.Zero, decimal.Zero, r.m, r.at)
+		movement(b, r.rec.line, r.day, r.at, in[0], "Récompense de staking "+r.m.Symbol, decimal.Zero, decimal.Zero, r.m, r.at)
 	}
 	return nil
 }

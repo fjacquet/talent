@@ -29,7 +29,7 @@ import (
 // writes its movement besides. This file holds what is theirs alone.
 
 // securitiesFormats are the formats whose accounts are accounts of securities.
-var securitiesFormats = map[string]string{"selma": "Selma", "revolut-invest": "Revolut Invest", "revolut-crypto": "Revolut Crypto"}
+var securitiesFormats = map[string]string{"selma": "Selma", "revolut-invest": "Revolut Invest", revolutCrypto: "Revolut Crypto"}
 
 // PreviewPosition is a position that the import would create.
 type PreviewPosition struct {
@@ -267,7 +267,8 @@ func (s *Service) apartFromTrades(ctx context.Context, tx pgx.Tx, d *importDraft
 		asked := len(same(r)) > 0
 		// The money alone may have been entered by hand.
 		for _, c := range list {
-			if !c.trade && c.account == r.account && !r.amount.Amount.IsZero() && base.SameMoney(&c.amount, r.amount) &&
+			// The side of a whole transfer is the money of what it was written for.
+			if !c.trade && (c.transfer == nil || c.awaiting) && c.account == r.account && !r.amount.Amount.IsZero() && base.SameMoney(&c.amount, r.amount) &&
 				len(c.fingerprints) == 0 && base.Apart(c.day, r.day) <= 3 {
 				targets, asked = append(targets, c.target("same")), true
 			}
@@ -655,6 +656,10 @@ func (d *importDraft) reconcile(amount func(uuid.UUID, string) money.Money, held
 			continue
 		}
 		var lacking []statement.Charge
+		// The bank took the value alone, its fee within: written so by paidByBank.
+		if held := amount(r.account, r.fingerprint); m.Crypto && r.decision == "known" && r.fee != nil && base.SameMoney(&held, r.moved) {
+			continue
+		}
 		if r.decision == "new" {
 			for _, c := range m.Attached {
 				if take(r.account, c) {
@@ -778,7 +783,8 @@ func (d *importDraft) moveBack(first, a *importAccount, id uuid.UUID, before []*
 	proposed := acct.opening
 	if !proposed.Amount.IsZero() {
 		for _, r := range before {
-			if r.writes() {
+			// One that the bank paid leaves the balance as it is.
+			if r.writes() && !r.joinsBank() {
 				m, err := entries.Minus(proposed, *r.amount)
 				if err != nil {
 					return false

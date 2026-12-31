@@ -242,3 +242,39 @@ func TestRevolutInvestRefusedMoneyIsSaid(t *testing.T) {
 	}
 	same(t, got, "-3 USD", "11 USD")
 }
+
+// The moment of a row, in the time of Switzerland, which the file of the accounts writes.
+func TestRevolutInvestMoment(t *testing.T) {
+	rows := parse(t, "revolut-invest", invHead+`2024-01-02T10:00:00.9Z,,CASH TOP-UP,,,$1,USD,1
+2024-07-02T23:30:00Z,,CASH TOP-UP,,,$2,USD,1
+`, nil).Statements[0].Rows
+	if rows[0].At != "2024-01-02T11:00:00" || rows[1].At != "2024-07-03T01:30:00" || rows[1].OperatedOn != "2024-07-02" {
+		t.Fatalf("moments = %q, %q on %s", rows[0].At, rows[1].At, rows[1].OperatedOn)
+	}
+}
+
+func TestRevolutCryptoMoment(t *testing.T) {
+	rows := parse(t, "revolut-crypto", coinHed+`BTC,Achat,"0,1","10,00 CHF","1,00 CHF",,"25 janv. 2024, 13:15:23"`+"\n", nil).Statements[0].Rows
+	if rows[0].At != "2024-01-25T13:15:23" {
+		t.Fatalf("moment = %q", rows[0].At)
+	}
+}
+
+// A reward names no currency: that of the trades of its coin, when they have one.
+func TestRevolutCryptoRewardsOfSeveralCurrencies(t *testing.T) {
+	res := parse(t, "revolut-crypto", coinHed+`BTC,Achat,"1",,"1,00 CHF",,"1 janv. 2024, 09:00:00"
+ETH,Achat,"1",,"1,00 EUR",,"1 janv. 2024, 10:00:00"
+BTC,Récompense de staking,"2",,,,"2 janv. 2024, 09:00:00"
+ETH,Récompense de staking,"3",,,,"2 janv. 2024, 09:00:00"
+DOT,Récompense de staking,"4",,,,"2 janv. 2024, 09:00:00"
+`, nil)
+	same(t, movements(t, res),
+		"2024-01-01 buy BTC 1 -1 fee 0 CHF",
+		"2024-01-02 reward BTC 2 0 fee 0 CHF",
+		"2024-01-01 buy ETH 1 -1 fee 0 EUR",
+		"2024-01-02 reward ETH 3 0 fee 0 EUR",
+	)
+	if got := reasons(res); got != "currency" {
+		t.Errorf("rejected = %q", got)
+	}
+}

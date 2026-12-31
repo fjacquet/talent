@@ -151,9 +151,11 @@ func TestTodo(t *testing.T) {
 // like that of a line. What is entered by hand does not.
 func TestTodoImportedMovements(t *testing.T) {
 	b := ledgertest.New(t).At("2026-04-15T10:00:00Z")
-	first, _ := b.Load(b.Alice, []byte(ledgertest.CoinHead+
+	first := b.MakeAccounts(b.Alice, b.PreviewFile(b.Alice, []byte(ledgertest.CoinHead+
 		`BTC,Achat,"0,002","50 000,00 CHF","100,00 CHF","1,00 CHF","5 janv. 2026, 10:00:00"`+"\n"+
-		`BTC,Récompense de staking,"0,000000000000000001",,,,"20 janv. 2026, 10:00:00"`+"\n"))
+		`BTC,Récompense de staking,"0,000000000000000001",,,,"20 janv. 2026, 10:00:00"`+"\n")))
+	// Its bank line is not there: added all the same.
+	b.Commit(b.Alice, b.Choose(b.Alice, imports.RowChoice{Position: first.Rows[0].Position, Choice: imports.Choice{New: true}}))
 	account := *first.Accounts[0].Account
 	last := func(want terms.Date) {
 		t.Helper()

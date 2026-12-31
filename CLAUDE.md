@@ -67,7 +67,7 @@ The design documents are in French, in `private/docs/`. That folder is ignored b
 
 **Migrations** (`migrations/`, goose, embedded): business objects go in schema `talent`, goose's own table in `public`. `search_path` is set per role, because the test databases are template copies and those drop per-database settings. Never edit a migration that is on `main`: servers have run it, add a new one. A table with family data must also be erased: copy the latest full `purge_space` into the new migration and extend it, unless a cascade does it.
 
-**Bank files** (`statement/`): an importable package, taken from camt-csv, that reads CAMT.053, Viseca, Revolut (accounts, Invest, Crypto), Selma, the standard CSV of camt-csv and mapped CSV. It never guesses a value: what it cannot read is a `Rejection`. Set `STATEMENT_REAL` to a folder to count real files, which are never printed or committed.
+**Bank files** (`statement/`): an importable package, taken from camt-csv, that reads CAMT.053, Viseca, Revolut (accounts, Invest, Crypto), Selma, the standard CSV of camt-csv and mapped CSV. It never guesses a value: what it cannot read is a `Rejection`. The files of Revolut are tied by their moment (ADR-032): a trade of crypto without its bank line waits (`imports.paidByBank`). Set `STATEMENT_REAL` to a folder to count real files, which are never printed or committed.
 
 **Schedules** (`internal/ledger/plan/schedule.go`): a near occurrence is an ordinary planned operation; `schedule_occurrence` remembers each day written, even once deleted, so that it is never written twice. After a change of step, `StepFrom` says which of them still count.
 
