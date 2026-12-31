@@ -24,7 +24,7 @@ func TestImportTeachesWhatWasChosen(t *testing.T) {
 	p = b.Choose(b.Alice, imports.RowChoice{Position: 2, Choice: imports.Choice{Category: entries.Set(&b.Fees)}})
 	b.Commit(b.Alice, p)
 
-	list, _, err := b.Names.KnownLabels(ctx, b.Alice, "")
+	list, _, err := b.Names.KnownLabels(ctx, b.Alice, "", false)
 	b.Must(err)
 	got := map[string]uuid.UUID{}
 	for _, l := range list {

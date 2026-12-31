@@ -103,6 +103,8 @@ var matrix = []row{
 	{"GET /api/v1/spaces/{space}/known-labels", "/spaces/{space}/known-labels", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 	{"PUT /api/v1/spaces/{space}/known-labels", "/spaces/{space}/known-labels", `{"kind":"name","sense":"expense","label":"some shop","category_id":"{food}"}`, [people]int{204, 204, 204, 204, 204, 204, 404, 404, 404, 401}},
 	{"DELETE /api/v1/spaces/{space}/known-labels", "/spaces/{space}/known-labels", `{"kind":"name","sense":"expense","label":"some shop"}`, [people]int{204, 204, 204, 204, 204, 204, 204, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/known-labels/batch", "/spaces/{space}/known-labels/batch", `{"labels":[{"kind":"name","sense":"expense","label":"kept shop"}],"category_id":"{food}"}`, [people]int{200, 200, 200, 200, 200, 200, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/known-labels/batch", "/spaces/{space}/known-labels/batch", `{"labels":[{"kind":"name","sense":"expense","label":"kept shop"}],"category_id":null}`, [people]int{200, 200, 200, 200, 200, 200, 404, 404, 404, 401}},
 	{"GET /api/v1/spaces/{space}/known-labels/{file}", "/spaces/{space}/known-labels/debtors.yaml", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404 + empty, 404 + empty, 401}},
 	// Each reads the doubts of their own accounts, and settles a payee of an account that they edit: hidden,
 	// it answers like one that is not there. {sharedPayee} is on the shared account, {privatePayee} on
@@ -171,6 +173,8 @@ var matrix = []row{
 	{"POST /api/v1/spaces/{space}/operations/file", "/spaces/{space}/operations/file", `{"operation_ids":["{jointOp}"],"category_id":null}`, [people]int{200, 200, 403, 404, 404, 404, 404, 404, 404, 401}},
 	{"POST /api/v1/spaces/{space}/operations/move", "/spaces/{space}/operations/move", `{"operation_ids":["{privateSpent}"],"account_id":"{joint}"}`, [people]int{204, 404, 403, 403, 404, 404, 404, 404, 404, 401}},
 	{"POST /api/v1/spaces/{space}/operations/file", "/spaces/{space}/operations/file", `{"operation_ids":["{jointOp}","{privateOp}"],"project_id":"{project}"}`, [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/operations/file/preview", "/spaces/{space}/operations/file/preview", `{"operation_ids":["{jointOp}"],"known_names":true}`, [people]int{200, 200, 403 + empty, 404, 404, 404, 404, 404, 404, 401}},
+	{"POST /api/v1/spaces/{space}/operations/file/preview", "/spaces/{space}/operations/file/preview", `{"operation_ids":["{jointOp}","{privateOp}"],"known_names":true}`, [people]int{200, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	// A category is the family's, so anybody of it asks; the amounts are of what one reads. A budget line is
 	// for who sees the budget, and a line that is not of it is missing.
 	{"GET /api/v1/spaces/{space}/reports/running", "/spaces/{space}/reports/running?category={fees}&side=spent&currency=CHF", "", [people]int{200, 200, 200, 200, 200, 200, 200, 404, 404, 401}},

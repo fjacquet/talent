@@ -35,7 +35,7 @@ func TestLearn(t *testing.T) {
 		said("Kiosk 7", b.Food), said("kiosk  7", b.Fees), said("***", b.Food))
 	learn(said("Kiosk 7", b.Food))
 
-	list, _, err := b.Names.KnownLabels(ctx, b.Alice, "")
+	list, _, err := b.Names.KnownLabels(ctx, b.Alice, "", false)
 	b.Must(err)
 	got := map[string]uuid.UUID{}
 	for _, l := range list {

@@ -56,7 +56,7 @@ func TestEntriesTeach(t *testing.T) {
 	b.Patch(b.Alice, filed.ID, 1, entries.OperationPatch{Payee: &name})
 	file(entries.Filings{Known: true}, b.Get(b.Alice, filed.ID))
 
-	list, _, err := b.Names.KnownLabels(ctx, b.Bruno, "")
+	list, _, err := b.Names.KnownLabels(ctx, b.Bruno, "", false)
 	b.Must(err)
 	got := map[string]uuid.UUID{}
 	for _, l := range list {

@@ -321,6 +321,9 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := w.ledger.Names.SetKnownLabel(ctx, f.Alice, names.KnownLabel{Kind: "name", Sense: "expense", Label: "kept shop", Category: f.Food}); err != nil {
+		t.Fatal(err)
+	}
 	// An alias is known to the family; which payees it takes is not.
 	alias, err := w.ledger.Names.CreateAlias(ctx, f.Alice, names.AliasInput{Name: "Family alias", Starts: []string{"hidden payee"}})
 	if err != nil {

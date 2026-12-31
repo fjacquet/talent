@@ -47,10 +47,15 @@ func KeepOnceTx(ctx context.Context, tx pgx.Tx, sense, payee string, category uu
 	return err
 }
 
-// ForgetOnceTx forgets one; one that is not there is no error.
-func ForgetOnceTx(ctx context.Context, tx pgx.Tx, sense, payee string, category uuid.UUID) error {
-	_, err := tx.Exec(ctx, "DELETE FROM label_once WHERE space_id = "+base.CurSpace+
-		" AND sense = $1 AND label = $2 AND category_id = $3", sense, base.LabelKey(payee), category)
+// ForgetOnceTx forgets those of the pairs, whose labels are written for comparison, that are there.
+func ForgetOnceTx(ctx context.Context, tx pgx.Tx, pairs ...OncePair) error {
+	var senses, labels []string
+	var categories []uuid.UUID
+	for _, p := range pairs {
+		senses, labels, categories = append(senses, p.Sense), append(labels, p.Label), append(categories, p.Category)
+	}
+	_, err := tx.Exec(ctx, "DELETE FROM label_once o USING unnest($1::text[], $2::text[], $3::uuid[]) AS x(s, l, c)"+
+		" WHERE o.space_id = "+base.CurSpace+" AND o.sense = x.s AND o.label = x.l AND o.category_id = x.c", senses, labels, categories)
 	return err
 }
 

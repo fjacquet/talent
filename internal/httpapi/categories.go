@@ -115,7 +115,7 @@ func (a *api) importKnown(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) knownLabels(w http.ResponseWriter, r *http.Request) {
-	list, count, err := a.ledger.Names.KnownLabels(r.Context(), membership(r).who, r.URL.Query().Get("search"))
+	list, count, err := a.ledger.Names.KnownLabels(r.Context(), membership(r).who, r.URL.Query().Get("search"), r.URL.Query().Get("all") == "1")
 	a.reply(w, http.StatusOK, map[string]any{"labels": list, "count": count}, err)
 }
 
@@ -138,6 +138,33 @@ func (a *api) deleteKnownLabel(w http.ResponseWriter, r *http.Request) {
 	}
 	a.reply(w, 0, nil, a.ledger.Names.DeleteKnownLabel(r.Context(), membership(r).who,
 		names.KnownLabel{Kind: body.Kind, Sense: body.Sense, Label: body.Label}))
+}
+
+// setKnownLabels changes the category of several labels at once, or forgets them when it is null.
+func (a *api) setKnownLabels(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Labels []struct {
+			Kind  string `json:"kind"`
+			Sense string `json:"sense"`
+			Label string `json:"label"`
+		} `json:"labels"`
+		Category jsontext.Value `json:"category_id"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	// Said explicitly, null included: nothing is forgotten by omission.
+	category, ok := optionalID(body.Category)
+	if !ok {
+		WriteProblem(w, http.StatusBadRequest, "invalid_request", "category_id")
+		return
+	}
+	list := make([]names.KnownLabel, len(body.Labels))
+	for i, l := range body.Labels {
+		list[i] = names.KnownLabel{Kind: l.Kind, Sense: l.Sense, Label: l.Label}
+	}
+	changed, err := a.ledger.Names.SetKnownLabels(r.Context(), membership(r).who, list, category)
+	a.reply(w, http.StatusOK, map[string]any{"changed": changed}, err)
 }
 
 func (a *api) exportKnown(w http.ResponseWriter, r *http.Request) {

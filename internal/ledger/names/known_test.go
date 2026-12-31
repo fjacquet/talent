@@ -85,7 +85,7 @@ func TestKnownLabels(t *testing.T) {
 	food := id("Food").ID
 	b.Must(b.Names.SetKnownLabel(ctx, b.Bruno, names.KnownLabel{Kind: "name", Sense: "expense", Label: " Kiosque-7 Gare ", Category: food}))
 	b.Must(b.Names.SetKnownLabel(ctx, b.Bruno, names.KnownLabel{Kind: "word", Sense: "both", Label: "b&b", Category: food}))
-	list, count, err := b.Names.KnownLabels(ctx, b.Alice, "KIOSQUE 7")
+	list, count, err := b.Names.KnownLabels(ctx, b.Alice, "KIOSQUE 7", false)
 	b.Must(err)
 	if count != 1 || len(list) != 1 || list[0].Label != "Kiosque-7 Gare" || list[0].Category != food {
 		t.Fatalf("%d %+v", count, list)

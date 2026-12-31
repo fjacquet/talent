@@ -45,6 +45,16 @@ func (a *api) fileOperations(w http.ResponseWriter, r *http.Request) {
 	a.reply(w, http.StatusOK, map[string]any{"changed": changed}, err)
 }
 
+// previewFilings says what filing by the known names would do.
+func (a *api) previewFilings(w http.ResponseWriter, r *http.Request) {
+	var body entries.Filings
+	if !decode(w, r, &body) {
+		return
+	}
+	out, err := a.ledger.Entries.PreviewFilings(r.Context(), membership(r).who, body)
+	a.reply(w, http.StatusOK, out, err)
+}
+
 func (a *api) rhythm(w http.ResponseWriter, r *http.Request) {
 	out, err := a.ledger.Plan.Rhythm(r.Context(), membership(r).who)
 	a.reply(w, http.StatusOK, out, err)

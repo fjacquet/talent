@@ -56,7 +56,7 @@ func (s setup) category(o entries.Operation) uuid.UUID {
 
 func (s setup) known() (labels []uuid.UUID) {
 	s.T.Helper()
-	list, _, err := s.Names.KnownLabels(ctx, s.Alice, "shop")
+	list, _, err := s.Names.KnownLabels(ctx, s.Alice, "shop", false)
 	s.Must(err)
 	for _, l := range list {
 		labels = append(labels, l.Category)

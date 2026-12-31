@@ -68,7 +68,7 @@ func (s *Service) Settle(ctx context.Context, who store.Who, list []Decision) (c
 			if err := names.SetKnownTx(ctx, tx, names.KnownLabel{Kind: "name", Sense: d.Sense, Label: g.name, Category: c.ID}); err != nil {
 				return err
 			}
-			if err := names.ForgetOnceTx(ctx, tx, d.Sense, g.name, c.ID); err != nil {
+			if err := names.ForgetOnceTx(ctx, tx, names.OncePair{Sense: d.Sense, Label: base.LabelKey(g.name), Category: c.ID}); err != nil {
 				return err
 			}
 			if !d.Past || old == nil || *old == c.ID {

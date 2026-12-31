@@ -2295,11 +2295,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The known names and words that contain a text, fifty at most */
+        /** The known names and words that contain a text, fifty at most, a thousand with all */
         get: {
             parameters: {
                 query?: {
                     search?: string;
+                    all?: "1";
                 };
                 header?: never;
                 path: {
@@ -2392,6 +2393,64 @@ export interface paths {
                 404: components["responses"]["NotFound"];
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/known-labels/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Put several known names or words under one category, or forget them when it is null. All or none: a label that is not there refuses the whole */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        labels: {
+                            /** @enum {string} */
+                            kind: "name" | "word";
+                            /** @enum {string} */
+                            sense: "expense" | "income" | "both";
+                            label: string;
+                        }[];
+                        /** Format: uuid */
+                        category_id: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            changed: number;
+                        };
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2708,7 +2767,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Set the category or the project of several operations in one action, undone as one. All or none; an operation of several lines has no single category to set, and a transfer no project. With known_names, each one without a category gets that of the known names, and the others stay */
+        /** Set the category or the project of several operations in one action, undone as one. All or none; an operation of several lines has no single category to set, and a transfer no project. With known_names, each one without a category gets that of the known names, and the others stay, unless refile takes along those filed otherwise: never a refund, nor a pair settled for once */
         post: {
             parameters: {
                 query?: never;
@@ -2728,6 +2787,8 @@ export interface paths {
                          */
                         category_id?: string | null;
                         known_names?: boolean;
+                        /** @description With known_names only */
+                        refile?: boolean;
                         /** Format: uuid */
                         project_id?: string | null;
                     };
@@ -2752,6 +2813,76 @@ export interface paths {
                 404: components["responses"]["NotFound"];
                 409: components["responses"]["Conflict"];
                 422: components["responses"]["Refused"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/operations/file/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What filing by the known names would do; known_names is true, and nothing is written */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        operation_ids: string[];
+                        /**
+                         * Format: uuid
+                         * @description One of this, project_id and known_names; null takes it off
+                         */
+                        category_id?: string | null;
+                        known_names?: boolean;
+                        /** @description With known_names only */
+                        refile?: boolean;
+                        /** Format: uuid */
+                        project_id?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Of the operations without a category, how many would get one and how many stay; and those filed otherwise, which refile changes, most first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            unfiled: number;
+                            unknown: number;
+                            changes: {
+                                /** @description The payee; empty when an operation has none */
+                                name: string;
+                                /** Format: uuid */
+                                from_category_id: string;
+                                /** Format: uuid */
+                                to_category_id: string;
+                                count: number;
+                            }[];
+                        };
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
             };
         };
         delete?: never;

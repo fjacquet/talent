@@ -962,16 +962,17 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
   /spaces/{space}/known-labels:
     get:
-      summary: The known names and words that contain a text, fifty at most
+      summary: The known names and words that contain a text, fifty at most, a thousand with all
       parameters:
         - { $ref: "#/components/parameters/Space" }
         - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: all, in: query, schema: { type: string, enum: ["1"] } }
       responses:
         "200":
           description: The first ones, and how many there are
           content:
             application/json:
-              schema: { type: object, additionalProperties: false, required: [labels, count], properties: { labels: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/KnownLabel" } }, count: { type: integer } } }
+              schema: { type: object, additionalProperties: false, required: [labels, count], properties: { labels: { type: array, maxItems: 1000, items: { $ref: "#/components/schemas/KnownLabel" } }, count: { type: integer } } }
         "400": { $ref: "#/components/responses/InvalidRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -1007,6 +1008,44 @@ paths:
                 label: { type: string }
       responses:
         "204": { description: "Done, or it was not there" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/known-labels/batch:
+    post:
+      summary: >
+        Put several known names or words under one category, or forget them when it is null. All or none: a label
+        that is not there refuses the whole
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [labels, category_id]
+              properties:
+                labels:
+                  type: array
+                  minItems: 1
+                  maxItems: 1000
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [kind, sense, label]
+                    properties:
+                      kind: { type: string, enum: [name, word] }
+                      sense: { type: string, enum: [expense, income, both] }
+                      label: { type: string }
+                category_id: { type: [string, "null"], format: uuid }
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [changed], properties: { changed: { type: integer } } }
         "400": { $ref: "#/components/responses/InvalidRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -1163,7 +1202,8 @@ paths:
       summary: >
         Set the category or the project of several operations in one action, undone as one. All or none; an
         operation of several lines has no single category to set, and a transfer no project. With known_names, each
-        one without a category gets that of the known names, and the others stay
+        one without a category gets that of the known names, and the others stay, unless refile takes along those
+        filed otherwise: never a refund, nor a pair settled for once
       parameters: [{ $ref: "#/components/parameters/Space" }]
       requestBody:
         required: true
@@ -1177,6 +1217,7 @@ paths:
                 operation_ids: { type: array, minItems: 1, maxItems: 1000, items: { type: string, format: uuid } }
                 category_id: { type: [string, "null"], format: uuid, description: "One of this, project_id and known_names; null takes it off" }
                 known_names: { type: boolean }
+                refile: { type: boolean, description: "With known_names only" }
                 project_id: { type: [string, "null"], format: uuid }
       responses:
         "200":
@@ -1190,6 +1231,53 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/operations/file/preview:
+    post:
+      summary: What filing by the known names would do; known_names is true, and nothing is written
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [operation_ids]
+              properties:
+                operation_ids: { type: array, minItems: 1, maxItems: 1000, items: { type: string, format: uuid } }
+                category_id: { type: [string, "null"], format: uuid, description: "One of this, project_id and known_names; null takes it off" }
+                known_names: { type: boolean }
+                refile: { type: boolean, description: "With known_names only" }
+                project_id: { type: [string, "null"], format: uuid }
+      responses:
+        "200":
+          description: >
+            Of the operations without a category, how many would get one and how many stay; and those filed
+            otherwise, which refile changes, most first
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [unfiled, unknown, changes]
+                properties:
+                  unfiled: { type: integer }
+                  unknown: { type: integer }
+                  changes:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [name, from_category_id, to_category_id, count]
+                      properties:
+                        name: { type: string, description: "The payee; empty when an operation has none" }
+                        from_category_id: { type: string, format: uuid }
+                        to_category_id: { type: string, format: uuid }
+                        count: { type: integer }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /spaces/{space}/operations/move:
     post:
       summary: >
