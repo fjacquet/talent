@@ -12,7 +12,8 @@ frais sont compris dans la valeur. Importés chacun pour soi, ils comptent l'arg
 
 ## Décision
 
-L'instant relie les deux côtés, à deux secondes près. Un achat ou une vente de crypto prend le montant de la banque, et
+L'instant relie les deux côtés, à deux secondes près, et à huit entre un compte et des titres : les versements automatiques
+vers le Robo-Advisor arrivent six ou sept secondes après la ligne de la banque. Un achat ou une vente de crypto prend le montant de la banque, et
 l'import écrit l'autre côté du virement dans le compte de crypto, dont le solde reste à zéro. Sans ligne de banque, l'achat ou
 la vente attend : il n'est pas écrit, et le même fichier redonné plus tard le reprend.
 

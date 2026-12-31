@@ -16,7 +16,7 @@ import (
 // anotherMoment reports that c, from the same kind of file as r, says another second: moves of one amount, day
 // after day, are not one another's.
 func (d *importDraft) anotherMoment(r *importRow, c *candidate) bool {
-	return r.data.Row.At != "" && len(c.seconds) > 0 && slices.Contains(c.sources, d.source) && !entries.SameMoment(r.data.Row.At, c.seconds)
+	return r.data.Row.At != "" && len(c.seconds) > 0 && slices.Contains(c.sources, d.source) && !entries.SameMoment(r.data.Row.At, c.seconds, entries.NearSeconds)
 }
 
 // twins pairs the two rows of the file that say one second and opposite amounts, on two accounts, before the
@@ -62,7 +62,7 @@ func paidByBank(d *importDraft, list []*candidate) {
 		for _, c := range list {
 			if c.awaiting && c.state == "posted" && !taken[c.id] && !d.editable[c.account].invest &&
 				c.transferred.Currency == r.amount.Currency && c.transferred.Amount.Sign() == r.amount.Amount.Sign() &&
-				entries.SameMoment(r.data.Row.At, c.seconds) && fits(c) {
+				entries.SameMoment(r.data.Row.At, c.seconds, entries.NearSeconds) && fits(c) {
 				return c
 			}
 		}

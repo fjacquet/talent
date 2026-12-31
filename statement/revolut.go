@@ -33,7 +33,7 @@ var (
 	pocketMove = regexp.MustCompile(`^(?:To|From|Vers) (?:pocket )?([A-Z]{3})\b(.*)$`)
 	// The French app says both ends: « Sur la Pocket CHF <its name> depuis CHF ».
 	frenchPocket = regexp.MustCompile(`^Sur la Pocket ([A-Z]{3}) .+ depuis ([A-Z]{3})$`)
-	ownWords     = regexp.MustCompile(`^(?:Vers le compte d['’]investissement|Retrait depuis une Pocket)$`)
+	ownWords     = regexp.MustCompile(`^(?:Vers le compte d['’]investissement|Retrait depuis une Pocket|To Robo portfolio)$`)
 )
 
 // OwnMove tells a move between one's own accounts at Revolut by its words.

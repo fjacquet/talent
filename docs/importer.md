@@ -72,6 +72,9 @@ Exportez les trois fichiers (comptes, titres, crypto) jusqu'au même jour, et im
 
 - Un change, un virement vers une poche ou un versement vers les titres se relient à leur **heure**, même entre deux
   devises.
+- Le relevé du **Robo-Advisor** (« To Robo portfolio ») se lit comme celui des titres. Le fichier ne dit pas de quel
+  portefeuille il vient : dans l'aperçu, touchez **Changer** pour lui créer son propre compte la première fois, et vérifiez le
+  compte les fois suivantes.
 - Un achat ou une vente de crypto est payé par une poche. Talent le relie à cette ligne : le compte de crypto garde un solde
   à zéro, et le débit de la banque dit si les frais étaient compris dans la valeur.
 - Sans cette ligne, l'achat ou la vente n'est pas ajouté et l'aperçu le dit. Importez le relevé des comptes qui manque,

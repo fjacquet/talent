@@ -16,21 +16,28 @@ import (
 // Moment is how a row of a file and a bank line say their time, without a zone.
 const Moment = "2006-01-02T15:04:05"
 
-// Around are the seconds that count as the moment at: two at most on either side.
-func Around(at string) (out []string) {
+// How many seconds apart two files of Revolut say one moment: a pocket and its trades of crypto, then an account
+// of money and a broker, whose automatic top-ups come six or seven seconds after the bank line.
+const (
+	NearSeconds   = 2
+	BrokerSeconds = 8
+)
+
+// Around are the seconds that count as the moment at: by at most on either side.
+func Around(at string, by int) (out []string) {
 	t, err := time.Parse(Moment, at)
 	if err != nil {
 		return nil
 	}
-	for by := -2; by <= 2; by++ {
-		out = append(out, t.Add(time.Duration(by)*time.Second).Format(Moment))
+	for off := -by; off <= by; off++ {
+		out = append(out, t.Add(time.Duration(off)*time.Second).Format(Moment))
 	}
 	return out
 }
 
 // SameMoment reports that one of seconds is the moment at.
-func SameMoment(at string, seconds []string) bool {
-	return slices.ContainsFunc(Around(at), func(second string) bool { return slices.Contains(seconds, second) })
+func SameMoment(at string, seconds []string, by int) bool {
+	return slices.ContainsFunc(Around(at, by), func(second string) bool { return slices.Contains(seconds, second) })
 }
 
 // NearDays is how far apart two banks may book the sides of one transfer.
@@ -65,7 +72,11 @@ func FitOf(a, b Side) Fit {
 	if a.Account == b.Account || a.Moved.Amount.Sign()*b.Moved.Amount.Sign() >= 0 || base.Apart(a.Day, b.Day) > NearDays {
 		return NoFit
 	}
-	moment := slices.ContainsFunc(a.Seconds, func(at string) bool { return SameMoment(at, b.Seconds) })
+	by := NearSeconds
+	if a.Invest != b.Invest {
+		by = BrokerSeconds
+	}
+	moment := slices.ContainsFunc(a.Seconds, func(at string) bool { return SameMoment(at, b.Seconds, by) })
 	// Two rows of one kind of file have one clock: another second is another movement.
 	if !moment && len(a.Seconds) > 0 && len(b.Seconds) > 0 && slices.ContainsFunc(a.Sources, func(s string) bool { return slices.Contains(b.Sources, s) }) {
 		return NoFit
