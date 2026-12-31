@@ -1,20 +1,23 @@
 // Several operations ticked in the list, and what is done with them in one action.
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, type UseQueryResult } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import { api, type Operation } from '../api/client'
-import { accountsQuery, categoriesQuery, useRefresh } from '../api/queries'
+import { accountsQuery, categoriesQuery, learntQuery, useRefresh, type Category } from '../api/queries'
 import { useSession } from '../auth/session'
 import { projectsQuery } from '../projects/queries'
+import { firstChanges, otherwise, type Forecast } from '../settings/knownModel'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorMessage } from '../ui/ErrorMessage'
+import { Pending } from '../ui/Pending'
 import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
 import { canEdit } from './actions'
 import { CategoryOptions } from './CategoryOptions'
 import { tree } from './CategoryPicker'
-import { fits, most, movable, unfiled } from './filing'
+import { fits, most, movable } from './filing'
 import { useUndo } from './UndoDialog'
 
 type Props = {
@@ -73,18 +76,31 @@ function FileDialog({ kind, ticked, onClose, onDone }: { kind: 'category' | 'pro
   // Undefined: not chosen. An empty one takes it off.
   const [to, setTo] = useState<string>()
   const known = to === byNames
-  const taken = ticked.filter((o) => (known ? unfiled(o) : fits(o, kind === 'category' ? kind : { currency: projects.find((p) => p.id === to)?.amount.currency })))
+  const taken = ticked.filter((o) => fits(o, kind === 'category' ? kind : { currency: projects.find((p) => p.id === to)?.amount.currency }))
   const left = ticked.length - taken.length
+  const ids = taken.map((o) => o.id)
+  const [refile, setRefile] = useState(false)
+  // A reading, though it is posted: nothing is written.
+  const preview = useQuery({
+    queryKey: ['filing', space.id, ids],
+    enabled: known && ids.length > 0,
+    gcTime: 0,
+    queryFn: async () =>
+      (await api.POST('/spaces/{space}/operations/file/preview', { params: { path: { space: space.id } }, body: { operation_ids: ids, known_names: true } })).data!,
+  })
+  const found = known ? preview.data : undefined
+  const elsewhere = found ? otherwise(found.changes) : 0
+  const nothing = !taken.length || (known && !found?.unfiled && !(refile && elsewhere))
   return (
     <Dialog title={t(kind === 'category' ? 'fileCategory' : 'fileProject', { count: ticked.length })} onClose={onClose}>
       <form
         onSubmit={(event) => {
           event.preventDefault()
-          if (busy || to === undefined || !taken.length) return
+          if (busy || to === undefined || nothing) return
           void run(async () => {
             const { data } = await api.POST('/spaces/{space}/operations/file', {
               params: { path: { space: space.id } },
-              body: { operation_ids: taken.map((o) => o.id), ...(known ? { known_names: true } : kind === 'category' ? { category_id: to || null } : { project_id: to || null }) },
+              body: { operation_ids: ids, ...(known ? { known_names: true, ...(refile && elsewhere > 0 && { refile }) } : kind === 'category' ? { category_id: to || null } : { project_id: to || null }) },
             })
             const { changed } = data!
             toast({ message: t('filed', { count: changed }), ...(changed && { action: { label: t('undo'), run: undo } }) })
@@ -113,9 +129,10 @@ function FileDialog({ kind, ticked, onClose, onDone }: { kind: 'category' | 'pro
           </select>
         </label>
         {known && <p className="hint">{t('fileKnownHint')}</p>}
-        {left > 0 && <p className="hint">{t(known ? 'leftKnown' : kind === 'category' ? 'leftSeveral' : 'leftCurrency', { count: left })}</p>}
+        {known && ids.length > 0 && <Preview preview={preview} categories={categories} refile={refile} onRefile={setRefile} />}
+        {left > 0 && <p className="hint">{t(kind === 'category' ? 'leftSeveral' : 'leftCurrency', { count: left })}</p>}
         <ErrorMessage error={error} />
-        <Button variant="primary" type="submit" isPending={busy} isDisabled={to === undefined || !taken.length}>
+        <Button variant="primary" type="submit" isPending={busy} isDisabled={to === undefined || nothing}>
           {t('save')}
         </Button>
         <Button variant="link" onPress={onClose}>
@@ -123,6 +140,52 @@ function FileDialog({ kind, ticked, onClose, onDone }: { kind: 'category' | 'pro
         </Button>
       </form>
     </Dialog>
+  )
+}
+
+type PreviewProps = {
+  preview: UseQueryResult<Forecast>
+  categories: Category[]
+  refile: boolean
+  onRefile: (on: boolean) => void
+}
+
+/** What filing by the known names would do, before it is done. */
+function Preview({ preview, categories, refile, onRefile }: PreviewProps) {
+  const { t } = useTranslation()
+  const { space } = useSession()
+  const doubts = useQuery(learntQuery(space.id)).data?.doubts.length
+  if (!preview.data) return <Pending queries={[preview]} />
+  const { unfiled, unknown, changes } = preview.data
+  const { first, more } = firstChanges(changes)
+  const name = (id: string) => categories.find((c) => c.id === id)?.name ?? '?'
+  return (
+    <>
+      {!!doubts && (
+        <p className="hint">
+          {t('fileDoubtsFirst')} <Link to="/settings/known-names">{t('fileDoubtsLink')}</Link>
+        </p>
+      )}
+      <p role="status">
+        {t('fileWill', { count: unfiled })} {t('fileUnknown', { count: unknown })}
+      </p>
+      {changes.length > 0 && (
+        <>
+          <label className="check">
+            <input type="checkbox" checked={refile} onChange={(event) => onRefile(event.target.checked)} />
+            {t('fileRefile', { count: otherwise(changes) })}
+          </label>
+          <ul>
+            {first.map((c) => (
+              <li key={`${c.name} ${c.from_category_id} ${c.to_category_id}`}>
+                {t('fileChange', { name: c.name || t('fileNoPayee'), from: name(c.from_category_id), to: name(c.to_category_id), count: c.count })}
+              </li>
+            ))}
+          </ul>
+          {more > 0 && <p>{t('knownNamesMore', { more })}</p>}
+        </>
+      )}
+    </>
   )
 }
 

@@ -280,6 +280,13 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 			t.Fatal(err)
 		}
 	}
+	// Those three taught the family their payee, private account or not (TestEntriesTeach). Forgotten here,
+	// so that the leaks still say that no answer gives the payee of an operation.
+	var forgotten int
+	if err := w.db.Super.QueryRow(ctx, `WITH gone AS (DELETE FROM talent.known_label WHERE written LIKE 'Hidden-payee-%' RETURNING 1)
+		SELECT count(*) FROM gone`).Scan(&forgotten); err != nil || forgotten != 3 {
+		t.Fatalf("payees taught: %d %v", forgotten, err)
+	}
 	// A budget on the shared account, shared with those who read it, one on the private one, and a goal.
 	budgetOf := func(name string, account uuid.UUID) (uuid.UUID, string) {
 		t.Helper()
@@ -312,6 +319,9 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 	// The project is known to the family; what the private account spent on it is not.
 	project, err := w.ledger.Entries.CreateProject(ctx, f.Alice, entries.ProjectInput{Name: "Hidden-space project", Amount: chf("70000.00")})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.ledger.Names.SetKnownLabel(ctx, f.Alice, names.KnownLabel{Kind: "name", Sense: "expense", Label: "kept shop", Category: f.Food}); err != nil {
 		t.Fatal(err)
 	}
 	// An alias is known to the family; which payees it takes is not.

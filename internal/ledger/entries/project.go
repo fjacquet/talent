@@ -192,57 +192,77 @@ func checkProject(ctx context.Context, tx pgx.Tx, o *Operation) error {
 const maxFiled = 1000
 
 // Filings sets one thing, the category or the project, on several operations; null takes it off. Known gives
-// each one without a category that of the known names, and leaves the others.
+// each one without a category that of the known names, and with Refile also those filed otherwise.
 type Filings struct {
 	Operations []uuid.UUID         `json:"operation_ids"`
 	Category   Nullable[uuid.UUID] `json:"category_id"`
 	Project    Nullable[uuid.UUID] `json:"project_id"`
 	Known      bool                `json:"known_names"`
+	Refile     bool                `json:"refile"`
 }
 
-// guesser gives the category that the known names call for, by the bank's text of an operation, then its payee.
-func guesser(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) (func(*Operation) (*names.Category, error), error) {
-	known, err := names.LoadKnownTx(ctx, tx)
+// refiled is the one category line of o, put in category, which is to.
+func refiled(o *Operation, category *uuid.UUID, to names.Category) []Split {
+	line := o.Splits[0]
+	line.Category = category
+	line.Refund = to.Sense == "expense" && o.Amount.Amount.Sign() > 0
+	return []Split{line}
+}
+
+// RefileTx puts operations of one category line under to, as part of the write seq. It checks no right: the
+// caller chose among those that the person may edit. It teaches nothing.
+func (s *Service) RefileTx(ctx context.Context, tx pgx.Tx, seq int64, ids []uuid.UUID, to names.Category) error {
+	list, err := s.OperationsTx(ctx, tx, ids)
+	if err != nil {
+		return err
+	}
+	for i := range list {
+		cur := &list[i]
+		next := *cur
+		next.Version++
+		next.Splits = refiled(cur, &to.ID, to)
+		if err := s.ApplyTx(ctx, tx, seq, "update", cur, &next, 0); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// toFileTx reads the operations to file: all there, and each one the caller's to change.
+func (s *Service) toFileTx(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([]Operation, error) {
+	if len(ids) == 0 || len(ids) > maxFiled {
+		return nil, base.Invalid("operation_ids")
+	}
+	list, err := s.OperationsTx(ctx, tx, ids)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(ctx, "SELECT a.operation_id, l.text FROM allocation a JOIN bank_line l ON (l.space_id, l.id) = (a.space_id, a.line_id)"+
-		" WHERE a.space_id = "+base.CurSpace+" AND a.operation_id = ANY($1) ORDER BY l.id", ids)
-	if err != nil {
-		return nil, err
+	seen := map[uuid.UUID]bool{}
+	for i := range list {
+		seen[list[i].ID] = true
 	}
-	texts := map[uuid.UUID][]string{}
-	var id uuid.UUID
-	var text string
-	if _, err := pgx.ForEachRow(rows, []any{&id, &text}, func() error { texts[id] = append(texts[id], text); return nil }); err != nil {
-		return nil, err
+	for _, id := range ids {
+		if !seen[id] {
+			return nil, terms.ErrNotFound
+		}
 	}
-	read := map[uuid.UUID]*names.Category{}
-	return func(o *Operation) (*names.Category, error) {
-		sense := "expense"
-		if o.Amount.Amount.Sign() > 0 {
-			sense = "income"
-		}
-		id := known.Guess(sense, append(texts[o.ID], o.Payee)...)
-		if id == nil {
-			return nil, nil
-		}
-		if read[*id] == nil {
-			c, err := names.CategoryTx(ctx, tx, *id)
-			if err != nil {
+	allowed := map[uuid.UUID]bool{}
+	for _, o := range list {
+		if !allowed[o.Account] {
+			if err := s.db.Require(ctx, tx, o.Account, terms.LevelEdit); err != nil {
 				return nil, err
 			}
-			read[*id] = &c
+			allowed[o.Account] = true
 		}
-		return read[*id], nil
-	}, nil
+	}
+	return list, nil
 }
 
 // FileOperations changes them in one action, undone as one. All or none: one that the caller may not change
 // refuses the whole, as does one with several lines, whose categories are not for one choice to replace.
 func (s *Service) FileOperations(ctx context.Context, who store.Who, f Filings) (changed int, err error) {
-	if len(f.Operations) == 0 || len(f.Operations) > maxFiled {
-		return 0, base.Invalid("operation_ids")
+	if f.Refile && !f.Known {
+		return 0, base.Invalid("refile")
 	}
 	if said := []bool{f.Category.Present, f.Project.Present, f.Known}; len(slices.DeleteFunc(said, func(x bool) bool { return !x })) != 1 {
 		return 0, base.Invalid("category_id")
@@ -257,34 +277,19 @@ func (s *Service) FileOperations(ctx context.Context, who store.Who, f Filings) 
 				return err
 			}
 		}
-		var guess func(*Operation) (*names.Category, error)
-		if f.Known {
-			if guess, err = guesser(ctx, tx, f.Operations); err != nil {
-				return err
-			}
-		}
-		list, err := s.OperationsTx(ctx, tx, f.Operations)
+		list, err := s.toFileTx(ctx, tx, f.Operations)
 		if err != nil {
 			return err
 		}
-		seen := map[uuid.UUID]bool{}
-		for i := range list {
-			seen[list[i].ID] = true
-		}
-		for _, id := range f.Operations {
-			if !seen[id] {
-				return terms.ErrNotFound
+		var byNames filing
+		if f.Known {
+			if byNames, err = filingByNames(ctx, tx, f.Operations); err != nil {
+				return err
 			}
 		}
-		allowed := map[uuid.UUID]bool{}
+		var chosen []*Operation
 		for i := range list {
 			cur := &list[i]
-			if !allowed[cur.Account] {
-				if err := s.db.Require(ctx, tx, cur.Account, terms.LevelEdit); err != nil {
-					return err
-				}
-				allowed[cur.Account] = true
-			}
 			next := *cur
 			next.Version++
 			if f.Project.Present {
@@ -293,13 +298,9 @@ func (s *Service) FileOperations(ctx context.Context, who store.Who, f Filings) 
 					return err
 				}
 			} else {
-				one := len(cur.Splits) == 1 && cur.Splits[0].Kind == "category"
 				category := f.Category.Value
 				if f.Known {
-					if !one || cur.Splits[0].Category != nil {
-						continue
-					}
-					c, err := guess(cur)
+					c, err := byNames(cur, f.Refile)
 					if err != nil {
 						return err
 					}
@@ -308,13 +309,10 @@ func (s *Service) FileOperations(ctx context.Context, who store.Who, f Filings) 
 					}
 					to, category = *c, &c.ID
 				}
-				if !one {
+				if !oneLine(cur) {
 					return base.Invalid("operation_ids")
 				}
-				line := cur.Splits[0]
-				line.Category = category
-				line.Refund = to.Sense == "expense" && cur.Amount.Amount.Sign() > 0
-				next.Splits = []Split{line}
+				next.Splits = refiled(cur, category, to)
 			}
 			if Unchanged(cur, &next) {
 				continue
@@ -323,8 +321,12 @@ func (s *Service) FileOperations(ctx context.Context, who store.Who, f Filings) 
 				return err
 			}
 			changed++
+			// What the known names filed teaches them nothing.
+			if f.Category.Present && recategorised(cur, &next) {
+				chosen = append(chosen, &next)
+			}
 		}
-		return nil
+		return TeachTx(ctx, tx, chosen...)
 	})
 	return changed, err
 }

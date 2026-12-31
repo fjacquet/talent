@@ -42,6 +42,8 @@ type KnownResult struct {
 const (
 	maxWritten = 400
 	shownKnown = 50
+	// maxKnown is how many labels one call gives or changes at once.
+	maxKnown = 1000
 )
 
 type knownKey struct{ kind, sense, label string }
@@ -228,7 +230,8 @@ type KnownLabel struct {
 func (l KnownLabel) key() (knownKey, error) {
 	key := knownKey{l.Kind, l.Sense, base.LabelKey(l.Label)}
 	switch n := utf8.RuneCountInString(key.label); {
-	case !base.Searchable(l.Label) || n == 0 || n > base.MaxLabel || utf8.RuneCountInString(l.Label) > maxWritten:
+	// Not base.Searchable: a file may hold a name longer than what is searched for.
+	case !utf8.ValidString(l.Label) || strings.ContainsRune(l.Label, 0) || n == 0 || n > base.MaxLabel || utf8.RuneCountInString(l.Label) > maxWritten:
 		return key, base.Invalid("label")
 	case l.Kind == "name" && (l.Sense == "expense" || l.Sense == "income"), l.Kind == "word" && l.Sense == "both":
 		return key, nil
@@ -236,17 +239,21 @@ func (l KnownLabel) key() (knownKey, error) {
 	return key, base.Invalid("sense")
 }
 
-// KnownLabels gives the first of those that contain search, and how many do.
-func (s *Service) KnownLabels(ctx context.Context, who store.Who, search string) (list []KnownLabel, count int, err error) {
+// KnownLabels gives the first of those that contain search, more of them with all, and how many do.
+func (s *Service) KnownLabels(ctx context.Context, who store.Who, search string, all bool) (list []KnownLabel, count int, err error) {
 	if !base.Searchable(search) {
 		return nil, 0, base.Invalid("search")
 	}
 	const from = " FROM known_label WHERE space_id = " + base.CurSpace + " AND strpos(label, $1) > 0"
+	shown := shownKnown
+	if all {
+		shown = maxKnown
+	}
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, "SELECT count(*)"+from, base.LabelKey(search)).Scan(&count); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, "SELECT kind, sense, written, category_id"+from+" ORDER BY label, kind, sense LIMIT $2", base.LabelKey(search), shownKnown)
+		rows, err := tx.Query(ctx, "SELECT kind, sense, written, category_id"+from+" ORDER BY label, kind, sense LIMIT $2", base.LabelKey(search), shown)
 		if err != nil {
 			return err
 		}
@@ -256,22 +263,37 @@ func (s *Service) KnownLabels(ctx context.Context, who store.Who, search string)
 	return list, count, err
 }
 
+// insertKnown adds one label after the others; what to do when it is there already follows.
+const insertKnown = `INSERT INTO known_label (space_id, kind, sense, label, written, category_id, position)
+	SELECT ` + base.CurSpace + `, $1, $2, $3, $4, $5, coalesce(max(position), 0) + 1 FROM known_label WHERE space_id = ` + base.CurSpace + `
+	ON CONFLICT (space_id, kind, sense, label) DO `
+
 // SetKnownLabel adds a label or changes its category. A new word comes after the others.
 func (s *Service) SetKnownLabel(ctx context.Context, who store.Who, l KnownLabel) error {
-	key, err := l.key()
-	if err != nil {
+	if _, err := l.key(); err != nil {
 		return err
 	}
 	return s.db.Write(ctx, who, func(tx pgx.Tx, _ int64) error {
 		if _, err := CategoryTx(ctx, tx, l.Category); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO known_label (space_id, kind, sense, label, written, category_id, position)
-			SELECT `+base.CurSpace+`, $1, $2, $3, $4, $5, coalesce(max(position), 0) + 1 FROM known_label WHERE space_id = `+base.CurSpace+`
-			ON CONFLICT (space_id, kind, sense, label) DO UPDATE SET written = excluded.written, category_id = excluded.category_id`,
-			key.kind, key.sense, key.label, strings.TrimSpace(l.Label), l.Category)
-		return err
+		return SetKnownTx(ctx, tx, l)
 	})
+}
+
+// SetKnownTx is SetKnownLabel for a category that the caller has read.
+func SetKnownTx(ctx context.Context, tx pgx.Tx, l KnownLabel) error {
+	key, err := l.key()
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, insertKnown+"UPDATE SET written = excluded.written, category_id = excluded.category_id",
+		key.kind, key.sense, key.label, strings.TrimSpace(l.Label), l.Category)
+	if err != nil {
+		return err
+	}
+	// What the name now says is not "just this once".
+	return ForgetOnceTx(ctx, tx, OncePair{key.sense, key.label, l.Category})
 }
 
 // DeleteKnownLabel forgets a label; one that is not there is no error.
@@ -283,8 +305,56 @@ func (s *Service) DeleteKnownLabel(ctx context.Context, who store.Who, l KnownLa
 	return s.db.Write(ctx, who, func(tx pgx.Tx, _ int64) error {
 		_, err := tx.Exec(ctx, "DELETE FROM known_label WHERE space_id = "+base.CurSpace+" AND kind = $1 AND sense = $2 AND label = $3",
 			key.kind, key.sense, key.label)
-		return err
+		if err != nil {
+			return err
+		}
+		return forgetNamesOnceTx(ctx, tx, []string{key.sense}, []string{key.label})
 	})
+}
+
+// SetKnownLabelsTx puts all the labels of list under category, or forgets them without one, and counts them.
+// All or none: a label that is not there refuses the whole. The category of each label of list is not read.
+func SetKnownLabelsTx(ctx context.Context, tx pgx.Tx, list []KnownLabel, category *uuid.UUID) (changed int, err error) {
+	if len(list) == 0 || len(list) > maxKnown {
+		return 0, base.Invalid("labels")
+	}
+	var kinds, senses, labels []string
+	var pairs []OncePair
+	seen := map[knownKey]bool{}
+	for _, l := range list {
+		key, err := l.key()
+		if err != nil {
+			return 0, err
+		}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		kinds, senses, labels = append(kinds, key.kind), append(senses, key.sense), append(labels, key.label)
+		if category != nil {
+			pairs = append(pairs, OncePair{key.sense, key.label, *category})
+		}
+	}
+	const these = " unnest($1::text[], $2::text[], $3::text[]) AS x(k, s, l) "
+	const match = " WHERE n.space_id = " + base.CurSpace + " AND n.kind = x.k AND n.sense = x.s AND n.label = x.l"
+	sql, args := "DELETE FROM known_label n USING"+these+match, []any{kinds, senses, labels}
+	if category != nil {
+		if _, err := CategoryTx(ctx, tx, *category); err != nil {
+			return 0, err
+		}
+		sql, args = "UPDATE known_label n SET category_id = $4 FROM"+these+match, append(args, *category)
+	}
+	tag, err := tx.Exec(ctx, sql, args...)
+	if err != nil {
+		return 0, err
+	}
+	if changed = int(tag.RowsAffected()); changed != len(seen) {
+		return 0, terms.ErrNotFound
+	}
+	if category == nil {
+		return changed, forgetNamesOnceTx(ctx, tx, senses, labels)
+	}
+	return changed, ForgetOnceTx(ctx, tx, pairs...)
 }
 
 // ExportKnown writes one of the files again, in the format that camt-csv and ImportKnown read.

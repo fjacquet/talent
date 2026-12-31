@@ -29,8 +29,9 @@ Demandez le format standard, car camt-csv écrit celui d'iCompta par défaut :
 camt-csv convert -f standard -i releve.pdf -o releve.csv
 ```
 
-- La catégorie du fichier est gardée quand une catégorie du même nom existe ; sinon vos règles, le tiers
-  et les noms connus décident comme d'habitude. « Uncategorized » et « Non classé » ne sont pas des
+- Vos règles, la catégorie de votre dernière opération chez ce tiers, puis un nom connu identique, passent avant celle du fichier : vos
+  corrections tiennent. La catégorie du fichier est ensuite gardée quand une catégorie du même nom existe ; sinon tout se décide
+  comme d'habitude. « Uncategorized » et « Non classé » ne sont pas des
   catégories.
 - Un fichier qui vient d'un camt.053 garde la référence de la banque : la même opération, importée des
   deux côtés, n'entre qu'une fois. Pour Viseca, Revolut ou un PDF, rien ne permet d'en être sûr : Talent

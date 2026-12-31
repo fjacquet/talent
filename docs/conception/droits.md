@@ -26,7 +26,7 @@ Le niveau est lu à chaque demande, jamais gardé avec l'objet. Un droit retiré
 | Relevé | Lecture | Édition ; déverrouiller : Titulaire |
 | Accès au compte | Titulaire ; chacun voit son niveau | Titulaire |
 | Aperçu d'import | Son auteur | Son auteur |
-| Catégories, projets, alias | Tout membre | Tout membre |
+| Catégories, [noms connus](../adr/ADR-035-noms-appris.md), projets, alias | Tout membre | Tout membre |
 | Tiers | Propriétaire, ou tout membre une fois commun | Idem |
 | Groupe, ordre, masquage, « compte dans le total » | Soi-même | Soi-même |
 | Membres de la famille | Tout membre | Administrateur ; chacun peut partir |

@@ -2295,11 +2295,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The known names and words that contain a text, fifty at most */
+        /** The known names and words that contain a text, fifty at most, a thousand with all */
         get: {
             parameters: {
                 query?: {
                     search?: string;
+                    all?: "1";
                 };
                 header?: never;
                 path: {
@@ -2392,6 +2393,69 @@ export interface paths {
                 404: components["responses"]["NotFound"];
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/known-labels/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Put several known names or words under one category, or forget them when it is null. All or none: a label that is not there refuses the whole. With past, the operations done of the payees of those names that are still in the category each said, and that the person may edit, follow: one action, undone as one, the names apart */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        labels: {
+                            /** @enum {string} */
+                            kind: "name" | "word";
+                            /** @enum {string} */
+                            sense: "expense" | "income" | "both";
+                            label: string;
+                        }[];
+                        /** Format: uuid */
+                        category_id: string | null;
+                        /** @description Only with a category */
+                        past?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description Names */
+                            changed: number;
+                            /** @description Operations filed again */
+                            operations: number;
+                        };
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2708,7 +2772,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Set the category or the project of several operations in one action, undone as one. All or none; an operation of several lines has no single category to set, and a transfer no project. With known_names, each one without a category gets that of the known names, and the others stay */
+        /** Set the category or the project of several operations in one action, undone as one. All or none; an operation of several lines has no single category to set, and a transfer no project. With known_names, each one without a category gets that of the known names, and the others stay, unless refile takes along those filed otherwise: never a refund, nor a pair settled for once */
         post: {
             parameters: {
                 query?: never;
@@ -2728,6 +2792,8 @@ export interface paths {
                          */
                         category_id?: string | null;
                         known_names?: boolean;
+                        /** @description With known_names only */
+                        refile?: boolean;
                         /** Format: uuid */
                         project_id?: string | null;
                     };
@@ -2752,6 +2818,76 @@ export interface paths {
                 404: components["responses"]["NotFound"];
                 409: components["responses"]["Conflict"];
                 422: components["responses"]["Refused"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/operations/file/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What filing by the known names would do; known_names is true, and nothing is written */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        operation_ids: string[];
+                        /**
+                         * Format: uuid
+                         * @description One of this, project_id and known_names; null takes it off
+                         */
+                        category_id?: string | null;
+                        known_names?: boolean;
+                        /** @description With known_names only */
+                        refile?: boolean;
+                        /** Format: uuid */
+                        project_id?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Of the operations without a category, how many would get one and how many stay; and those filed otherwise, which refile changes, most first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            unfiled: number;
+                            unknown: number;
+                            changes: {
+                                /** @description The payee; empty when an operation has none */
+                                name: string;
+                                /** Format: uuid */
+                                from_category_id: string;
+                                /** Format: uuid */
+                                to_category_id: string;
+                                count: number;
+                            }[];
+                        };
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
             };
         };
         delete?: never;
@@ -5049,6 +5185,142 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/learnt-names": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The known names that the last operation of a payee that says a category contradicts, among the operations done of the accounts that one may edit, and how many payees filed there the list lacks */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description What is to settle */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            doubts: components["schemas"]["Doubt"][];
+                            missing: number;
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                404: components["responses"]["NotFound"];
+            };
+        };
+        put?: never;
+        /** Settle payees, all or none. With once the known name stays, and the pair is not proposed again; else the name takes the category, and with past so do the operations done that are still in the one it had and that the person may edit: one action, undone as one, the names apart. A name that no longer says known_category_id, or is not there, refuses the whole with version_conflict */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        decisions: {
+                            /** Format: uuid */
+                            payee_id: string;
+                            /** @enum {string} */
+                            sense: "expense" | "income";
+                            /** Format: uuid */
+                            category_id: string;
+                            /**
+                             * Format: uuid
+                             * @description What the person was shown
+                             */
+                            known_category_id: string;
+                            once?: boolean;
+                            past?: boolean;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Done */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description Operations filed again */
+                            changed: number;
+                        };
+                    };
+                };
+                400: components["responses"]["InvalidRequest"];
+                401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
+                404: components["responses"]["NotFound"];
+                409: components["responses"]["Conflict"];
+                422: components["responses"]["Refused"];
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/spaces/{space}/learnt-names/missing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add to the known names those that the list lacks */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    space: components["parameters"]["Space"];
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Added */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            added: number;
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthenticated"];
+                404: components["responses"]["NotFound"];
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -10570,6 +10842,8 @@ export interface components {
             right: components["schemas"]["TransferSide"][];
         };
         Todo: {
+            /** @description Known names that a later choice contradicts */
+            names: number;
             /** @description Transfers that may be tied */
             transfers: number;
             /** @description Open claims older than 60 days, oldest first */
@@ -10609,6 +10883,27 @@ export interface components {
             }[];
             /** @description Planned operations whose day is past, oldest first, a transfer once, by the side that leaves */
             late: components["schemas"]["Operation"][];
+        };
+        Doubt: {
+            /** Format: uuid */
+            payee_id: string;
+            name: string;
+            /** @enum {string} */
+            sense: "expense" | "income";
+            /**
+             * Format: uuid
+             * @description That of the known name
+             */
+            known_category_id: string;
+            /**
+             * Format: uuid
+             * @description That of the last operation
+             */
+            chosen_category_id: string;
+            /** @description Operations of the payee that one reads, already in the chosen category */
+            count: number;
+            /** @description Operations of the payee in that direction that one reads */
+            total: number;
         };
         Trade: {
             /** Format: uuid */

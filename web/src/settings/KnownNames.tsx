@@ -1,6 +1,6 @@
 // What a text of the bank, or a payee, says of the category: whole names, and words found in them.
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { ChevronLeft, FileUp, Plus } from 'lucide-react'
+import { ChevronLeft, FileUp, ListChecks, Plus } from 'lucide-react'
 import { Fragment, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -8,6 +8,8 @@ import { api } from '../api/client'
 import { categoriesQuery, useRefresh, type Category } from '../api/queries'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
+import { most } from '../operations/filing'
+import { useUndo } from '../operations/UndoDialog'
 import { useOffline } from '../offline/Offline'
 import { RuleList } from '../rules/Rules'
 import { Page } from '../shell/Page'
@@ -17,17 +19,22 @@ import { Disc } from '../ui/Disc'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { Field } from '../ui/Field'
 import { Pending } from '../ui/Pending'
+import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
 import { readText } from '../imports/upload'
-
-type Label = components['schemas']['KnownLabel']
+import { Doubts } from './Doubts'
+import { labelKey, searching, type Label, type Selection } from './knownModel'
 
 const uses = ['expense', 'income', 'both'] as const
 
 export function KnownNames() {
   const { t } = useTranslation()
   const { space } = useSession()
-  const [search, setSearch] = useState('')
+  const [selection, setSelection] = useState<Selection>({ search: '', ticked: new Map() })
+  const { search, ticked } = selection
+  const [selecting, setSelecting] = useState(false)
+  const [asking, setAsking] = useState<'category' | 'delete'>()
+  const all = useAction()
   const categories = useQuery(categoriesQuery(space.id))
   const labels = useQuery({
     queryKey: ['known', space.id, search.trim()],
@@ -37,26 +44,48 @@ export function KnownNames() {
   })
   const [target, setTarget] = useState<Label | 'new'>()
   const byId = new Map(categories.data?.map((c) => [c.id, c]))
+  const tick = (l: Label, on: boolean) =>
+    setSelection((before) => {
+      const next = new Map(before.ticked)
+      if (on) next.set(labelKey(l), l)
+      else next.delete(labelKey(l))
+      return { ...before, ticked: next }
+    })
+  async function tickAll() {
+    const query = { search: search.trim(), all: '1' as const }
+    const { data } = await api.GET('/spaces/{space}/known-labels', { params: { path: { space: space.id }, query } })
+    // Unless the search has changed meanwhile.
+    setSelection((now) => (now.search === search ? { search, ticked: new Map(data!.labels.map((l) => [labelKey(l), l])) } : now))
+  }
+  const end = () => {
+    setSelecting(false)
+    setSelection({ search, ticked: new Map() })
+  }
   return (
     <Page title={t('knownNames')}>
       <Link to="/settings/categories" className="back">
         <ChevronLeft aria-hidden="true" />
         {t('categories')}
       </Link>
+      {categories.data && <Doubts categories={categories.data} />}
       <RuleList />
       <h2>{t('knownNamesFamily')}</h2>
       <Import />
       {!categories.data || !labels.data ? (
         <Pending queries={[categories, labels]} />
       ) : (
-        <>
+        <div className="operations">
           <Button variant="primary" onPress={() => setTarget('new')}>
             <Plus aria-hidden="true" />
             {t('knownNamesAdd')}
           </Button>
+          <Button isDisabled={selecting} onPress={() => setSelecting(true)}>
+            <ListChecks aria-hidden="true" />
+            {t('select')}
+          </Button>
           <label className="field">
             <span>{t('knownNamesSearch')}</span>
-            <input type="search" value={search} maxLength={100} onChange={(event) => setSearch(event.target.value)} />
+            <input type="search" value={search} maxLength={100} onChange={(event) => setSelection(searching(selection, event.target.value))} />
           </label>
           <p className="hint" role="status">
             {t(labels.data.count > labels.data.labels.length ? 'knownNamesSome' : 'knownNamesCount', {
@@ -64,28 +93,69 @@ export function KnownNames() {
               total: labels.data.count,
             })}
           </p>
+          {selecting && (
+            <section className="selection-bar" aria-label={t('selectNames')}>
+              <p role="status">
+                {t('knownSelected', { count: ticked.size })}
+                {labels.data.count > most && ticked.size >= most && ` ${t('knownAtMost', { most })}`}
+              </p>
+              <Button isPending={all.busy} onPress={() => void all.run(tickAll)}>
+                {t('selectAll')}
+              </Button>
+              <Button variant="primary" isDisabled={!ticked.size || ticked.size > most} onPress={() => setAsking('category')}>
+                {t('category')}
+              </Button>
+              <Button variant="primary" isDisabled={!ticked.size || ticked.size > most} onPress={() => setAsking('delete')}>
+                {t('delete')}
+              </Button>
+              <Button variant="link" onPress={end}>
+                {t('cancel')}
+              </Button>
+              <ErrorMessage error={all.error} />
+            </section>
+          )}
           {labels.data.labels.length > 0 && (
             <ul className="card list">
               {labels.data.labels.map((l) => {
                 const category = byId.get(l.category_id)
+                const text = (
+                  <span>
+                    {l.label}
+                    <span className="hint">
+                      {category?.name} · {t(`known_${l.sense}`)}
+                    </span>
+                  </span>
+                )
                 return (
-                  <li key={`${l.kind} ${l.sense} ${l.label}`}>
-                    <button type="button" className="link-row" onClick={() => setTarget(l)}>
-                      <Disc name={category?.name ?? ''} icon={category?.icon} color={category?.color} />
-                      <span>
-                        {l.label}
-                        <span className="hint">
-                          {category?.name} · {t(`known_${l.sense}`)}
-                        </span>
-                      </span>
-                    </button>
+                  <li key={labelKey(l)}>
+                    {selecting ? (
+                      <label className="link-row">
+                        <input type="checkbox" checked={ticked.has(labelKey(l))} onChange={(event) => tick(l, event.target.checked)} />
+                        {text}
+                      </label>
+                    ) : (
+                      <button type="button" className="link-row" onClick={() => setTarget(l)}>
+                        <Disc name={category?.name ?? ''} icon={category?.icon} color={category?.color} />
+                        {text}
+                      </button>
+                    )}
                   </li>
                 )
               })}
             </ul>
           )}
           {target && <Editor label={target === 'new' ? undefined : target} categories={categories.data} onClose={() => setTarget(undefined)} />}
-        </>
+          {asking && (
+            <Batch
+              kind={asking}
+              labels={[...ticked.values()]}
+              categories={categories.data}
+              onClose={() => setAsking(undefined)}
+              onDone={end}
+              onFail={() => setSelection({ search, ticked: new Map() })}
+            />
+          )}
+        </div>
       )}
     </Page>
   )
@@ -99,6 +169,8 @@ function Editor({ label, categories, onClose }: { label?: Label; categories: Cat
   const [text, setText] = useState(label?.label ?? '')
   const [sense, setSense] = useState<Label['sense']>(label?.sense ?? 'expense')
   const [category, setCategory] = useState(label?.category_id ?? '')
+  const [past, setPast] = useState(true)
+  const batch = useBatch()
   const params = { path: { space: space.id } }
   const key = { kind: sense === 'both' ? ('word' as const) : ('name' as const), sense, label: text }
   const done = async () => {
@@ -111,7 +183,8 @@ function Editor({ label, categories, onClose }: { label?: Label; categories: Cat
         onSubmit={(event) => {
           event.preventDefault()
           void run(async () => {
-            await api.PUT('/spaces/{space}/known-labels', { params, body: { ...key, category_id: category } })
+            if (label?.kind === 'name') await batch([label], category, past)
+            else await api.PUT('/spaces/{space}/known-labels', { params, body: { ...key, category_id: category } })
             await done()
           })
         }}
@@ -133,19 +206,8 @@ function Editor({ label, categories, onClose }: { label?: Label; categories: Cat
             </fieldset>
           </>
         )}
-        <label className="field">
-          <span>{t('category')}</span>
-          <select value={category} required onChange={(event) => setCategory(event.target.value)}>
-            <option value="">{t('knownNamesPick')}</option>
-            {[...categories]
-              .sort((a, b) => a.name.localeCompare(b.name))
-              .map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-          </select>
-        </label>
+        <CategoryField categories={categories} value={category} onChange={setCategory} />
+        {label?.kind === 'name' && <PastBox checked={past} onChange={setPast} />}
         <ErrorMessage error={error} />
         <Button variant="primary" type="submit" isPending={busy}>
           {t('save')}
@@ -168,6 +230,112 @@ function Editor({ label, categories, onClose }: { label?: Label; categories: Cat
             {t('delete')}
           </Button>
         )}
+      </form>
+    </Dialog>
+  )
+}
+
+function CategoryField({ categories, value, onChange }: { categories: Category[]; value: string; onChange: (id: string) => void }) {
+  const { t } = useTranslation()
+  return (
+    <label className="field">
+      <span>{t('category')}</span>
+      <select value={value} required onChange={(event) => onChange(event.target.value)}>
+        <option value="">{t('knownNamesPick')}</option>
+        {[...categories]
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+      </select>
+    </label>
+  )
+}
+
+function PastBox({ checked, onChange }: { checked: boolean; onChange: (on: boolean) => void }) {
+  const { t } = useTranslation()
+  return (
+    <label className="check">
+      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} />
+      {t('doubtPast')}
+    </label>
+  )
+}
+
+/** Files the names under one category, the past operations too if asked, or forgets them when it is null. */
+function useBatch() {
+  const { t } = useTranslation()
+  const { space } = useSession()
+  const toast = useToast()
+  const undo = useUndo()
+  return async (labels: Label[], category_id: string | null, past: boolean) => {
+    const { data } = await api.POST('/spaces/{space}/known-labels/batch', {
+      params: { path: { space: space.id } },
+      body: {
+        labels: labels.map(({ kind, sense, label }) => ({ kind, sense, label })),
+        category_id,
+        // Only names have operations of their own.
+        ...(category_id && past && labels.some((l) => l.kind === 'name') && { past }),
+      },
+    })
+    const { changed, operations } = data!
+    const said = t(category_id ? 'knownChanged' : 'knownDeleted', { count: changed })
+    toast(operations ? { message: `${said} ${t('filed', { count: operations })}`, action: { label: t('undo'), run: undo } } : { message: said })
+  }
+}
+
+type BatchProps = {
+  kind: 'category' | 'delete'
+  labels: Label[]
+  categories: Category[]
+  onClose: () => void
+  onDone: () => void
+  onFail: () => void
+}
+
+/** The ticked names, filed under one category or forgotten. */
+function Batch({ kind, labels: ticked, categories, onClose, onDone, onFail }: BatchProps) {
+  const { t } = useTranslation()
+  const refresh = useRefresh()
+  const batch = useBatch()
+  const { busy, error, run } = useAction()
+  const [category, setCategory] = useState('')
+  const [past, setPast] = useState(true)
+  const [labels] = useState(ticked) // still named when a refusal has emptied the selection
+  const remove = kind === 'delete'
+  const count = labels.length
+  return (
+    <Dialog title={t(remove ? 'knownDeleteTitle' : 'knownFileTitle', { count })} onClose={onClose}>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (busy) return
+          void run(async () => {
+            try {
+              await batch(labels, remove ? null : category, past)
+            } catch (failure) {
+              // A name may be gone: nothing stays ticked out of sight.
+              onFail()
+              await refresh()
+              throw failure
+            }
+            onDone()
+            onClose()
+            await refresh()
+          })
+        }}
+      >
+        {remove ? <p>{t('knownDeleteHint')}</p> : <CategoryField categories={categories} value={category} onChange={setCategory} />}
+        {!remove && labels.some((l) => l.kind === 'name') && <PastBox checked={past} onChange={setPast} />}
+        <ErrorMessage error={error} />
+        <Button variant="primary" type="submit" isPending={busy}>
+          {t(remove ? 'delete' : 'save')}
+        </Button>
+        <Button variant="link" onPress={onClose}>
+          {t('cancel')}
+        </Button>
       </form>
     </Dialog>
   )

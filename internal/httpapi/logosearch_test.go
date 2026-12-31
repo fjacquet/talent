@@ -283,7 +283,8 @@ func TestSearchProposesAndApplies(t *testing.T) {
 
 	// Another run may start at once; refused names do not come back.
 	s.view(s.ann, "POST", 202)
-	if got := s.finished(s.ann); !slices.Equal(got.names(), []string{"Kiosk Exemple"}) || !got.Items[0].Sure {
+	// Migros Geneve was entered with a category, so it is a name of the family, whose imported site is fetched.
+	if got := s.finished(s.ann); !slices.Equal(got.names(), []string{"Kiosk Exemple", "Migros Geneve"}) || !got.Items[0].Sure {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -292,6 +293,8 @@ func TestSearchKeepsPrivatePayeesPrivate(t *testing.T) {
 	web := &asked{}
 	s := newSearchWorld(t, web.visit)
 	s.spend(s.private, "Found Secret SA", "Courses")
+	// The category taught the family the name; forgotten, so that the payee is Ann's alone.
+	s.exec("DELETE FROM talent.known_label")
 	s.spend(s.joint, "Migros", "Courses")
 
 	// Béa's search knows nothing of Ann's private payee, and Ann's search is not shown to her.
@@ -326,6 +329,7 @@ func TestSearchKeepsPrivatePayeesPrivate(t *testing.T) {
 
 	// Refused for good, a private payee stays without, and nothing is written for the family.
 	s.spend(s.private, "Found Other SA", "Courses")
+	s.exec("DELETE FROM talent.known_label")
 	s.view(s.ann, "POST", 202)
 	got = s.finished(s.ann)
 	s.ann.want(s.ann.do("POST", s.base+"/logos/search/apply", map[string]any{"apply": []string{}, "refuse": []string{got.Items[0].ID}}), 200)

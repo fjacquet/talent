@@ -29,7 +29,8 @@ var mayImport = map[string][]string{
 	"reconcile":     {"securities"},
 	"tax":           {"claims", "loans", "securities", "reports"},
 	"export":        {"imports", "tax", "reconcile"}, // that is every domain
-	"ledger":        {"export"},
+	"learnt":        {"entries"},
+	"ledger":        {"export", "learnt"},
 	// For tests alone: nothing lists it, and the files of tests are not read here.
 	"ledgertest": {"ledger"},
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/export"
 	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/learnt"
 	"github.com/fjacquet/talent/internal/ledger/loans"
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/plan"
@@ -42,6 +43,7 @@ type Service struct {
 	Reconcile  *reconcile.Service
 	Tax        *tax.Service
 	Export     *export.Service
+	Learnt     *learnt.Service
 
 	settings *base.Settings
 	db       *base.DB
@@ -64,6 +66,7 @@ func New(db *store.Store, now func() time.Time) *Service {
 		panic(err) // the files are part of the program, and a test reads them
 	}
 	s.Entries = entries.New(books, budgetLines{s}, occurrences{s})
+	s.Learnt = learnt.New(books, s.Entries)
 	s.Claims = claims.New(books, s.Entries)
 	s.Loans = loans.New(books, s.Accounts, s.Entries)
 	s.Budgets = budgets.New(books, s.Entries)

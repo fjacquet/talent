@@ -80,19 +80,32 @@ test('all that a filter shows gets a category at once, and one undo takes it bac
   await expect.poll(filed).toEqual([])
 })
 
-test('names known since the import file what has no category yet', async ({ page, server, authenticator: _ }) => {
+test('names known since the import file what has no category yet, and what is filed otherwise when asked', async ({ page, server, authenticator: _ }) => {
   const { space, c } = await books(page, server)
-  await call(page, 'PUT', `/spaces/${space}/known-labels`, { kind: 'name', sense: 'expense', label: 'Carrelage', category_id: c['Logement'] })
+  const courant = (await call<{ accounts: { id: string }[] }>(page, 'GET', `/spaces/${space}/accounts`)).accounts[0].id
+  await operation(page, space, courant, '-60', 'CHF', { payee: 'Plombier', category: c['Courses'] })
+  for (const label of ['Carrelage', 'Plombier']) {
+    await call(page, 'PUT', `/spaces/${space}/known-labels`, { kind: 'name', sense: 'expense', label, category_id: c['Logement'] })
+  }
   await page.setViewportSize({ width: 1280, height: 900 })
   await toScreen(page, '/operations')
   await button(page, 'Sélectionner').click()
   await box(page, 'Carrelage').check()
+  await box(page, 'Plombier').check()
   await bar(page).getByRole('button', { name: 'Catégorie' }).click()
-  await page.getByRole('dialog').getByLabel('Catégorie').selectOption({ label: 'Selon les noms connus' })
+  const form = page.getByRole('dialog')
+  await form.getByLabel('Catégorie').selectOption({ label: 'Selon les noms connus' })
+  await expect(form).toContainText('1 opération sans catégorie sera classée. 0 inconnue reste telle quelle.')
+  await expect(form).toContainText('Plombier : de Courses à Logement, 1 opération')
+  await expect(form.getByRole('link', { name: 'Voir les noms à trancher' })).toBeVisible()
   await accessible(page, 'noms connus')
-  await page.getByRole('dialog').getByRole('button', { name: 'Enregistrer' }).click()
-  await expect(page.getByText('1 opération changée.')).toBeVisible()
-  expect((await entered(page, space)).filter((o) => o.splits[0].category_id === c['Logement']).map((o) => o.payee)).toEqual(['Carrelage'])
+  const refile = form.getByRole('checkbox', { name: 'Changer aussi celle classée autrement (1)' })
+  await expect(refile).not.toBeChecked()
+  await refile.check()
+  await form.getByRole('button', { name: 'Enregistrer' }).click()
+  await expect(page.getByText('2 opérations changées.')).toBeVisible()
+  const filed = (await entered(page, space)).filter((o) => o.splits[0].category_id === c['Logement']).map((o) => o.payee)
+  expect(filed.sort()).toEqual(['Carrelage', 'Plombier'])
 })
 
 test('ticked expenses become transfers to another account, and one undo takes them back', async ({ page, server, authenticator: _ }) => {

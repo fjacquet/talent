@@ -127,13 +127,14 @@ La page **À faire** donne, dans l'ordre, ce qu'une séance de comptes a encore 
    titres importé, a plus de 31 jours.
 2. **Classer** : les opérations sans catégorie des douze derniers mois, hors virements, ajustements et
    lignes exclues.
-3. **Vérifier** : le dernier mois entier qui n'est pas [contrôlé](controler.md) et les lignes de banque à
+3. **Trancher** : les [noms](categories.md#ce-que-talent-apprend) que vous classez autrement que la liste de la famille.
+4. **Vérifier** : le dernier mois entier qui n'est pas [contrôlé](controler.md) et les lignes de banque à
    relier. Un compte jamais contrôlé ni importé n'y est pas.
-4. **Confirmer** : les opérations prévues dont le jour est passé ; un virement entre deux de vos comptes
+5. **Confirmer** : les opérations prévues dont le jour est passé ; un virement entre deux de vos comptes
    compte une fois.
-5. **Emprunts** : une échéance passée et pas [enregistrée](emprunts.md#enregistrer-une-echeance).
-6. **Remboursements** : les [sommes attendues](#se-faire-rembourser) depuis plus de 60 jours.
-7. **Budget** : les lignes de vos budgets qui dépassent, prévu compris.
+6. **Emprunts** : une échéance passée et pas [enregistrée](emprunts.md#enregistrer-une-echeance).
+7. **Remboursements** : les [sommes attendues](#se-faire-rembourser) depuis plus de 60 jours.
+8. **Budget** : les lignes de vos budgets qui dépassent, prévu compris.
 
 Le bouton ouvre l'écran qui règle la chose, le nom du compte sa page ; revenez en arrière pour voir ce qui
 reste. Une étape sans rien n'apparaît pas, et quand tout est fait la page dit **Vous êtes à jour**. Vous n'y

@@ -34,6 +34,8 @@ type Todo struct {
 	Claims []claims.Claim `json:"claims"`
 	// Transfers counts those whose two sides are there and may be tied.
 	Transfers int `json:"transfers"`
+	// Names counts the known names that a later choice contradicts.
+	Names int `json:"names"`
 }
 
 // ImportDue is an account whose latest bank line or imported movement, of the day Last, is old.
@@ -159,7 +161,12 @@ func (s *Service) Todo(ctx context.Context, who store.Who) (out Todo, err error)
 			return err
 		}
 		proposals, err := s.Reconcile.ProposalsTx(ctx, tx)
+		if err != nil {
+			return err
+		}
 		out.Transfers = len(proposals)
+		doubts, _, err := s.Learnt.PendingTx(ctx, tx)
+		out.Names = len(doubts)
 		return err
 	})
 	if err != nil {

@@ -80,6 +80,8 @@ type PayeeSuggestion struct {
 	Logo     *uuid.UUID `json:"logo,omitempty"`
 	// Usual is the median expense of the payee, one per currency.
 	Usual []money.Money `json:"usual,omitempty" db:"-"`
+	// Income is the direction of the last operation.
+	Income bool `json:"-"`
 }
 
 // SuggestPayees gives at most ten payees whose name starts with prefix, the most used first, then the
@@ -114,7 +116,7 @@ func (s *Service) SuggestTx(ctx context.Context, tx pgx.Tx, prefix string, limit
 			SELECT used.name,
 			  CASE WHEN l.n = 1 THEN l.category_id END,
 			  CASE WHEN l.n = 1 THEN o.account_id END,
-			  l.n = 1 AND l.refund, used.payee, g.id
+			  l.n = 1 AND l.refund, used.payee, g.id, o.amount > 0
 			FROM used
 			LEFT JOIN logo g ON g.space_id = `+base.CurSpace+` AND g.payee_id = used.payee
 			JOIN operation o ON o.space_id = `+base.CurSpace+` AND o.id = used.last
@@ -124,7 +126,22 @@ func (s *Service) SuggestTx(ctx context.Context, tx pgx.Tx, prefix string, limit
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, pgx.RowToStructByPos[PayeeSuggestion])
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[PayeeSuggestion])
+	if err != nil {
+		return nil, err
+	}
+	// A category given for once is not offered again: the known names speak then.
+	once, err := OnceTx(ctx, tx)
+	for i, p := range list {
+		sense := "expense"
+		if p.Income {
+			sense = "income"
+		}
+		if p.Category != nil && once.Has(sense, p.Name, *p.Category) {
+			list[i].Category, list[i].Refund = nil, false
+		}
+	}
+	return list, err
 }
 
 // usual sets on each payee the median of its last 12 posted expenses that the caller reads, per

@@ -93,6 +93,10 @@ func (s *Service) exportNames(ctx context.Context, tx pgx.Tx, doc *Document) (er
 		doc.Known, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ExportKnownRow])
 		return err
 	}, "SELECT kind, sense, written, category_id, position FROM known_label WHERE space_id = "+base.CurSpace+" ORDER BY position, kind, sense, label")
+	query(func(rows pgx.Rows) (err error) {
+		doc.Once, err = pgx.CollectRows(rows, pgx.RowToStructByPos[names.OncePair])
+		return err
+	}, "SELECT sense, label, category_id FROM label_once WHERE space_id = "+base.CurSpace+" ORDER BY sense, label, category_id")
 	return err
 }
 

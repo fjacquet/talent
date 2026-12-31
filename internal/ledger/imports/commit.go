@@ -115,6 +115,7 @@ type commitRun struct {
 	paired  map[*importRow]uuid.UUID
 	ops     []*entries.Operation
 	entries []entry
+	chosen  []*entries.Operation // those whose category the person chose in the preview
 }
 
 // wrote notes an account written on, once, in the order first written.
@@ -163,6 +164,9 @@ func (s *Service) commit(ctx context.Context, tx pgx.Tx, who store.Who, seq int6
 	}
 
 	if err := insertOperations(ctx, tx, seq, c.ops); err != nil {
+		return c.out, err
+	}
+	if err := entries.TeachTx(ctx, tx, c.chosen...); err != nil {
 		return c.out, err
 	}
 	// Two files read meanwhile say nothing: what was written is checked once more, under the lock.
@@ -369,6 +373,10 @@ func (s *Service) createRows(ctx context.Context, tx pgx.Tx, c *commitRun, creat
 		}
 		o.Status = o.Label()
 		c.ops = append(c.ops, o)
+		// What Talent proposed, or a rule filed, teaches nothing.
+		if _, ok := c.d.chosenCategory(r.given); ok {
+			c.chosen = append(c.chosen, o)
+		}
 		// An entry of a history is no line of a bank: the statements link to it later.
 		if c.d.history {
 			c.entries = append(c.entries, entry{o.ID, r.account, r.fingerprint})

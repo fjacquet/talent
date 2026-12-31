@@ -85,14 +85,22 @@ func newKnownNames(rules []knownRule) *KnownNames {
 	return k
 }
 
-// Guess looks for the whole text among the known names, then for the category of the alias that takes it,
-// then for the names that read the same once cleaned, then for the family of names that begin alike, then for a known word. Of two texts, the first
-// decides within a step.
-func (k *KnownNames) Guess(sense string, texts ...string) *uuid.UUID {
+// Exact is the category of the first text that is a known name, nil when none is.
+func (k *KnownNames) Exact(sense string, texts ...string) *uuid.UUID {
 	for _, text := range texts {
 		if id, ok := k.exact[inSense{sense, base.LabelKey(text)}]; ok {
 			return &id
 		}
+	}
+	return nil
+}
+
+// Guess looks for the whole text among the known names, then for the category of the alias that takes it,
+// then for the names that read the same once cleaned, then for the family of names that begin alike, then for a known word. Of two texts, the first
+// decides within a step.
+func (k *KnownNames) Guess(sense string, texts ...string) *uuid.UUID {
+	if id := k.Exact(sense, texts...); id != nil {
+		return id
 	}
 	for _, text := range texts {
 		if a := k.aliases.Of(statement.CleanPayee(text)); a != nil && a.Category != nil && (a.sense == sense || a.sense == "both") {

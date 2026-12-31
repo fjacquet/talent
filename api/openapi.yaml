@@ -962,16 +962,17 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
   /spaces/{space}/known-labels:
     get:
-      summary: The known names and words that contain a text, fifty at most
+      summary: The known names and words that contain a text, fifty at most, a thousand with all
       parameters:
         - { $ref: "#/components/parameters/Space" }
         - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: all, in: query, schema: { type: string, enum: ["1"] } }
       responses:
         "200":
           description: The first ones, and how many there are
           content:
             application/json:
-              schema: { type: object, additionalProperties: false, required: [labels, count], properties: { labels: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/KnownLabel" } }, count: { type: integer } } }
+              schema: { type: object, additionalProperties: false, required: [labels, count], properties: { labels: { type: array, maxItems: 1000, items: { $ref: "#/components/schemas/KnownLabel" } }, count: { type: integer } } }
         "400": { $ref: "#/components/responses/InvalidRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -1007,6 +1008,46 @@ paths:
                 label: { type: string }
       responses:
         "204": { description: "Done, or it was not there" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/known-labels/batch:
+    post:
+      summary: >
+        Put several known names or words under one category, or forget them when it is null. All or none: a label
+        that is not there refuses the whole. With past, the operations done of the payees of those names that are still
+        in the category each said, and that the person may edit, follow: one action, undone as one, the names apart
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [labels, category_id]
+              properties:
+                labels:
+                  type: array
+                  minItems: 1
+                  maxItems: 1000
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [kind, sense, label]
+                    properties:
+                      kind: { type: string, enum: [name, word] }
+                      sense: { type: string, enum: [expense, income, both] }
+                      label: { type: string }
+                category_id: { type: [string, "null"], format: uuid }
+                past: { type: boolean, description: Only with a category }
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [changed, operations], properties: { changed: { type: integer, description: Names }, operations: { type: integer, description: Operations filed again } } }
         "400": { $ref: "#/components/responses/InvalidRequest" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -1163,7 +1204,8 @@ paths:
       summary: >
         Set the category or the project of several operations in one action, undone as one. All or none; an
         operation of several lines has no single category to set, and a transfer no project. With known_names, each
-        one without a category gets that of the known names, and the others stay
+        one without a category gets that of the known names, and the others stay, unless refile takes along those
+        filed otherwise: never a refund, nor a pair settled for once
       parameters: [{ $ref: "#/components/parameters/Space" }]
       requestBody:
         required: true
@@ -1177,6 +1219,7 @@ paths:
                 operation_ids: { type: array, minItems: 1, maxItems: 1000, items: { type: string, format: uuid } }
                 category_id: { type: [string, "null"], format: uuid, description: "One of this, project_id and known_names; null takes it off" }
                 known_names: { type: boolean }
+                refile: { type: boolean, description: "With known_names only" }
                 project_id: { type: [string, "null"], format: uuid }
       responses:
         "200":
@@ -1190,6 +1233,53 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/operations/file/preview:
+    post:
+      summary: What filing by the known names would do; known_names is true, and nothing is written
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [operation_ids]
+              properties:
+                operation_ids: { type: array, minItems: 1, maxItems: 1000, items: { type: string, format: uuid } }
+                category_id: { type: [string, "null"], format: uuid, description: "One of this, project_id and known_names; null takes it off" }
+                known_names: { type: boolean }
+                refile: { type: boolean, description: "With known_names only" }
+                project_id: { type: [string, "null"], format: uuid }
+      responses:
+        "200":
+          description: >
+            Of the operations without a category, how many would get one and how many stay; and those filed
+            otherwise, which refile changes, most first
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [unfiled, unknown, changes]
+                properties:
+                  unfiled: { type: integer }
+                  unknown: { type: integer }
+                  changes:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [name, from_category_id, to_category_id, count]
+                      properties:
+                        name: { type: string, description: "The payee; empty when an operation has none" }
+                        from_category_id: { type: string, format: uuid }
+                        to_category_id: { type: string, format: uuid }
+                        count: { type: integer }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /spaces/{space}/operations/move:
     post:
       summary: >
@@ -2185,6 +2275,81 @@ paths:
                         ceiling: { $ref: "#/components/schemas/Money", description: "Of who is in a pension fund; absent without a holder, for another currency than CHF, or for a year that is not known" }
                         accounts: { type: array, items: { type: string, format: uuid } }
         "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /spaces/{space}/learnt-names:
+    get:
+      summary: >
+        The known names that the last operation of a payee that says a category contradicts, among the operations done
+        of the accounts that one may edit, and how many payees filed there the list lacks
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      responses:
+        "200":
+          description: What is to settle
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [doubts, missing]
+                properties:
+                  doubts: { type: array, items: { $ref: "#/components/schemas/Doubt" } }
+                  missing: { type: integer }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      summary: >
+        Settle payees, all or none. With once the known name stays, and the pair is not proposed again; else the name
+        takes the category, and with past so do the operations done that are still in the one it had and that the
+        person may edit: one action, undone as one, the names apart. A name that no longer says known_category_id, or
+        is not there, refuses the whole with version_conflict
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decisions]
+              properties:
+                decisions:
+                  type: array
+                  minItems: 1
+                  maxItems: 1000
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [payee_id, sense, category_id, known_category_id]
+                    properties:
+                      payee_id: { type: string, format: uuid }
+                      sense: { type: string, enum: [expense, income] }
+                      category_id: { type: string, format: uuid }
+                      known_category_id: { type: string, format: uuid, description: What the person was shown }
+                      once: { type: boolean }
+                      past: { type: boolean }
+      responses:
+        "200":
+          description: Done
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [changed], properties: { changed: { type: integer, description: Operations filed again } } }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Refused" }
+  /spaces/{space}/learnt-names/missing:
+    post:
+      summary: Add to the known names those that the list lacks
+      parameters: [{ $ref: "#/components/parameters/Space" }]
+      responses:
+        "200":
+          description: Added
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: false, required: [added], properties: { added: { type: integer } } }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/NotFound" }
   /spaces/{space}/todo:
@@ -5433,7 +5598,19 @@ components:
         sure: { type: boolean, description: "One pair is possible, and its two sides are transfers already" }
         left: { $ref: "#/components/schemas/TransferSide", description: "The side that leaves an account" }
         right: { type: array, minItems: 1, items: { $ref: "#/components/schemas/TransferSide" } }
-    Todo: { type: object, additionalProperties: false, required: [imports, uncategorised, statements, lines, late, loans, claims, transfers], properties: { transfers: { type: integer, description: "Transfers that may be tied" }, claims: { type: array, description: "Open claims older than 60 days, oldest first", items: { $ref: "#/components/schemas/Claim" } }, loans: { type: array, description: "Loans with an instalment past and not recorded, the oldest one", items: { type: object, additionalProperties: false, required: [account_id, day], properties: { account_id: { type: string, format: uuid }, day: { type: string, format: date } } } }, imports: { type: array, description: "Accounts that have had a file and neither a bank line nor an imported movement for 31 days", items: { type: object, additionalProperties: false, required: [account_id, last], properties: { account_id: { type: string, format: uuid }, last: { type: string, format: date } } } }, uncategorised: { type: object, additionalProperties: false, required: [count, from, account_ids], properties: { count: { type: integer, description: "As the list of operations counts them: posted since from, in account_ids" }, from: { type: string, format: date }, account_ids: { type: array, items: { type: string, format: uuid } } } }, statements: { type: array, description: "Accounts checked before or fed by files whose last whole month is not validated", items: { type: object, additionalProperties: false, required: [account_id, month], properties: { account_id: { type: string, format: uuid }, month: { type: string, pattern: "^[0-9]{4}-[0-9]{2}$" } } } }, lines: { type: array, description: "Bank lines still to link", items: { type: object, additionalProperties: false, required: [account_id, count], properties: { account_id: { type: string, format: uuid }, count: { type: integer } } } }, late: { type: array, description: "Planned operations whose day is past, oldest first, a transfer once, by the side that leaves", items: { $ref: "#/components/schemas/Operation" } } } }
+    Todo: { type: object, additionalProperties: false, required: [imports, uncategorised, statements, lines, late, loans, claims, transfers, names], properties: { names: { type: integer, description: "Known names that a later choice contradicts" }, transfers: { type: integer, description: "Transfers that may be tied" }, claims: { type: array, description: "Open claims older than 60 days, oldest first", items: { $ref: "#/components/schemas/Claim" } }, loans: { type: array, description: "Loans with an instalment past and not recorded, the oldest one", items: { type: object, additionalProperties: false, required: [account_id, day], properties: { account_id: { type: string, format: uuid }, day: { type: string, format: date } } } }, imports: { type: array, description: "Accounts that have had a file and neither a bank line nor an imported movement for 31 days", items: { type: object, additionalProperties: false, required: [account_id, last], properties: { account_id: { type: string, format: uuid }, last: { type: string, format: date } } } }, uncategorised: { type: object, additionalProperties: false, required: [count, from, account_ids], properties: { count: { type: integer, description: "As the list of operations counts them: posted since from, in account_ids" }, from: { type: string, format: date }, account_ids: { type: array, items: { type: string, format: uuid } } } }, statements: { type: array, description: "Accounts checked before or fed by files whose last whole month is not validated", items: { type: object, additionalProperties: false, required: [account_id, month], properties: { account_id: { type: string, format: uuid }, month: { type: string, pattern: "^[0-9]{4}-[0-9]{2}$" } } } }, lines: { type: array, description: "Bank lines still to link", items: { type: object, additionalProperties: false, required: [account_id, count], properties: { account_id: { type: string, format: uuid }, count: { type: integer } } } }, late: { type: array, description: "Planned operations whose day is past, oldest first, a transfer once, by the side that leaves", items: { $ref: "#/components/schemas/Operation" } } } }
+    Doubt:
+      type: object
+      additionalProperties: false
+      required: [payee_id, name, sense, known_category_id, chosen_category_id, count, total]
+      properties:
+        payee_id: { type: string, format: uuid }
+        name: { type: string }
+        sense: { type: string, enum: [expense, income] }
+        known_category_id: { type: string, format: uuid, description: "That of the known name" }
+        chosen_category_id: { type: string, format: uuid, description: "That of the last operation" }
+        count: { type: integer, description: "Operations of the payee that one reads, already in the chosen category" }
+        total: { type: integer, description: "Operations of the payee in that direction that one reads" }
     Trade:
       type: object
       additionalProperties: false

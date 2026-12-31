@@ -333,6 +333,9 @@ func TestRestoreMergesAndLinks(t *testing.T) {
 	c.want(c.do("POST", space+"/categories/"+temp+"/merge", s.fill(`{"into":"{fees}"}`, holder)), http.StatusNoContent)
 	c.want(c.do("POST", space+"/payees/"+old["payee_id"].(string)+"/merge", `{"into":"`+target["payee_id"].(string)+`"}`), http.StatusNoContent)
 
+	s.superExec(t, `INSERT INTO talent.label_once (space_id, sense, label, category_id)
+		SELECT space_id, 'expense', 'new shop', id FROM talent.category WHERE id = $1`, s.fill("{food}", holder))
+
 	export := s.export(t, holder, "fr")
 	other := newWorld(t)
 	link, err := other.restore(export)
@@ -354,7 +357,7 @@ func TestRestoreMergesAndLinks(t *testing.T) {
 			t.Errorf("%s differs:\n%s\n%s", key, x, y)
 		}
 	}
-	for _, want := range []string{`"merged_into"`, `"method":"manual"`, `"object":"allocation"`, `"action":"split"`, `"action":"merge"`} {
+	for _, want := range []string{`"merged_into"`, `"method":"manual"`, `"object":"allocation"`, `"action":"split"`, `"action":"merge"`, `"label_once"`} {
 		if !strings.Contains(a["talent.json"], want) {
 			t.Errorf("the export holds no %s", want)
 		}
