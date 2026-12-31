@@ -36,8 +36,8 @@ var (
 	ownWords     = regexp.MustCompile(`^(?:Vers le compte d['’]investissement|Retrait depuis une Pocket)$`)
 )
 
-// isOwnMove tells a move between one's own accounts at Revolut by its words.
-func isOwnMove(text, currency string) bool {
+// OwnMove tells a move between one's own accounts at Revolut by its words.
+func OwnMove(text, currency string) bool {
 	if m := frenchPocket.FindStringSubmatch(text); m != nil {
 		_, to := parseCurrency(m[1])
 		_, from := parseCurrency(m[2])
@@ -143,7 +143,7 @@ func parseRevolut(b *builder, data []byte) error {
 		switch {
 		case kindOf == "EXCHANGE":
 			row.Kind = "exchange"
-		case kindOf == "TRANSFER" && (product != "current" || isOwnMove(text, cur)):
+		case kindOf == "TRANSFER" && (product != "current" || OwnMove(text, cur)):
 			row.Kind = "transfer"
 		}
 		if state != "COMPLETED" {

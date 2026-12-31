@@ -18,6 +18,7 @@ which has one public field per domain, and keeps what crosses them: undo, merge,
 | `plan` | Repeating operations and their undo, forecast, payments that come back, what is left to spend, average month |
 | `tax` | Tax file of a year under the codes of the canton of Vaud, what was paid into the pillar 3a |
 | `imports` | Bank and securities files, history of another application, preview, commit and undo of an import, rules of filing, merchant suggestions |
+| `reconcile` | Transfers whose two sides are in the books and not tied: proposed, tied, refused |
 | `export` | Export of a family as a ZIP, its restore, and the copy a device reads without network |
 | `ledgertest` | What the tests with a database share |
 

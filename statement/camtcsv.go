@@ -102,7 +102,7 @@ func parseCamtCSV(b *builder, data []byte) error {
 			switch {
 			case kind == "EXCHANGE":
 				row.Kind = "exchange"
-			case kind == "TRANSFER" && (product != "current" || isOwnMove(info, cur)):
+			case kind == "TRANSFER" && (product != "current" || OwnMove(info, cur)):
 				row.Kind = "transfer"
 			}
 		default: // a card: bought, taken from the account
