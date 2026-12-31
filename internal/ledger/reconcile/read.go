@@ -41,7 +41,7 @@ func (s *Service) ProposalsTx(ctx context.Context, tx pgx.Tx) ([]Proposal, error
 	paid, taken := proposeTrades(trades, list, refused)
 	// What paid a trade is no side of another transfer. A closed pocket may have, and takes nothing else.
 	list = slices.DeleteFunc(list, func(f *found) bool { return taken[f.ID] || f.closed })
-	out := append(paid, propose(list, refused)...)
+	out := append(propose(list, refused), paid...)
 	slices.SortStableFunc(out, func(a, b Proposal) int { return cmp.Compare(b.Left.Date, a.Left.Date) })
 	return out, nil
 }
@@ -125,9 +125,14 @@ func (s *Service) Refuse(ctx context.Context, who store.Who, a, b uuid.UUID, ref
 	if a == b {
 		return base.Invalid("operation_ids")
 	}
+	// What one said is one's own to take back, whatever became of the right.
+	level := terms.LevelRead
+	if refused {
+		level = terms.LevelEdit
+	}
 	return s.db.Write(ctx, who, func(tx pgx.Tx, _ int64) error {
 		for _, id := range []uuid.UUID{a, b} {
-			if _, err := s.entries.VisibleTx(ctx, tx, id, terms.LevelEdit); err != nil {
+			if _, err := s.entries.VisibleTx(ctx, tx, id, level); err != nil {
 				return err
 			}
 		}

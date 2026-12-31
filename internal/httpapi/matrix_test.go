@@ -213,7 +213,7 @@ var matrix = []row{
 	{"POST /api/v1/spaces/{space}/reconcile", "/spaces/{space}/reconcile", `{"pairs":[{"left":"{transferOut}","right":"{transferIn}","versions":[2,1]}]}`, [people]int{409, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
 	{"PUT /api/v1/spaces/{space}/reconcile/refused/{one}/{two}", "/spaces/{space}/reconcile/refused/{jointOp}/{transferIn}", "", [people]int{204, 204, 403, 404, 404, 404, 404, 404, 404, 401}},
 	{"PUT /api/v1/spaces/{space}/reconcile/refused/{one}/{two}", "/spaces/{space}/reconcile/refused/{privateOp}/{jointOp}", "", [people]int{204, 404, 404, 404, 404, 404, 404, 404, 404, 401}},
-	{"DELETE /api/v1/spaces/{space}/reconcile/refused/{one}/{two}", "/spaces/{space}/reconcile/refused/{jointOp}/{transferIn}", "", [people]int{204, 204, 403 + empty, 404, 404, 404, 404, 404, 404, 401}},
+	{"DELETE /api/v1/spaces/{space}/reconcile/refused/{one}/{two}", "/spaces/{space}/reconcile/refused/{jointOp}/{transferIn}", "", [people]int{204, 204, 204, 404, 404, 404, 404, 404, 404, 401}},
 
 	// What comes back is computed from the accounts that one reads; setting it aside is personal, and
 	// {privatePayee} is Alice's: hidden, it answers like one that is not there. Database only: an outsider

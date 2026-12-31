@@ -128,6 +128,9 @@ func TestProposalsNeedBothAccounts(t *testing.T) {
 
 func TestRefusedIsNotProposedAgain(t *testing.T) {
 	b := ledgertest.New(t)
+	if list := proposals(b, b.Alice); list == nil || len(list) != 0 {
+		t.Fatalf("nothing to propose is an empty list: %#v", list)
+	}
 	b.Create(b.Alice, b.Spend(b.Private, "-10.00"))
 	b.Create(b.Alice, b.Spend(b.Joint, "10.00"))
 	p := only(b, b.Alice)
