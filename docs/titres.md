@@ -182,6 +182,9 @@ Finance ne cote pas du tout reste sans cours automatique. Il retient, dans cet o
 2. sinon la première cotation que donne la recherche par l'ISIN, **quelle que soit sa monnaie** : l'ISIN
    prouve que c'est le même titre, et son cours et sa monnaie sont comptés tels quels, sans conversion.
 
+Un titre **sans ISIN** (Revolut ne donne que le symbole) est cherché de même par son symbole. Un symbole ne prouve rien :
+seule la première règle vaut, monnaie et cours. Une crypto sans cotation reste à choisir à la main.
+
 Sans prix connu, sans réponse, si la nature diffère (titre ou crypto) ou si une division est venue depuis,
 rien n'est choisi. Le choix paraît dans l'historique sous le nom de cette personne, et **Changer** le
 corrige. Une cotation choisie par une personne n'est jamais changée.
@@ -214,7 +217,7 @@ l'autre : un geste par titre, avec **Passer** et **Arrêter**.
   division, la valeur et le patrimoine d'avant cette date comptent les nouvelles unités aux anciens cours.
 - Le service n'est pas officiel et Yahoo n'a aucun lien avec Talent. Il peut changer, refuser ou
   s'arrêter : le dernier cours reste, avec sa date, et après un refus Talent attend le lendemain.
-- **Ce qui part chez Yahoo** : les symboles suivis, le symbole ou l'ISIN que vous cherchez, l'ISIN d'un
+- **Ce qui part chez Yahoo** : les symboles suivis, le symbole ou l'ISIN que vous cherchez, l'ISIN ou, à défaut, le symbole d'un
   titre détenu sans cotation, les trois
   symboles fixes des [marchés](#les-marches), et une date (celle donnée à l'ajout d'un titre, ou du premier
   mouvement). Voir

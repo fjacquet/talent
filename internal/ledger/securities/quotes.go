@@ -474,6 +474,22 @@ func (a asker) search(query string) error {
 	return a.listings(symbols...)
 }
 
+// ticker is search for a symbol that nobody confirmed: only the listings of that very symbol, on any exchange.
+func (a asker) ticker(symbol string) error {
+	symbol, err := CleanQuoteSymbol(symbol)
+	if err != nil || symbol == "" || symbol == "-" {
+		return nil
+	}
+	symbols, err := a.s.Quotes.Search(a.ctx, symbol)
+	if err != nil {
+		return a.refused(err)
+	}
+	return a.listings(slices.DeleteFunc(slices.Clone(symbols), func(s string) bool {
+		root, _, _ := strings.Cut(s, ".")
+		return root != symbol
+	})...)
+}
+
 // swiss adds, to what a search by ISIN found, the guesses of the Swiss exchange that answer in the
 // currency of the holding.
 func (a asker) swiss(currency string) error {

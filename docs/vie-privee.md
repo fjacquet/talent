@@ -80,14 +80,14 @@ Pour [les marchés](titres.md#les-marches) de l'accueil, il demande le SMI, le S
 toutes les familles, avec ou sans titres** : au plus une fois par jour et par indice, et une fois de plus
 après un redémarrage. Seuls partent le symbole de l'indice (trois symboles fixes) et une date.
 
-Pour un titre détenu qui a un ISIN mais pas de cotation, **son ISIN part sans qu'on appuie sur un
+Pour un titre détenu sans cotation, **son ISIN, ou son symbole s'il n'a pas d'ISIN, part sans qu'on appuie sur un
 bouton**, pour [choisir sa cotation](titres.md#les-cours-automatiques) : quand une personne qui a le droit
 « Édition » sur le compte ouvre les positions, au plus une fois par jour et par position (et de nouveau
 après un redémarrage), avec la date d'un prix connu. **Pas de cours pour ce titre** l'arrête. Pour un titre
 en francs sans réponse en francs, le serveur demande aussi le même code à la bourse suisse (suivi de `.SW`),
 de lui-même comme dans « Choisir la cotation ».
 
-Pour les autres titres, rien ne part avant qu'une personne cherche une cotation : en ajoutant un
+Pour la crypto, rien ne part avant qu'une personne cherche une cotation : en ajoutant un
 titre à un compte, ou sur la page d'un titre. Partent alors le texte cherché (un symbole ou un ISIN, celui du titre
 sur sa page) et, à l'ajout, **la date donnée avec le symbole** de la cotation choisie, pour son cours de
 ce jour-là. Ensuite, à l'ouverture de Talent et au plus une fois par jour pour chaque position détenue :

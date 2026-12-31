@@ -2,7 +2,9 @@ package securities_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
+	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 	"github.com/fjacquet/talent/internal/ledger/securities"
@@ -74,6 +76,34 @@ func TestListingGuessedOnTheSwissExchange(t *testing.T) {
 		}
 		if !slices.Contains(asked, "INV.SW 2026-01-25") || !slices.Contains(asked, "search "+chosenISIN) {
 			t.Fatalf("%s: asked %v", name, asked)
+		}
+	}
+}
+
+// A file of Revolut names its securities by a symbol alone: its listing is kept when currency and price agree.
+func TestListingChosenByItsSymbol(t *testing.T) {
+	for name, x := range map[string]struct{ currency, price, want string }{
+		"agrees":           {"CHF", "10.2", "SMPL.SW"},
+		"another price":    {"CHF", "20", ""},
+		"another currency": {"USD", "10", ""},
+	} {
+		base, h := ledgertest.InvestBook(t)
+		f := &fakeSource{found: map[string][]string{"SMPL": {"SMPLX", "SMPL.SW"}}, listings: map[string]quotes.History{
+			"SMPLX": listing("SMPLX", "CHF", "2026-02-02", "10"), "SMPL.SW": listing("SMPL.SW", x.currency, "2026-02-02", x.price)}}
+		b := quotesFrom(base, f, today)
+		b.Trade(b.Alice, ledgertest.Deal(h, "2026-02-02", "buy", "10", "100.00", ""))
+		coin, err := b.Securities.CreateHolding(ctx, b.Alice, securities.Holding{ID: uuid.NewV7(), Account: h.Account,
+			Name: "Coin", Symbol: "COIN", Nature: "crypto", Currency: "CHF"})
+		b.Must(err)
+		b.Trade(b.Alice, ledgertest.Deal(coin, "2026-02-02", "buy", "1", "10.00", ""))
+		chooseListings(b, b.Alice)
+		asked := f.take()
+		if d := detail(b, h.ID); d.QuoteSymbol != x.want {
+			t.Errorf("%s: %+v, asked %v", name, d.Position, asked)
+		}
+		// Another symbol that the search gives is not asked, nor is a coin.
+		if slices.ContainsFunc(asked, func(s string) bool { return s == "search COIN" || strings.HasPrefix(s, "SMPLX") }) {
+			t.Errorf("%s: asked %v", name, asked)
 		}
 	}
 }
