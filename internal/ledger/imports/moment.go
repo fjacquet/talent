@@ -19,6 +19,29 @@ func (d *importDraft) anotherMoment(r *importRow, c *candidate) bool {
 	return r.data.Row.At != "" && len(c.seconds) > 0 && slices.Contains(c.sources, d.source) && !entries.SameMoment(r.data.Row.At, c.seconds)
 }
 
+// twins pairs the two rows of the file that say one second and opposite amounts, on two accounts, before the
+// books are searched: a payment of the same amount a few days away is no better answer.
+func twins(d *importDraft) {
+	type moment struct{ at, currency, amount string }
+	groups := map[moment][]*importRow{}
+	for _, r := range d.rows {
+		if r.decision == "new" && r.account != uuid.Nil() && r.transfers() && r.data.Row.Kind != "exchange" && r.data.Row.At != "" {
+			size := *r.moved
+			if size.Amount.Sign() < 0 {
+				size = size.Neg()
+			}
+			k := moment{r.data.Row.At, size.Currency, size.String()}
+			groups[k] = append(groups[k], r)
+		}
+	}
+	for _, g := range groups {
+		if len(g) == 2 && g[0].account != g[1].account && g[0].moved.Amount.Sign() != g[1].moved.Amount.Sign() {
+			g[0].joins(g[1])
+			g[1].joins(g[0])
+		}
+	}
+}
+
 // moneyOfTrade reports that c is the money that an import of crypto wrote for the line of the bank r, taken back
 // since and given again.
 func (d *importDraft) moneyOfTrade(r *importRow, c *candidate) bool {

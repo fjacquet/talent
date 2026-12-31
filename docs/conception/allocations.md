@@ -62,6 +62,7 @@ Dans cet ordre, pour chaque ligne :
 6. Sinon : **nouvelle**.
 
 - Une opération qui convient à deux lignes du fichier rend les deux « à vérifier ».
+- Deux lignes d'un même fichier, de la même seconde, de montants opposés et sur deux comptes, vont ensemble avant toute recherche dans les comptes.
 - Les deux côtés d'un change se reconnaissent à leur seconde, dans deux devises. Un versement vers un compte de titres aussi, à deux secondes près.
 - Un achat ou une vente de crypto Revolut se relie à la ligne de banque de son instant. L'import écrit alors l'autre côté du virement dans le compte de crypto, sans ligne bancaire. Sans cette ligne, l'achat ou la vente est **ignoré**, jusqu'à ce que le fichier soit redonné ([ADR-032](../adr/ADR-032-virements-par-instant.md)).
 - Un côté sans correspondance devient un virement incomplet, en attente de l'autre.
