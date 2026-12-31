@@ -39,6 +39,29 @@ func TestPocketsPairByTheirSecond(t *testing.T) {
 	}
 }
 
+// The books hold a payment of the same amount a few days later: the side of the same second, in the file, wins.
+func TestTheSideOfTheSameFileWinsOverTheBooks(t *testing.T) {
+	current, savings, bank := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	const at = "2026-01-05T10:00:00"
+	plain := func() *candidate {
+		m := francs(t, "-5", "CHF")
+		return &candidate{id: uuid.NewV7(), account: bank, amount: *m, transferred: *m, day: dayNumber("2026-01-08"), date: "2026-01-08", state: "posted", simple: true}
+	}
+	for name, c := range map[string]*candidate{"a payment": plain(), "half a transfer": waiting(t, bank, "-5", "camt", "2026-01-08T09:00:00")} {
+		out, in := half(t, current, "-5", "CHF", at), half(t, savings, "5", "CHF", at)
+		alone := half(t, savings, "5", "CHF", "2026-01-06T11:00:00")
+		d := &importDraft{source: "revolut", rows: []*importRow{out, in, alone}, editable: map[uuid.UUID]editableAccount{current: {}, savings: {}, bank: {}}}
+		halves(d, []*candidate{c}, map[uuid.UUID]bool{})
+		if out.pair != in || in.pair != out || in.decision != "new" || len(in.targets) != 1 {
+			t.Errorf("%s: decision %q, reason %q, %d targets", name, in.decision, in.reason, len(in.targets))
+		}
+		// A row without its other side in the file is still offered what the books hold.
+		if len(alone.targets) != 1 || alone.targets[0].Operation == nil {
+			t.Errorf("%s: nothing is offered to the row alone", name)
+		}
+	}
+}
+
 func TestInvestmentTransferAcrossCurrencies(t *testing.T) {
 	pocket, broker, other := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
 	const at = "2026-01-05T10:00:00"

@@ -1160,6 +1160,7 @@ func nearHistory(d *importDraft, list []*candidate) {
 
 // halves is step 5: the other side of a transfer or of an exchange, on another account.
 func halves(d *importDraft, list []*candidate, claimed map[uuid.UUID]bool) {
+	twins(d)
 	shared(halvesInBooks(d, list, claimed), "transfer")
 	halvesInFile(d)
 }
@@ -1186,7 +1187,7 @@ func halvesInBooks(d *importDraft, list []*candidate, claimed map[uuid.UUID]bool
 	}
 	for _, r := range d.rows {
 		row := r.data.Row
-		if r.decision != "new" || r.account == uuid.Nil() || r.movement() != nil || len(row.Parts) > 0 || r.moved.Amount.IsZero() {
+		if r.decision != "new" || r.pair != nil || r.account == uuid.Nil() || r.movement() != nil || len(row.Parts) > 0 || r.moved.Amount.IsZero() {
 			continue
 		}
 		opposite := r.moved.Neg()
@@ -1306,12 +1307,17 @@ func halvesInFile(d *importDraft) {
 	}
 	for _, a := range free {
 		if b := only(a); b != nil && only(b) == a {
-			a.pair, a.reason = b, "other_half"
-			p := b.position
-			a.targets = []ImportTarget{{Kind: "transfer", Position: &p, Account: &b.account, Amount: *b.amount,
-				Date: rowDate(b.data.Row), Payee: b.data.Row.Payee}}
+			a.joins(b)
 		}
 	}
+}
+
+// joins makes b, of the same file, the other side of r.
+func (r *importRow) joins(b *importRow) {
+	r.pair, r.reason = b, "other_half"
+	p := b.position
+	r.targets = []ImportTarget{{Kind: "transfer", Position: &p, Account: &b.account, Amount: *b.amount,
+		Date: rowDate(b.data.Row), Payee: b.data.Row.Payee}}
 }
 
 // fits keeps the stored choice when the row still allows it.
