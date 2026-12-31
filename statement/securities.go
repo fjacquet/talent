@@ -312,7 +312,7 @@ func parseInvest(b *builder, data []byte) error {
 				reject("row")
 				return
 			}
-		case kind == "CUSTODY FEE", kind == "CUSTODY_FEE":
+		case kind == "CUSTODY FEE", kind == "CUSTODY_FEE", kind == "ROBO MANAGEMENT FEE":
 			m.Charge, m.Label = "fee", "fee"
 		case kind == "CASH TOP-UP", kind == "CASH WITHDRAWAL":
 			m.Label = "transfer"

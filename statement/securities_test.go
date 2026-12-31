@@ -127,6 +127,7 @@ func TestRevolutInvest(t *testing.T) {
 2024-01-09T10:00:00Z,ABC,STOCK SPLIT,3,,$0,USD,1
 2024-01-10T10:00:00Z,ABC,BUY - MARKET,,$5,$15,USD,1
 2024-01-11T10:00:00Z,,CASH TOP-UP,,,$7,USD,1
+2024-01-12T10:00:00Z,,ROBO MANAGEMENT FEE,,,EUR -0.05,EUR,1
 `, nil)
 	same(t, movements(t, res),
 		"2024-01-02 transfer  0 1000 fee 0 USD",
@@ -137,6 +138,7 @@ func TestRevolutInvest(t *testing.T) {
 		"2024-01-07 transfer  0 -10 fee 0 USD",
 		"2024-01-11 transfer  0 7 fee 0 USD",
 		"2024-01-08 buy ABC 3 -15 fee 0 EUR",
+		"2024-01-12 fee  0 -0.05 fee 0 EUR",
 	)
 	if got := reasons(res); got != "kind,quantity" {
 		t.Errorf("rejected = %q", got)

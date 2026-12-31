@@ -46,6 +46,21 @@ func TestInvestFundedFromAnotherCurrency(t *testing.T) {
 	}
 }
 
+// The Robo-Advisor gets the change of a payment by card some seconds after the bank line, in another currency.
+func TestRobotFundedByTheChange(t *testing.T) {
+	bank := revolut("Transfer,Current,2026-07-03 12:30:00,2026-07-03 12:30:06,To Robo portfolio,-0.32,0.00,CHF,COMPLETED,900.00",
+		"Card Payment,Current,2026-07-03 12:30:00,2026-07-04 08:00:00,A shop,-4.68,0.00,CHF,COMPLETED,895.32")
+	robot := revolutInvest("2026-07-03T10:30:07.5Z,,CASH TOP-UP,,,EUR 0.34,EUR,0.94\n2026-07-04T10:00:00Z,,ROBO MANAGEMENT FEE,,,EUR -0.01,EUR,0.94")
+	for name, files := range map[string][2][]byte{"bank first": {bank, robot}, "robot first": {robot, bank}} {
+		b := ledgertest.New(t).At("2026-08-01T10:00:00Z")
+		_, first := loaded(b, files[0])
+		_, second := loaded(b, files[1])
+		if first.Awaiting != 1 || second.Awaiting != 0 || first.Added != 2 || second.Added != 2 {
+			t.Errorf("%s: %+v, %+v", name, first, second)
+		}
+	}
+}
+
 func TestFrenchPocketIsNoExpense(t *testing.T) {
 	b := ledgertest.New(t).At("2026-02-01T10:00:00Z")
 	const text = "Sur la Pocket CHF Voyage depuis CHF"
