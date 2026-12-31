@@ -14,7 +14,10 @@ func TestPocketMovesInAnyCurrency(t *testing.T) {
 	res, err := Parse(context.Background(), "revolut", strings.NewReader(head+row("To PLN Holidays")+row("Vers pocket SEK")+
 		row("To ANN SMITH")+row("From THE BANK")+
 		// People in capitals whose first name is a currency code, and pockets as they are written.
-		row("To BOB SMITH")+row("To ALL STARS CLUB")+row("From RON BURGUNDY")+row("To CHF Holidays")), nil)
+		row("To BOB SMITH")+row("To ALL STARS CLUB")+row("From RON BURGUNDY")+row("To CHF Holidays")+
+		// The French words, and what only looks like them.
+		row("Sur la Pocket PLN Voyage depuis PLN")+row("Vers le compte d'investissement")+row("Vers le compte d’investissement")+
+		row("Sur la Pocket ABC Voyage depuis ABC")+row("Vers le compte de Jean")), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -22,7 +25,7 @@ func TestPocketMovesInAnyCurrency(t *testing.T) {
 	for _, r := range res.Statements[0].Rows {
 		kinds = append(kinds, r.Kind)
 	}
-	if got := strings.Join(kinds, ","); got != "transfer,transfer,,,,,,transfer" {
+	if got := strings.Join(kinds, ","); got != "transfer,transfer,,,,,,transfer,transfer,transfer,transfer,," {
 		t.Fatal(got)
 	}
 }
