@@ -38,3 +38,4 @@ Une page par choix : le contexte, la décision, ses effets et ce qui a été éc
 | [032](ADR-032-virements-par-instant.md) | Les comptes Revolut se relient par l'instant |
 | [033](ADR-033-reconciliateur.md) | Les virements se relient aussi après coup, sur proposition |
 | [034](ADR-034-une-seule-monnaie.md) | « Ma situation » peut se lire dans une seule monnaie |
+| [035](ADR-035-noms-appris.md) | Les noms connus s'apprennent des classements faits à la main |

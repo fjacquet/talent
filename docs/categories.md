@@ -83,14 +83,33 @@ Pour proposer une catégorie, Talent regarde dans cet ordre :
    premier de la liste gagne. La ville à la fin du texte ne compte pas ;
 7. la dernière catégorie de l'enseigne : celle de « Coop » pour « Coop-2231 Montreux ».
 
-À l'import d'un CSV qui a une colonne de catégorie, une catégorie du même nom passe avant tout.
+À l'import d'un CSV qui a une colonne de catégorie, une catégorie du même nom passe avant tout. Une exception : dans un
+CSV de camt-csv, elle passe après les étapes 1 et 2, pour que vos corrections tiennent.
 
 Des noms ajoutés après un import ne changent pas ce qui est déjà là. Pour les appliquer : **Au quotidien > Opérations**,
-**Sélectionner**, cochez, puis **Catégorie** et **Selon les noms connus**. Seules les opérations sans catégorie changent, et un seul
-**Défaire** les reprend toutes.
+**Sélectionner**, cochez, puis **Catégorie** et **Selon les noms connus**. Talent dit d'abord ce qui changerait. Les opérations sans
+catégorie sont classées ; celles classées autrement ne changent que si vous cochez la case. Un seul **Défaire** les reprend toutes.
 
-Vous pouvez toujours choisir une autre catégorie. Ni une saisie ni un import de relevé n'ajoutent rien à
-cette liste : toute la famille la voit, et un nom pourrait révéler un compte privé.
+### Ce que Talent apprend
+
+Quand vous choisissez une catégorie, sur une opération, sur plusieurs ou dans l'aperçu d'un import, le nom du tiers entre dans la
+liste. **Toute la famille en profite, et peut donc lire ce nom**, même s'il vient d'un compte privé. Le montant, la date, le compte et
+votre nom n'y entrent jamais. Talent n'apprend rien de ce qu'il propose seul, ni d'un virement, d'un remboursement ou d'une opération à
+plusieurs lignes.
+
+Si le nom est déjà connu sous une autre catégorie, la liste ne change pas : l'écart vous attend sous **À trancher**, en haut de
+**Noms connus**, et la page [À faire](utiliser.md#ce-quil-reste-a-faire) le rappelle.
+
+- **Changer pour tous** : le nom prend la nouvelle catégorie. La case reclasse aussi les opérations passées restées à l'ancienne, parmi
+  celles que vous pouvez modifier. **Défaire** reprend les opérations, pas le nom. Il est refusé si un relevé validé en tient une.
+- **Une seule fois** : rien ne change, et la question n'est plus posée à personne.
+
+**Tout ajouter** reprend d'un coup les noms que vous aviez classés avant que Talent n'apprenne.
+
+### Changer plusieurs noms
+
+Cherchez, cochez des noms ou **Tout cocher** (tout ce que la recherche trouve), puis choisissez **Catégorie** ou **Supprimer**. Une
+action porte sur 1 000 noms au plus. La liste n'a pas de **Défaire** : [exportez-la](#importer-et-exporter) avant un grand changement.
 
 ## Les règles
 

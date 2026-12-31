@@ -2,7 +2,8 @@
 
 ## Statut
 
-Acceptée.
+Remplacée par l'[ADR-035](ADR-035-noms-appris.md) : la liste apprend désormais des classements faits à la main. Le reste, la famille de
+noms et l'ordre, vaut toujours.
 
 ## Contexte
 
