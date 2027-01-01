@@ -31,7 +31,9 @@ Talent ne demande aucun identifiant de banque.
   [noms connus](categories.md#ce-que-talent-apprend). Un magasin, un médecin ou une personne peut donc y être lu par la famille, sans
   montant, date, compte ni auteur. Le site et le logo trouvés pour ce nom sont communs aussi. Supprimez de la liste ce qui ne doit pas y rester ; classer de
   nouveau ce tiers l'y remet.
-- **Un administrateur** invite et retire des membres. Ce rôle ne donne accès à aucun compte.
+- **Un administrateur** invite et retire des membres. Ce rôle ne donne accès à aucun compte. **Une exception** : s'il
+  essaie de retirer un membre qui est seul titulaire d'un compte ouvert, Talent refuse et le dit. Il apprend donc que ce
+  compte existe, même privé, mais ni son nom, ni son solde, ni combien il y en a.
 - **Une autre famille** du même serveur ne voit rien de la vôtre.
 - **La personne qui héberge le serveur peut techniquement tout lire**, comptes privés compris : la base
   et ses sauvegardes sont entre ses mains. Elle peut aussi créer un lien de secours, et qui ouvre ce

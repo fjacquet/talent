@@ -8,7 +8,7 @@ Ce qui vient d'un compte porte l'identifiant de ce compte. Une seule question su
 
 | Valeur | Niveau | Permet |
 | ---: | --- | --- |
-| — | Aucun | Rien, pas même de savoir que le compte existe |
+| — | Aucun | Rien, pas même de savoir que le compte existe, à une exception près (« Dernier titulaire ») |
 | 1 | Solde | Nom, type, devise et solde actuel |
 | 2 | Lecture | Opérations, historique, rapports |
 | 3 | Édition | Saisie, import, contrôle avec la banque |
@@ -42,7 +42,7 @@ Un administrateur n'a aucun droit particulier sur les comptes.
 - **Fusion** : elle agit aussi sur des comptes que l'auteur ne voit pas, et l'écran le dit toujours, que ce soit le cas ou non.
 - **Solde seul** : qui note le solde chaque jour peut en déduire des mouvements. C'est inhérent à ce niveau.
 - **IBAN** : à l'écran, seulement ses quatre derniers caractères. Il ne sort en entier que dans l'export d'une personne qui lit le compte.
-- **Dernier titulaire, dernier administrateur** : la base refuse de les retirer. Qui est seul titulaire d'un compte ne peut pas quitter la famille.
+- **Dernier titulaire, dernier administrateur** : la base refuse de les retirer. Qui est seul titulaire d'un compte ouvert ne peut ni quitter la famille ni en être retiré. **Exception à la règle du compte caché** : ce refus (`member_holds_accounts`) apprend à l'administrateur que la personne a un compte ouvert, sans dire lequel ni combien. Accepté : retirer la personne laisserait un compte ouvert sans titulaire.
 - **Famille supprimée** : inaccessible aussitôt, effacée 30 jours plus tard.
 
 ## Dans PostgreSQL
