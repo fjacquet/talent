@@ -222,8 +222,8 @@ l'autre : un geste par titre, avec **Passer** et **Arrêter**.
   symboles fixes des [marchés](#les-marches), et une date (celle donnée à l'ajout d'un titre, ou du premier
   mouvement). Voir
   [Vie privée](vie-privee.md#ce-qui-sort-du-serveur). **Chez OpenFIGI** : seulement un ISIN que Yahoo ne
-  connaît pas. La personne qui héberge peut tout éteindre ; la
-  démonstration n'appelle ni l'un ni l'autre.
+  connaît pas. La personne qui héberge peut tout éteindre. Un visiteur de la
+  démonstration ne cherche aucune cotation.
 
 ## Dans les totaux
 

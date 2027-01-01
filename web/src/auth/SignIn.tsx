@@ -35,7 +35,7 @@ export function SignInButton({ onDone }: { onDone: () => unknown }) {
   )
 }
 
-/** On a demonstration server only: enter as one of its people, without a key. */
+/** Where the server offers a demonstration: enter as one of its people, without a key. */
 function Demo({ onDone }: { onDone: () => unknown }) {
   const { t } = useTranslation()
   const { busy, error, run } = useAction()
@@ -73,7 +73,6 @@ export function SignIn({ onDone }: { onDone: () => unknown }) {
   const { busy, error, run } = useAction()
   return (
     <AuthScreen title={t('title')} welcome>
-      <Demo onDone={onDone} />
       {withCode ? (
         <Card>
           <form
@@ -119,6 +118,7 @@ export function SignIn({ onDone }: { onDone: () => unknown }) {
         </Card>
       )}
       <p className="hint">{t('needInvitation')}</p>
+      <Demo onDone={onDone} />
     </AuthScreen>
   )
 }

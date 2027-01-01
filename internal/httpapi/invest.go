@@ -37,6 +37,9 @@ func (a *api) createHolding(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &body) {
 		return
 	}
+	if body.QuoteSymbol != "" && a.refusesVisitor(w, r) {
+		return
+	}
 	out, err := a.ledger.Securities.CreateHolding(r.Context(), membership(r).who, body)
 	a.reply(w, http.StatusCreated, out, err)
 }
@@ -45,6 +48,9 @@ func (a *api) updateHolding(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r, "id")
 	var body securities.HoldingPatch
 	if !ok || !decode(w, r, &body) {
+		return
+	}
+	if body.QuoteSymbol != nil && a.refusesVisitor(w, r) {
 		return
 	}
 	// A listing that is chosen is asked at once.
@@ -66,9 +72,10 @@ func (a *api) quotesDue(err error) {
 }
 
 // positionsRead also starts, after a reading of positions, the choice of the listings that nobody chose.
+// The securities of the demonstration are invented: nobody is asked about them.
 func (a *api) positionsRead(r *http.Request, err error) {
 	a.quotesDue(err)
-	if err == nil {
+	if err == nil && !a.auth.Visitor(session(r).User) {
 		a.ledger.Securities.ChooseQuotes(membership(r).who)
 	}
 }

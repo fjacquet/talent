@@ -154,6 +154,25 @@ func purgeDaily(ctx context.Context, s *auth.Service, log *slog.Logger) {
 	}
 }
 
+// resetDaily makes the demonstration family again, at the start and then every night at 3:00 UTC. A
+// failure, such as a database that is down, stops nobody else and is tried again a minute later.
+func resetDaily(ctx context.Context, signer *auth.Service, book *ledger.Service, log *slog.Logger) {
+	for {
+		wait := time.Minute
+		if err := demo.Reset(ctx, signer, book, time.Now()); err == nil {
+			log.Info("demonstration family made again")
+			wait = time.Until(time.Now().Add(-3 * time.Hour).Truncate(24 * time.Hour).Add(27 * time.Hour))
+		} else if ctx.Err() == nil {
+			log.Error("demonstration family not made again", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+	}
+}
+
 // scheduleDaily writes the occurrences that have come within reach and confirms those that confirm
 // themselves, at the start and then every hour: a day begins at another hour in each family and moves
 // with the change of hour, and a run that has nothing to do writes nothing.
@@ -212,9 +231,9 @@ func importExport(cfg config.Config, command, path string) error {
 	return nil
 }
 
-// suggester asks the AI service about categories; nil without a key, and in the demonstration.
+// suggester asks the AI service about categories; nil without a key.
 func suggester(cfg config.Config) func(context.Context, []string, []string) (map[int]string, error) {
-	if cfg.AIKey == "" || cfg.Demo {
+	if cfg.AIKey == "" {
 		return nil
 	}
 	return ai.New(cfg.AIURL, cfg.AIModel, cfg.AIKey).Suggest
@@ -266,7 +285,8 @@ func serve(cfg config.Config) error {
 		book.Securities.Quotes, book.Securities.Log = &quotes.Client{}, log
 		book.Reports.Rates = &rates.Source{Log: log}
 	}
-	if signer.Demo = cfg.Demo; cfg.Demo {
+	// On one's own machine the demonstration keeps what one tries; elsewhere resetDaily writes it.
+	if signer.Demo = cfg.Demo; cfg.Demo && signer.Local() {
 		if err := demo.Fill(context.Background(), signer, book, time.Now()); err != nil {
 			return fmt.Errorf("TALENT_DEMO: %w", err)
 		}
@@ -294,6 +314,9 @@ func serve(cfg config.Config) error {
 	defer stop()
 	go purgeDaily(ctx, signer, log)
 	go scheduleDaily(ctx, signer, book, log)
+	if cfg.Demo && !signer.Local() {
+		go resetDaily(ctx, signer, book, log)
+	}
 
 	failed := make(chan error, 1)
 	go func() { failed <- srv.ListenAndServe() }()

@@ -90,19 +90,11 @@ func TestLoadRejectsOriginHostAndDefaultPort(t *testing.T) {
 	}
 }
 
-func TestDemoStaysOnOneMachine(t *testing.T) {
-	for origin, allowed := range map[string]bool{
-		"http://localhost:8080":         true,
-		"http://localhost":              true,
-		"https://localhost":             false,
-		"https://a.example":             false,
-		"http://a.example":              false,
-		"http://localhost.a.example":    false,
-		"http://localhost@a.example:80": false,
-	} {
-		c, err := Load(env(map[string]string{"TALENT_ORIGIN": origin, "TALENT_DEMO": "1"}))
-		if (err == nil) != allowed || c.Demo != allowed {
-			t.Errorf("%s: demo = %v, err = %v, want allowed = %v", origin, c.Demo, err, allowed)
+func TestDemo(t *testing.T) {
+	for value, want := range map[string]bool{"": false, "0": false, "1": true} {
+		c, err := Load(env(map[string]string{"TALENT_ORIGIN": "https://a.example", "TALENT_DEMO": value}))
+		if err != nil || c.Demo != want || !c.Quotes {
+			t.Errorf("%q: demo = %v, quotes = %v, %v; want demo = %v and the quotes of the others", value, c.Demo, c.Quotes, err, want)
 		}
 	}
 	if _, err := Load(env(map[string]string{"TALENT_ORIGIN": "http://localhost:8080", "TALENT_DEMO": "yes"})); err == nil {
@@ -149,9 +141,5 @@ func TestQuotesSetting(t *testing.T) {
 	}
 	if _, err := Load(env(map[string]string{"TALENT_ORIGIN": "https://a.example", "TALENT_QUOTES": "no"})); err == nil {
 		t.Error("TALENT_QUOTES=no: want an error")
-	}
-	c, err := Load(env(map[string]string{"TALENT_ORIGIN": "http://localhost:8080", "TALENT_DEMO": "1"}))
-	if err != nil || c.Quotes {
-		t.Errorf("demonstration: quotes = %v, %v", c.Quotes, err)
 	}
 }

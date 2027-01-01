@@ -34,6 +34,18 @@ func (s *Service) DemoPeople() []DemoPerson {
 	return demoCast
 }
 
+// Visitor reports someone who came in by the demonstration of a server that others reach too: a stranger,
+// who changes the books of the fictitious family and nothing else.
+func (s *Service) Visitor(user uuid.UUID) bool { return s.isDemo(user) && !s.Local() }
+
+// ExpireDemo ends the demonstration family: AddDemoFamily then erases it and makes it again.
+func (s *Service) ExpireDemo(ctx context.Context) error {
+	return s.write(ctx, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, "SELECT expire_demo()")
+		return err
+	})
+}
+
 func (s *Service) isDemo(user uuid.UUID) bool {
 	for _, p := range s.DemoPeople() {
 		if p.ID == user {

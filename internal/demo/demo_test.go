@@ -184,3 +184,67 @@ func TestEnteringAnErasedDemonstration(t *testing.T) {
 		t.Errorf("entering after the erasure: %v, want %v", err, auth.ErrNotFound)
 	}
 }
+
+// On a server with real families, the night erases what visitors did and nothing of anybody else.
+func TestReset(t *testing.T) {
+	ctx := context.Background()
+	db := testdb.New(t)
+	signer, err := auth.New(db.Auth, "https://talent.example.org", time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	book := ledger.New(db.App, time.Now)
+	signer.Demo = true
+	other := uuid.NewV7()
+	if _, err := db.Super.Exec(ctx, "INSERT INTO talent.space (id, name, timezone) VALUES ($1, 'Real', 'Europe/Zurich')", other); err != nil {
+		t.Fatal(err)
+	}
+	// The first time there is nothing to erase.
+	if err := Reset(ctx, signer, book, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	alix := signer.DemoPeople()[0].ID
+	token, err := signer.OpenDemo(ctx, alix, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := func(sql string) (n int) {
+		t.Helper()
+		if err := db.Super.QueryRow(ctx, sql).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	const operations = "SELECT count(*) FROM talent.operation"
+	whole := count(operations)
+	if _, err := db.Super.Exec(ctx, "UPDATE talent.app_user SET name = 'Changed' WHERE id = $1", alix); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Super.Exec(ctx, "UPDATE talent.account SET name = 'Changed'"); err != nil {
+		t.Fatal(err)
+	}
+	if err := Reset(ctx, signer, book, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got := count(operations); got != whole {
+		t.Errorf("%d operations after the night, want %d", got, whole)
+	}
+	if n := count("SELECT (SELECT count(*) FROM talent.account WHERE name = 'Changed') + (SELECT count(*) FROM talent.app_user WHERE name = 'Changed')"); n != 0 {
+		t.Errorf("%d changes of visitors are still there", n)
+	}
+	if n := count("SELECT count(*) FROM talent.space WHERE name = 'Real' AND deleted_at IS NULL"); n != 1 {
+		t.Error("the real family was touched")
+	}
+	if _, err := signer.Authenticate(ctx, token); err != auth.ErrNoSession {
+		t.Errorf("a session from before the night: %v, want %v", err, auth.ErrNoSession)
+	}
+
+	token, err = signer.OpenDemo(ctx, alix, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer.Demo = false
+	if _, err := signer.Authenticate(ctx, token); err != auth.ErrNoSession {
+		t.Errorf("a session once the demonstration is off: %v, want %v", err, auth.ErrNoSession)
+	}
+}

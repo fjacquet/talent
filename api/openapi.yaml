@@ -3125,6 +3125,7 @@ paths:
                 properties:
                   suggestions: { type: array, items: { $ref: "#/components/schemas/Suggestion" } }
         "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "429":
           description: "`rate_limited`: the questions of the day are spent"
@@ -3990,7 +3991,7 @@ components:
       description: "`ceremony_failed`, or `unauthenticated` where a session is required"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     Forbidden:
-      description: "`passkey_required`, `reauth_required`, `admin_required`, `forbidden` or `cross_origin`"
+      description: "`passkey_required`, `reauth_required`, `demo_refused` (a visitor of the demonstration), `admin_required`, `forbidden` or `cross_origin`"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     NotFound:
       description: "`not_found`: missing or not yours"

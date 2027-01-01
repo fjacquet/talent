@@ -20,9 +20,9 @@ type Config struct {
 	MerchantsFile string
 	// The AI service that suggests categories, of the OpenAI-compatible form; without a key nothing is sent.
 	AIURL, AIModel, AIKey string
-	// Demo fills the server with a fictitious family that anybody enters without a key.
+	// Demo adds a fictitious family that anybody enters without a key, next to the real ones.
 	Demo bool
-	// Quotes asks Yahoo Finance for the closes of what is held; off in the demonstration.
+	// Quotes asks Yahoo Finance for the closes of what is held.
 	Quotes bool
 	// MCP serves /mcp, where a personal token reads the books.
 	MCP bool
@@ -51,7 +51,7 @@ func Load(getenv func(string) string) (Config, error) {
 
 	switch v := getenv("TALENT_QUOTES"); v {
 	case "", "on", "off":
-		c.Quotes = v != "off" && !c.Demo
+		c.Quotes = v != "off"
 	default:
 		return Config{}, errors.New("TALENT_QUOTES must be on or off")
 	}
@@ -71,11 +71,6 @@ func Load(getenv func(string) string) (Config, error) {
 	// Browsers leave the default port out of the Origin header, so writing it would never match.
 	if u.Scheme == "https" && u.Port() == "443" || u.Scheme == "http" && u.Port() == "80" {
 		return Config{}, errors.New("TALENT_ORIGIN must not write out the default port of its scheme")
-	}
-
-	// Without this, one setting copied to a real server would open a door there.
-	if c.Demo && (u.Scheme != "http" || u.Hostname() != "localhost") {
-		return Config{}, errors.New("TALENT_DEMO is only for a server on one's own machine: TALENT_ORIGIN must be http://localhost[:port]")
 	}
 
 	for _, secret := range []struct {

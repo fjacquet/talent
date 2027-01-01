@@ -97,3 +97,4 @@ nav:
           - "ADR-033 : relier les virements après coup": adr/ADR-033-reconciliateur.md
           - "ADR-034 : ma situation dans une seule monnaie": adr/ADR-034-une-seule-monnaie.md
           - "ADR-035 : les noms s'apprennent des classements": adr/ADR-035-noms-appris.md
+          - "ADR-036 : la démonstration à côté des familles": adr/ADR-036-demonstration.md

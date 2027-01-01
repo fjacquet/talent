@@ -33,6 +33,14 @@ type books struct {
 	err        error
 }
 
+// Reset erases what visitors did and writes the family again, up to today.
+func Reset(ctx context.Context, signer *auth.Service, book *ledger.Service, now time.Time) error {
+	if err := signer.ExpireDemo(ctx); err != nil {
+		return err
+	}
+	return Fill(ctx, signer, book, now)
+}
+
 // Fill writes the demonstration family, unless it already has an account.
 func Fill(ctx context.Context, signer *auth.Service, book *ledger.Service, now time.Time) error {
 	family, err := signer.AddDemoFamily(ctx)
