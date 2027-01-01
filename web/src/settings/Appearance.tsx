@@ -3,12 +3,13 @@ import { useTranslation } from 'react-i18next'
 import { api } from '../api/client'
 import { useRefresh } from '../api/queries'
 import { useSession } from '../auth/session'
-import { chooseColor, chooseFont, chooseMenu, colors, font, fonts, menu, menus, showAliases, useAliases, type Color, type Font, type Menu } from '../theme'
+import { chooseColor, chooseFont, chooseLook, chooseMenu, colors, font, fonts, look, looks, menu, menus, showAliases, useAliases, type Color, type Font, type Look, type Menu } from '../theme'
 import { ErrorMessage } from '../ui/ErrorMessage'
 import { Select } from '../imports/Select'
 import { useAction } from '../ui/useAction'
 import { useWide } from '../ui/useWide'
 
+const lookNames: Record<Look, string> = { rounded: 'lookRounded', ledger: 'lookLedger', plain: 'lookPlain' }
 const fontNames: Record<Font, string> = { default: 'fontDefault', legible: 'fontLegible', dyslexic: 'fontDyslexic', serif: 'fontSerif' }
 const menuNames: Record<Menu, string> = { left: 'menuLeft', top: 'menuTop' }
 
@@ -84,9 +85,10 @@ export function SituationChoice() {
   )
 }
 
-/** The font, and on a computer the place of the menu; kept like the theme. */
+/** The style, the font, and on a computer the place of the menu; kept like the theme. */
 export function Appearance() {
   const { t } = useTranslation()
+  const [chosenLook, setLook] = useState(look)
   const [chosenFont, setFont] = useState(font)
   const [chosenMenu, setMenu] = useState(menu)
   // A phone has its bar at the bottom whatever is chosen: nothing to choose there.
@@ -94,6 +96,25 @@ export function Appearance() {
   const grouped = useAliases()
   return (
     <>
+      <fieldset>
+        <legend>{t('look')}</legend>
+        <div className="segments">
+          {looks.map((choice) => (
+            <label key={choice}>
+              <input
+                type="radio"
+                name="look"
+                checked={chosenLook === choice}
+                onChange={() => {
+                  chooseLook(choice)
+                  setLook(choice)
+                }}
+              />
+              <span>{t(lookNames[choice])}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
       <fieldset>
         <legend>{t('font')}</legend>
         {fonts.map((choice) => (

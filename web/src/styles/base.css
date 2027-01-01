@@ -19,7 +19,19 @@
   /* A budget nearly spent, something to look at: a warning, whatever the colour of the app. */
   --warn: #f2c14e;
   --on-accent: #1d2a14;
-  --radius: 18px;
+  /* What a style changes (looks.css): the corners, the shadow under a card, the main button, and on the frame
+     the edges, the current place and a switch. */
+  --round: 1;
+  --pill: 99px;
+  --radius: calc(18px * var(--round));
+  --lift: 0 1px 3px #1d2a1412;
+  --primary: var(--accent);
+  --on-primary: var(--on-accent);
+  --on-brand-edge: #ffffff66;
+  --on-brand-tint: #ffffff1f;
+  --switch: #0000002e;
+  --switch-on: #fff;
+  --on-switch: var(--brand);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
@@ -174,7 +186,7 @@ svg {
   min-width: 44px;
   padding: 0.4rem 1rem;
   border: 0;
-  border-radius: 14px;
+  border-radius: calc(14px * var(--round));
   font: inherit;
   font-weight: 600;
   text-decoration: none;
@@ -189,8 +201,8 @@ svg {
   padding-inline: 0.6rem;
   font-size: 1rem;
   font-weight: 700;
-  color: var(--on-accent);
-  background: var(--accent);
+  color: var(--on-primary);
+  background: var(--primary);
 }
 
 .button.link {
@@ -227,7 +239,7 @@ form {
   padding: 1.1rem 1rem;
   background: var(--card);
   border-radius: var(--radius);
-  box-shadow: 0 1px 3px #1d2a1412;
+  box-shadow: var(--lift);
 }
 
 .card form {
@@ -263,7 +275,7 @@ select {
   padding: 0 0.8rem;
   background: var(--bg);
   border: 1.5px solid var(--border);
-  border-radius: 12px;
+  border-radius: calc(12px * var(--round));
 }
 
 .field input[data-invalid] {
@@ -332,7 +344,7 @@ legend {
   display: flex;
   gap: 3px;
   padding: 3px;
-  border-radius: 14px;
+  border-radius: calc(14px * var(--round));
   background: var(--line);
 }
 
@@ -357,7 +369,7 @@ legend {
   place-items: center;
   min-height: 44px;
   padding: 0.25rem 0.5rem;
-  border-radius: 11px;
+  border-radius: calc(11px * var(--round));
   text-align: center;
   font-size: 0.95rem;
 }
@@ -539,7 +551,7 @@ legend {
   align-items: center;
   gap: 0.5rem;
   padding: 0.5rem 0.5rem 0.5rem 1rem;
-  border-radius: 14px;
+  border-radius: calc(14px * var(--round));
   color: var(--bg);
   background: var(--text);
 }

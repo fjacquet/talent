@@ -127,7 +127,7 @@ guide que vous lisez est publié sur GitHub Pages : l'ouvrir, c'est visiter un s
   La copie est effacée à la déconnexion ; les ajouts restent si vous choisissez de les garder. Voir
   [Sans réseau](hors-ligne.md#ce-que-garde-lappareil).
 - **Onglet du navigateur** : pas de copie de vos comptes.
-- **Dans les deux cas** : un témoin de connexion (cookie), quelques préférences (langue, thème, couleur, police,
+- **Dans les deux cas** : un témoin de connexion (cookie), quelques préférences (langue, thème, style, couleur, police,
   place du menu, menu simple ou complet, espaces dépliés, raccourcis, famille affichée, dernier compte utilisé) et, dans le cache du navigateur, les images des
   logos déjà affichés, qui peuvent y rester après la déconnexion.
 

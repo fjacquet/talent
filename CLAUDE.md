@@ -85,6 +85,8 @@ The design documents are in French, in `private/docs/`. That folder is ignored b
 
 **Phone and computer**: one app, same addresses and figures. A phone checks and enters (simple bar of five, or an advanced one that reaches everything), a computer works from 900 px. Screens are grouped in areas by trade in `src/shell/areas.ts`: a new route goes in one of them, or in `unplaced`, and a test says so. Each screen gives the answer first, then what can be done now, then the detail; rare actions go in the page menu. `internal/ledger/reports/situation.go` says what changed since a month, `internal/ledger/todo.go` what is left to do; the browser words them in pure functions (`budgets/verdict.ts`, `invest/sums.ts`).
 
+**Styles** (`web/src/styles/looks.css`): a style changes values and edges only, never what a screen shows or where. In the other sheets write a corner as `calc(Npx * var(--round))` or `var(--pill)`, a shadow under a card as `var(--lift)`, a main button with `--primary`.
+
 **QR-bills** (`web/src/bills`): `readFile.ts`, loaded on use and kept by the service worker, reads every code of a picture or a PDF on the device; `bill.ts`, pure, keeps the Swiss bills. Real bills never enter Git: the tests draw their codes.
 
 **Projects** (`internal/ledger/entries/project.go`, ADR-029): the family's, as a category is; `operation.project_id` keeps an operation out of the budgets, the habits and `plan/rhythm.go` (the average month), never out of reports or balances. A new average leaves projects out too. `FileOperations` changes many operations as one action.
