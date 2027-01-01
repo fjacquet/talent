@@ -64,7 +64,7 @@ effacer : `docker compose down --volumes`. C'est un bac à sable : ses mots de p
 - **Plusieurs devises, sans faux chiffres.** 48 EUR restent 48 EUR. Un total par devise, jamais de conversion cachée,
   jamais de taux inventé.
 - **Des comptes privés par défaut.** Chacun décide de ce qu'il partage, et avec qui. Un membre ne peut pas deviner qu'un
-  compte privé existe : les droits sont contrôlés deux fois, dans l'application puis dans PostgreSQL, ligne par ligne.
+  compte privé existe, à [une exception près](docs/vie-privee.md#qui-peut-lire) pour un administrateur : les droits sont contrôlés deux fois, dans l'application puis dans PostgreSQL, ligne par ligne.
 - **Le relevé de la banque fait foi.**
 - **Pas de mouchard.** L'interface ne charge rien d'un autre site : ni police, ni script, ni mesure d'audience. Les
   journaux ne contiennent ni montant, ni libellé.

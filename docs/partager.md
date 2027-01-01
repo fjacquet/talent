@@ -52,7 +52,8 @@ Sous le nom d'un membre, « Accès rétabli par un lien de l'opérateur le … �
 
 Sur la page de la famille, chacun peut **Quitter la famille**, et un administrateur peut **Retirer**
 un membre. Ce n'est pas possible tant que la personne est seule titulaire d'un compte ouvert : elle
-donne d'abord le droit Titulaire à quelqu'un, ou clôture le compte. L'accès cesse tout de suite, les
+donne d'abord le droit Titulaire à quelqu'un, ou clôture le compte. Ce refus apprend à l'administrateur qu'un tel compte
+existe, même privé, et [rien de plus](vie-privee.md#qui-peut-lire). L'accès cesse tout de suite, les
 saisies restent. Un compte clôturé dont la personne est seule titulaire reste le sien : personne ne
 le reçoit, et elle le retrouve si elle revient.
 
