@@ -7074,6 +7074,7 @@ export interface paths {
                     };
                 };
                 401: components["responses"]["Unauthenticated"];
+                403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
                 /** @description `rate_limited`: the questions of the day are spent */
                 429: {
