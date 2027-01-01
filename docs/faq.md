@@ -16,7 +16,7 @@ membres que votre accès a été rétabli par un lien de l'opérateur, et quand.
 
 Tant que vous êtes sur l'aperçu, rien n'est écrit : **Abandonner** suffit.
 
-Après l'import, ouvrez **Importer** (espace **Banque**), puis **Annuler l'import** dans la liste des imports déjà faits. Il
+Après l'import, ouvrez **Importer** (espace **Banque**), puis **Retirer** dans la liste des imports déjà faits. Il
 s'annule en entier : on ne peut pas retirer une seule ligne. Talent refuse si une opération de cet import
 a été modifiée, si elle fait partie d'un relevé validé ou si son compte est clôturé. Déverrouillez le
 relevé ou rouvrez le compte ; après une modification, corrigez à la main.
@@ -66,8 +66,13 @@ L'interface ne charge rien d'un autre site. Le serveur, lui, peut contacter :
   date. La personne qui héberge peut tout éteindre (`TALENT_QUOTES=off`) ;
 - **OpenFIGI**, un annuaire public des titres : seulement un ISIN que Yahoo Finance ne connaît pas, pour en trouver le
   symbole. Le même réglage l'éteint ;
+- la **Banque centrale européenne**, si quelqu'un choisit de voir sa situation dans une seule monnaie : il télécharge son fichier
+  public des cours, sans rien dire de vos comptes. Le même réglage l'éteint ;
 - **un service d'IA**, seulement si la personne qui héberge en a réglé un : des noms de commerçants, sur demande ;
 - **des sites, pour un logo**.
+
+Un [assistant IA](assistant.md) à qui vous donnez un jeton reçoit ce que vous voyez, montants compris, si la personne qui
+héberge l'a permis.
 
 Les détails sont dans [Vie privée](vie-privee.md). Pour un logo, le serveur visite celui que
 vous saisissez, celui de votre banque quand vous créez un compte et laissez le champ **Site de la

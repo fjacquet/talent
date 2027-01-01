@@ -78,7 +78,8 @@ constaté. Toutes les opérations sont déjà cochées ; un ajustement comble l'
   ajoutée. Une
   dépense saisie après coup, sans date comptable, est acceptée : elle attend le relevé suivant.
 - Le solde de départ du compte ne change plus.
-- Un compte avec un relevé validé ne peut pas être supprimé.
+- Un compte avec un relevé validé ne se supprime qu'avec **Supprimer aussi tout ce qu'il contient**, qui efface
+  aussi ses relevés.
 
 ## Corriger un relevé validé
 

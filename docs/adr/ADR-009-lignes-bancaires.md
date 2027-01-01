@@ -19,7 +19,7 @@ fois ou pas du tout. Une empreinte reconnaît une ligne déjà importée. Le fic
 
 - Bien : on peut toujours voir le texte de la banque, réimporter sans doublon et annuler un import entier.
 - Moins bien : une opération reliée garde son montant et son compte, et ne se supprime pas ; pour la
-  libérer, il faut annuler tout l'import. Relire un fichier demande de le redemander à la banque.
+  libérer, il faut la détacher de la banque ou annuler tout l'import. Relire un fichier demande de le redemander à la banque.
 
 ## Alternatives écartées
 

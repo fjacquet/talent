@@ -15,7 +15,7 @@ Une page par choix : le contexte, la décision, ses effets et ce qui a été éc
 | [009](ADR-009-lignes-bancaires.md) | Les lignes de la banque sont des preuves, reliées aux opérations |
 | [010](ADR-010-releves-verrouilles.md) | Un relevé validé verrouille |
 | [011](ADR-011-lecture-des-fichiers.md) | La lecture des fichiers bancaires est dans Talent |
-| [012](ADR-012-noms-connus.md) | Noms connus communs à la famille, jamais appris des saisies |
+| [012](ADR-012-noms-connus.md) | Noms connus communs à la famille (remplacée par [035](ADR-035-noms-appris.md)) |
 | [013](ADR-013-listes-en-fichiers.md) | Catégories et listes dans des fichiers |
 | [014](ADR-014-logos.md) | Logos pris sur le site même, sans service tiers |
 | [015](ADR-015-copie-hors-ligne.md) | Hors ligne : une copie entière, pas un flux de changements |

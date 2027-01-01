@@ -22,7 +22,7 @@ jobs:
       go: ${{ steps.files.outputs.go }}
       code: ${{ steps.files.outputs.code }}
       deploy: ${{ steps.files.outputs.deploy }}
-      already: ${{ steps.look.outputs.already }}
+      already: ${{ steps.files.outputs.already }}
     permissions:
       actions: read
       contents: read
@@ -36,10 +36,19 @@ jobs:
       - id: files
         env:
           GH_TOKEN: ${{ github.token }}
-          LIST: >-
-            ${{ github.event_name == 'pull_request' && format('pulls/{0}/files', github.event.pull_request.number)
-            || github.event_name == 'push' && format('compare/{0}...{1}', github.event.before, github.sha) || '' }}
+          LIST: ${{ github.event_name == 'pull_request' && format('pulls/{0}/files', github.event.pull_request.number) || '' }}
+          BEFORE: ${{ github.event.before }}
+          ALREADY: ${{ steps.look.outputs.already }}
         run: |
+          # On main, what changed since its last push that passed: the one before may have failed, and a pull
+          # request made on it checked its own files only.
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" \
+              --jq '.workflow_runs[0].head_sha // empty') || passed=
+            [ "$passed" = "$BEFORE" ] || ALREADY=false
+            LIST=${passed:+compare/$passed...$GITHUB_SHA}
+          fi
+          echo "already=$ALREADY" | tee -a "$GITHUB_OUTPUT"
           # No list, by hand or for want of an answer, or one that may be cut: everything is checked.
           files=$([ -z "$LIST" ] || gh api --paginate "repos/$GITHUB_REPOSITORY/$LIST" \
             --jq '(.files? // .)[] | .filename, (.previous_filename // empty)') || files=

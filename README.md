@@ -78,10 +78,13 @@ avez confiance.
 
 - **Cours automatiques** (`TALENT_QUOTES=off` les éteint). « Cours fournis par
   [Yahoo Finance](https://finance.yahoo.com/) » : le serveur lui envoie le texte cherché (symbole ou ISIN) et les symboles
-  des titres suivis, avec une date, jamais une quantité, un montant ni un nom. Un ISIN que Yahoo ne connaît pas est cherché
+  des titres suivis, avec une date, jamais une quantité, un montant ni un nom. L'ISIN ou le symbole d'un titre détenu sans
+  cotation part de lui-même, pour la trouver. Un ISIN que Yahoo ne connaît pas est cherché
   dans l'annuaire public [OpenFIGI](https://www.openfigi.com/), qui ne reçoit que lui. Pour les marchés de l'accueil, il
   demande aussi, au plus une fois par jour, le SMI, le S&P 500 et le Bitcoin. Le service n'est pas officiel et Yahoo n'a
   aucun lien avec Talent.
+- **Cours des monnaies** (le même réglage les éteint). Si quelqu'un choisit de voir sa situation dans une seule monnaie, le
+  serveur télécharge le fichier public de la Banque centrale européenne, entier. Rien de vos comptes ne part.
 - **Logos.** Le serveur visite un site pour y chercher un logo : celui que vous saisissez, celui de la banque d'un nouveau
   compte, ou ceux des commerçants quand vous les demandez.
 - **Catégories proposées par une IA**, éteintes sans réglage. Le service reçoit sur demande le nom de commerçants payés par
