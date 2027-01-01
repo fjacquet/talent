@@ -1,0 +1,120 @@
+/* The styles one may choose besides the rounded one, which base.css and screens.css draw. A style changes values and
+   edges only: never what a screen shows, its order or the size of what is pressed. */
+
+/* Both: the frame is light, the main button takes the colour of the app. */
+:root:is([data-look='ledger'], [data-look='plain']) {
+  --lift: none;
+  --primary: var(--link);
+  --on-primary: light-dark(#ffffff, #101513);
+}
+
+[data-look] :is(.hero, .splash, .topbar, .sidebar, .menubar, .entry-top) {
+  --brand: var(--frame);
+  --on-brand: var(--text);
+  --on-brand-soft: var(--muted);
+  --on-brand-edge: var(--border);
+  --on-brand-tint: var(--current);
+  --accent: var(--link);
+  --switch: var(--line);
+  --switch-on: var(--card);
+  --on-switch: var(--text);
+}
+
+/* Ledger: one sheet, ruled. */
+:root[data-look='ledger'] {
+  --round: 0;
+  --pill: 0;
+  --bg: var(--card);
+  --frame: var(--card);
+  --current: transparent;
+}
+
+/* `:where` leaves the last word to the cards that differ. */
+:where([data-look='ledger']) .card:not(.update *) {
+  padding-inline: 0;
+  background: none;
+  border-top: 1px solid var(--text);
+}
+
+/* Under the double line of the head, one line is enough. */
+[data-look='ledger'] .page-body > .card:first-child {
+  border-top: 0;
+}
+
+[data-look='ledger'] .page-body h2 {
+  padding-inline: 0;
+}
+
+[data-look='ledger'] .hero {
+  border-bottom: 3px double var(--text);
+}
+
+[data-look='ledger'] .sidebar {
+  border-inline-end: 1px solid var(--text);
+}
+
+[data-look='ledger'] .menubar {
+  border-block-end: 1px solid var(--text);
+}
+
+[data-look='ledger'] :is(.button:not(.primary, .link), .chip) {
+  background: none;
+  border: 1px solid var(--border);
+}
+
+/* Plain: panels close to each other, and smaller figures. */
+:root[data-look='plain'] {
+  --round: 0.25;
+  --pill: 4px;
+  --frame: var(--card);
+  --current: var(--line);
+}
+
+:where([data-look='plain']) .card {
+  padding: 0.75rem 0.85rem;
+  gap: 0.6rem;
+  border: 1px solid var(--line);
+}
+
+[data-look='plain'] .hero {
+  border-block-end: 1px solid var(--line);
+}
+
+[data-look='plain'] .page-body {
+  gap: 0.5rem;
+}
+
+[data-look='plain'] .sidebar {
+  border-inline-end: 1px solid var(--line);
+}
+
+[data-look='plain'] .menubar {
+  border-block-end: 1px solid var(--line);
+}
+
+[data-look='plain'] .money.big {
+  font-size: 2rem;
+}
+
+[data-look='plain'] .button:not(.primary, .link) {
+  background: var(--card);
+  border: 1px solid var(--border);
+}
+
+@media (min-width: 900px) {
+  [data-look='ledger'] .shell :is(.hero, .entry-top) {
+    padding-inline: 0;
+  }
+
+  [data-look='plain'] .shell :is(.hero, .entry-top) {
+    border: 1px solid var(--line);
+  }
+
+  [data-look='plain'] .shell .entry-top {
+    border-block-end: 0;
+  }
+
+  [data-look='plain'] .shell .entry-hero {
+    border-block-start: 0;
+  }
+}

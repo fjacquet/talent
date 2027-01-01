@@ -48,9 +48,16 @@ test.each(colors)('%s is readable in both themes', (color) => {
   }
 })
 
+// The other styles write on the colour of the links, and give the frame the colour of a card.
+test.each(colors)('%s: the main button of the other styles is readable', (color) => {
+  const inks = sheet('./looks.css').match(/--on-primary: (.+);/)![1].match(/#\w+/g)!
+  const grounds = block(`[data-color='${color}']`)['--link'].match(/#\w+/g)!
+  for (const theme of [0, 1]) expect(contrast(inks[theme], grounds[theme])).toBeGreaterThanOrEqual(4.5)
+})
+
 // A role renamed, or written by hand in a rule, is found here rather than on screen.
 test('every colour named is defined, and none of a palette is written in a rule', () => {
-  const all = [base, sheet('./screens.css'), sheet('./fonts.css')].join('\n')
+  const all = [base, sheet('./screens.css'), sheet('./looks.css'), sheet('./fonts.css')].join('\n')
   const defined = new Set([...all.matchAll(/(--[\w-]+):/g)].map((m) => m[1]))
   // Set from the script.
   for (const name of ['--menubar', '--menu-top', '--menu-left', '--keyboard']) defined.add(name)
@@ -60,4 +67,10 @@ test('every colour named is defined, and none of a palette is written in a rule'
     const frame = block(`[data-color='${color}']`)['--brand'].match(/#\w+/g)!
     for (const hex of frame) expect(sheet('./screens.css'), hex).not.toContain(hex)
   }
+})
+
+// A corner written by hand would stay round in the other styles.
+test('every corner follows the style', () => {
+  const corners = [base, sheet('./screens.css')].flatMap((css) => [...css.matchAll(/border(?:-[a-z]+)*-radius: ([^;]+);/g)].map((m) => m[1]))
+  expect(corners.filter((corner) => /px/.test(corner.replaceAll(/calc\(\d+px \* var\(--round\)\)/g, '')))).toEqual([])
 })

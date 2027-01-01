@@ -35,7 +35,7 @@ navigateur, sur téléphone comme sur ordinateur.
   l'application installée.
 - [Partager](partager.md) : inviter une personne dans sa famille et choisir, compte par compte, ce
   qu'elle voit.
-- [Choisir sa couleur](utiliser.md#couleur), [sa police et la place du menu](utiliser.md#police-et-place-du-menu).
+- [Choisir sa couleur](utiliser.md#couleur), [son style, sa police et la place du menu](utiliser.md#style-police-et-place-du-menu).
 - [Interroger ses comptes avec un assistant IA](assistant.md), en lecture seule, si la personne qui héberge l'a permis.
 
 Des réponses courtes sont dans les [questions fréquentes](faq.md). Le projet est décrit dans le

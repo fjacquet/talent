@@ -372,10 +372,13 @@ restent, comme ce que vous tapez dans un champ. Le choix reste sur l'appareil.
 C'est un paravent contre un regard, pas une protection : qui tient l'appareil peut remontrer les montants. Un export
 les contient toujours.
 
-## Police et place du menu
+## Style, police et place du menu
 
-Dans **Réglages**, **Cet appareil**. Les deux choix s'appliquent tout de suite et restent sur cet appareil,
+Dans **Réglages**, **Cet appareil**. Ces choix s'appliquent tout de suite et restent sur cet appareil,
 comme le thème.
+
+**Style** : **Arrondi**, celui d'origine ; **Registre**, des filets sans cartes, comme un livre de comptes ; **Discret**, des panneaux
+clairs et serrés. Les écrans montrent la même chose au même endroit, et la couleur choisie vaut pour les trois.
 
 **Police** : l'habituelle, **Atkinson Hyperlegible** (très lisible), **OpenDyslexic** (pensée pour la
 dyslexie) ou une police à empattements de l'appareil. Chaque choix est écrit dans sa propre police. Les

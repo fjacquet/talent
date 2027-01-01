@@ -11,6 +11,7 @@ import { initI18n, short, unreadable } from './i18n'
 import './styles/base.css'
 import './styles/fonts.css'
 import './styles/screens.css'
+import './styles/looks.css'
 import { loadFont, paintBrowser } from './theme'
 import { ToastProvider } from './ui/Toast'
 
