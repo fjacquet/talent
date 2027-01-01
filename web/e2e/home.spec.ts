@@ -203,17 +203,28 @@ test('my situation in one currency, chosen in the settings, and each by itself a
   await expect(situation(page)).toContainText(amount('10,00 EUR'))
 
   const money = (value: string) => ({ amount: value, currency: 'CHF' })
-  await page.route('**/situation/converted?*', (route) =>
-    route.fulfill({
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  await page.route('**/situation/converted?*', async (route) => {
+    await held
+    await route.fulfill({
       json: {
         currency: 'CHF', ready: true, pending: false, total: money('109.00'), change: money('4.50'), since: day(-30), rates_on: day(-1), left_out: 0, added_accounts: 1, added_holdings: 0, unpriced: 0,
         without_rate: [{ amount: '200.00', currency: 'SEK' }], points: [{ date: day(-30), balance: money('104.50') }, { date: day(), balance: money('109.00') }],
       },
-    }),
-  )
+    })
+  })
   await page.reload()
+  // While it is worked out, the block has its shape already, and never the currencies each by itself.
+  await expect(situation(page)).toContainText('Chargement')
+  await expect(situation(page).locator('.sit-figures')).toHaveCount(1)
+  await expect(situation(page)).not.toContainText(amount('10,00 EUR'))
+  const height = async () => (await situation(page).locator('.sit-rows').boundingBox())!.height
+  const before = await height()
+  answer()
   await expect(situation(page).locator('.sit-figures')).toHaveCount(1)
   await expect(situation(page)).toContainText(amount('109,00 CHF'))
+  expect(await height()).toBeCloseTo(before, 0)
   await expect(situation(page)).toContainText('Total au cours du')
   await expect(situation(page)).toContainText(amount('sans 200,00 SEK, faute de cours'))
   await expect(situation(page)).toContainText('sans 1 compte ajouté')

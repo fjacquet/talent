@@ -56,8 +56,10 @@ export function Situation(props: Props) {
   })
   if (!currency || offline) return <ByCurrency {...props} />
   if (converted.data?.ready) return <OneCurrency data={converted.data} today={props.today} />
-  const why = converted.isPending ? '' : t(converted.error ? 'situationFailed' : converted.data!.pending ? 'situationRatesComing' : 'situationNoRates')
-  return <ByCurrency {...props} note={why} />
+  // On its way, the block already has the shape it will keep.
+  if (converted.isPending) return <OneCurrency today={props.today} note={t('loading')} />
+  if (converted.data?.pending) return <OneCurrency today={props.today} note={t('situationRatesComing')} />
+  return <ByCurrency {...props} note={t(converted.error ? 'situationFailed' : 'situationNoRates')} />
 }
 
 function ByCurrency({ today, accounts, note }: Props & { note?: string }) {
