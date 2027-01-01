@@ -2667,6 +2667,17 @@ input.row-value {
   gap: 0.4rem;
 }
 
+.filters .suggestions .chip {
+  flex: initial;
+  max-width: 100%;
+}
+
+.filters .suggestions span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .filters .chip[aria-pressed='false'] {
   border-color: var(--border);
 }
