@@ -59,7 +59,7 @@ type CategoryInput struct {
 type CategoryPatch struct {
 	Name, Sense *string
 	Icon, Color *string
-	// Tax "" goes back to what is proposed.
+	// Tax "" goes back to what is proposed; on a renaming, UpdateCategory may write what the old name proposed.
 	Tax    *string
 	Fixed  *bool
 	Move   bool

@@ -1084,7 +1084,7 @@ paths:
                 parent_id: { type: [string, "null"], format: uuid, description: "null: to the top level" }
                 icon: { $ref: "#/components/schemas/Icon" }
                 color: { $ref: "#/components/schemas/Color" }
-                tax: { $ref: "#/components/schemas/TaxChoice", description: "Empty: back to what is proposed" }
+                tax: { $ref: "#/components/schemas/TaxChoice", description: "Empty: back to what is proposed; when renaming, what the old name proposed is kept as the choice" }
                 fixed: { type: boolean, description: "Hard to change, as a rent is" }
       responses:
         "200":

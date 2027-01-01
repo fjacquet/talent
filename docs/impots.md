@@ -22,6 +22,11 @@ italien, chaque titre est suivi du titre français, celui du formulaire, entre p
 sans cours ou au cours ancien, comptes dont vous ne voyez que le solde, prêts dont les intérêts ne sont
 pas connus. Tant que cette liste n'est pas vide, les chiffres peuvent être incomplets.
 
+Les virements à relier faussent deux chiffres : un versement au 3a classé en catégorie manque au 310, et un achat
+de crypto compté deux fois peut faire apparaître une dette au 610. Seuls sont comptés ceux des comptes que vous
+pouvez modifier, et dont les deux côtés sont dans Talent. Un compte de titres ou de crypto parmi les dettes est
+donc à vérifier, même si rien ne manque.
+
 | Code | Ce que Talent donne |
 | --- | --- |
 | 300 | Primes d'assurance maladie payées |

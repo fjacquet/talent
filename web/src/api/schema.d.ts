@@ -2576,7 +2576,7 @@ export interface paths {
                         parent_id?: string | null;
                         icon?: components["schemas"]["Icon"];
                         color?: components["schemas"]["Color"];
-                        /** @description Empty: back to what is proposed */
+                        /** @description Empty: back to what is proposed; when renaming, what the old name proposed is kept as the choice */
                         tax?: components["schemas"]["TaxChoice"];
                         /** @description Hard to change, as a rent is */
                         fixed?: boolean;
