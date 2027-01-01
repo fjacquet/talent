@@ -16,8 +16,8 @@ test('the bank area leads to what is left to check', async ({ page, server, brow
       opening_balance: { amount: '1000', currency: 'CHF' }, opening_date: '2020-01-01',
     })
   ).id
-  // Lines of two months ago, then detached: a month to check and lines to link.
-  const file = camt('file', iban, [[62, '-49.50', 'Epicerie du Coin']])
+  // A line of the last day of last month, then detached: a month to check and a line to link.
+  const file = camt('file', iban, [[new Date().getDate(), '-49.50', 'Epicerie du Coin']])
   await call(page, 'POST', `/spaces/${space}/imports`, { name: file.name, data: file.buffer.toString('base64') })
   const preview = await call<{ digest: string }>(page, 'GET', `/spaces/${space}/imports/preview`)
   await call(page, 'POST', `/spaces/${space}/imports/preview/commit`, { digest: preview.digest })
