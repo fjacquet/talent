@@ -18,7 +18,7 @@ italien, chaque titre est suivi du titre français, celui du formulaire, entre p
 
 ![Le dossier impôts : ce qui manque, puis les chiffres par code vaudois](images/impots.webp)
 
-**Il manque** vient en premier : comptes commencés en cours d'année, opérations sans catégorie, titres
+**Il manque** vient en premier : comptes commencés en cours d'année, opérations sans catégorie, virements à relier, titres
 sans cours ou au cours ancien, comptes dont vous ne voyez que le solde, prêts dont les intérêts ne sont
 pas connus. Tant que cette liste n'est pas vide, les chiffres peuvent être incomplets.
 
@@ -37,7 +37,8 @@ pas connus. Tant que cette liste n'est pas vide, les chiffres peuvent être inco
 La rubrique vient de la catégorie. Les catégories de départ Revenus Financiers, Santé, Assurance
 Maladie, Dons et Formation en ont une d'office. Pour les frais de garde, ou pour changer une autre
 catégorie : **Réglages > Catégories > Dans le dossier impôts**. Une sous-catégorie suit sa catégorie.
-Renommer une catégorie lui retire la rubrique proposée.
+Une catégorie renommée garde sa rubrique. Renommée avant la version 0.28.3, elle l'a perdue :
+choisissez-la à nouveau.
 
 Une année en cours est **provisoire**. Le dossier s'imprime en A4 et se télécharge en CSV (bouton en haut
 à droite), avec le code en première colonne.

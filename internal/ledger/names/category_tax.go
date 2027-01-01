@@ -2,6 +2,7 @@ package names
 
 import (
 	"cmp"
+	"slices"
 	"uuid"
 )
 
@@ -39,4 +40,31 @@ func (s *Service) ProposedHeadings(categories []Category) map[uuid.UUID]string {
 		}
 	}
 	return out
+}
+
+// keptHeadings are the choices to write when the category id was renamed, so that it keeps the heading that its
+// old name proposed: was and is are what the names propose before and after. None when somebody chose, for it or
+// for its mother, or when the new name proposes one. Its daughters with a proposal of their own keep it too: the
+// choice of their mother would go before.
+func keptHeadings(before, after []Category, was, is map[uuid.UUID]string, id uuid.UUID) map[uuid.UUID]string {
+	choice := func(list []Category, id uuid.UUID) string {
+		i := slices.IndexFunc(list, func(c Category) bool { return c.ID == id })
+		if i < 0 {
+			return ""
+		}
+		return list[i].Tax
+	}
+	if was[id] == "" || is[id] != "" || choice(before, id) != "" {
+		return nil
+	}
+	kept := map[uuid.UUID]string{id: was[id]}
+	for _, c := range after {
+		switch {
+		case c.ID == id && (c.Tax != "" || c.Parent != nil && choice(after, *c.Parent) != ""):
+			return nil
+		case c.Parent != nil && *c.Parent == id && c.Tax == "" && is[c.ID] != "":
+			kept[c.ID] = is[c.ID]
+		}
+	}
+	return kept
 }

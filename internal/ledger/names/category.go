@@ -84,15 +84,20 @@ func checkLook(icon, color *string) error {
 // Categories lists the categories of the space.
 func (s *Service) Categories(ctx context.Context, who store.Who) (list []Category, err error) {
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, SelectCategories+" ORDER BY name, id")
-		if err != nil {
-			return err
-		}
-		list, err = pgx.CollectRows(rows, pgx.RowToStructByPos[Category])
+		list, err = categoriesTx(ctx, tx)
 		return err
 	})
 	s.Translate(list)
 	return list, err
+}
+
+// categoriesTx reads every category of the space, without what Translate computes.
+func categoriesTx(ctx context.Context, tx pgx.Tx) ([]Category, error) {
+	rows, err := tx.Query(ctx, SelectCategories+" ORDER BY name, id")
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[Category])
 }
 
 // CategoryTx reads one category, without what Translate computes; terms.ErrNotFound when the space has
@@ -140,7 +145,7 @@ func (s *Service) CreateCategory(ctx context.Context, who store.Who, in Category
 	return out, err
 }
 
-// UpdateCategory renames or moves a category.
+// UpdateCategory renames or moves a category. Renamed, it keeps the heading of the tax file that its name gave it.
 func (s *Service) UpdateCategory(ctx context.Context, who store.Who, id uuid.UUID, p CategoryPatch) (out Category, err error) {
 	if p.Name != nil {
 		if *p.Name, err = base.CleanName(*p.Name, "name"); err != nil {
@@ -161,6 +166,10 @@ func (s *Service) UpdateCategory(ctx context.Context, who store.Who, id uuid.UUI
 		if err != nil {
 			return err
 		}
+		was, err := categoriesTx(ctx, tx)
+		if err != nil {
+			return err
+		}
 		_, err = tx.Exec(ctx, `UPDATE category SET name = coalesce($2, name), sense = coalesce($3, sense),
 			parent_id = CASE WHEN $4 THEN $5::uuid ELSE parent_id END,
 			icon = coalesce($6, icon), color = coalesce($7, color),
@@ -170,10 +179,31 @@ func (s *Service) UpdateCategory(ctx context.Context, who store.Who, id uuid.UUI
 		if err != nil {
 			return err
 		}
-		if out, err = CategoryTx(ctx, tx, id); err != nil {
+		is, err := categoriesTx(ctx, tx)
+		if err != nil {
 			return err
 		}
-		return base.Record(ctx, tx, seq, base.Change{Object: "category", ID: id, Action: "update", Before: before, After: out})
+		kept := keptHeadings(was, is, s.ProposedHeadings(was), s.ProposedHeadings(is), id)
+		for _, c := range is {
+			heading, keeps := kept[c.ID]
+			if keeps {
+				if _, err := tx.Exec(ctx, "UPDATE category SET tax = $2 WHERE space_id = "+base.CurSpace+" AND id = $1", c.ID, heading); err != nil {
+					return err
+				}
+			}
+			after := c
+			after.Tax = cmp.Or(heading, c.Tax)
+			switch {
+			case c.ID == id:
+				c, out = before, after
+			case !keeps:
+				continue
+			}
+			if err := base.Record(ctx, tx, seq, base.Change{Object: "category", ID: c.ID, Action: "update", Before: c, After: after}); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	return out, err
 }
