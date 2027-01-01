@@ -15,7 +15,8 @@ test('the tax file says what is missing, then the figures under their codes', as
   // A price has more decimals than its currency.
   const titres = (await account(page, space, 'Titres', 'CHF', '0', 'invest')).id
   const holding = crypto.randomUUID()
-  const day = `${new Date().getFullYear()}-01-01`
+  const year = new Date().getFullYear()
+  const day = `${year}-01-01`
   await call(page, 'POST', `/spaces/${space}/holdings`, { id: holding, account_id: titres, name: 'Alpha', symbol: 'ALPHA', nature: 'security', currency: 'CHF' })
   await call(page, 'POST', `/spaces/${space}/trades`, { id: crypto.randomUUID(), holding_id: holding, day, kind: 'in', quantity: '2', amount: { amount: '100', currency: 'CHF' } })
   await call(page, 'PUT', `/spaces/${space}/holdings/${holding}/prices`, { day, price: '50.125' })
@@ -23,6 +24,8 @@ test('the tax file says what is missing, then the figures under their codes', as
   await page.goto('/areas/reports')
   await page.getByRole('link', { name: 'Dossier impôts' }).click()
   await expect(title(page, 'Dossier impôts')).toBeVisible()
+  // In January and February the page opens on the year before.
+  await page.goto(`${new URL(page.url()).pathname}?year=${year}`)
   await expect(page.getByText('Codes de la déclaration vaudoise, guide 2025')).toBeVisible()
 
   const headings = page.getByRole('main').getByRole('heading', { level: 2 })

@@ -379,11 +379,11 @@ test('without network, a total that the copy cannot make whole says from which d
 
 test('without network, the month of the home page says it when the copy starts inside it', async ({ page, context, server, authenticator: _ }) => {
   await installed(context)
-  // A copy too large to hold the whole month.
+  // A copy too large to hold the whole month. From tomorrow: today may be the first.
   await page.route('**/copy', async (route) => {
     const answer = await route.fetch()
     if (answer.status() !== 200) return route.fulfill({ response: answer })
-    await route.fulfill({ response: answer, json: { ...(await answer.json()), from: day() } })
+    await route.fulfill({ response: answer, json: { ...(await answer.json()), from: day(1) } })
   })
   await start(page, server)
   const space = await spaceId(page)

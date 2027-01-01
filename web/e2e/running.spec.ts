@@ -92,11 +92,12 @@ test('a category: its total, the period before in words, and by month', async ({
   await press(page, 'End')
   await expect(card(page).getByRole('slider')).toHaveAttribute('aria-valuetext', /en cours/)
   await expect(card(page).locator('.curve-day')).toContainText('en cours')
-  // The first month of the year shown is cut, and says from which day.
+  // The first month of the year shown is cut, and says from which day, unless that is the first.
   await press(page, 'Home')
-  const since = new RegExp(`, depuis le ${Number(ago(0).slice(8))}$`)
+  const from = Number(ago(0).slice(8))
+  const since = from === 1 ? /^\S+ \d{4}$/ : new RegExp(`, depuis le ${from}$`)
   await expect(card(page).locator('.curve-day')).toHaveText(since)
-  await expect(card(page).getByRole('slider')).toHaveAttribute('aria-valuetext', /, depuis le \d+, 0/)
+  await expect(card(page).getByRole('slider')).toHaveAttribute('aria-valuetext', from === 1 ? /^\S+ \d{4}, 0/ : /, depuis le \d+, 0/)
   // A month without anything is chosen all the same, and seen.
   await expect(curve(page).locator('rect.chosen')).toHaveAttribute('height', '1')
   await card(page).getByText('Tableau des chiffres').click()
