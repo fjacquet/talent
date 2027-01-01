@@ -18,16 +18,19 @@ import (
 // each number is that of the screen it opens.
 func TestTodo(t *testing.T) {
 	b := ledgertest.New(t).At("2026-03-15T10:00:00Z")
-	// A file feeds the joint account and another the private one, both of January.
+	// A file feeds the joint account and another the private one, both of January; the eight months before had some too.
 	b.Exec(b.Alice, "UPDATE account_private SET iban = $2 WHERE account_id = $1", b.Joint, ledgertest.IbanJoint)
 	b.Exec(b.Alice, "UPDATE account_private SET iban = $2 WHERE account_id = $1", b.Private, ledgertest.IbanOther)
 	for _, iban := range []string{ledgertest.IbanJoint, ledgertest.IbanOther} {
 		b.Load(b.Alice, ledgertest.Camt(iban, 100_000, 1, 31, []ledgertest.BankEntry{{Day: 5, Cents: -1200, Ref: "R1", Info: "PMT CARTE SHOP"}}))
 	}
+	b.Exec(b.Alice, `INSERT INTO bank_line (space_id, id, account_id, import_id, currency, amount, booked_on, text, fingerprint)
+		SELECT space_id, uuidv7(), account_id, import_id, currency, amount, booked_on - n * interval '1 month', text, 'ref:1:before' || n
+		FROM bank_line, generate_series(1, 8) n`)
 	// Lines of the file that no operation takes.
 	b.Exec(b.Alice, "DELETE FROM allocation")
 
-	day := func(account uuid.UUID, on, amount string, change ...func(*entries.SplitInput)) {
+	day := func(account uuid.UUID, on, amount string, change ...func(*entries.SplitInput)) uuid.UUID {
 		b.T.Helper()
 		in := b.Spend(account, amount)
 		in.OperatedOn = ledgertest.Date(on)
@@ -35,12 +38,17 @@ func TestTodo(t *testing.T) {
 		for _, c := range change {
 			c(&in.Splits[0])
 		}
-		b.Create(b.Alice, in)
+		return b.Create(b.Alice, in).ID
 	}
 	day(b.Joint, "2025-03-15", "-1.00") // twelve months ago to the day
 	day(b.Joint, "2025-03-14", "-2.00") // older
 	day(b.Joint, "2026-03-01", "-3.00", func(s *entries.SplitInput) { s.Excluded = true })
 	day(b.Private, "2026-03-01", "-4.00")
+	// What there is to check in February.
+	filed := func(s *entries.SplitInput) { s.Category = &b.Food }
+	day(b.Joint, "2026-02-10", "-1.00", filed)
+	day(b.Private, "2026-02-10", "-1.00", filed)
+	saved := day(b.Savings, "2026-02-10", "-1.00", filed)
 	// Planned ahead, then past: late. One of today is not.
 	before := b.At("2026-02-01T10:00:00Z")
 	for account, on := range map[uuid.UUID]string{b.Joint: "2026-03-14", b.Private: "2026-03-01"} {
@@ -121,7 +129,7 @@ func TestTodo(t *testing.T) {
 			}
 		})
 	}
-	// An account checked once is asked for every month after: until the last whole one is validated.
+	// An account checked once is asked for the last whole month in which it moved, until that is validated.
 	savings := func() (n int) {
 		for _, x := range of(b.Alice).Statements {
 			if x.Account == b.Savings {
@@ -130,9 +138,13 @@ func TestTodo(t *testing.T) {
 		}
 		return n
 	}
-	for i, to := range []string{"2026-01-31", "2026-02-28"} {
-		v, err := b.Entries.OpenStatement(ctx, b.Alice, b.Savings, entries.StatementInput{To: to, Closing: ledgertest.Amount("CHF", "2000.00")})
+	for i, to := range []string{"2026-01-31", "2026-02-10"} {
+		v, err := b.Entries.OpenStatement(ctx, b.Alice, b.Savings, entries.StatementInput{To: to, Closing: ledgertest.Amount("CHF", []string{"2000.00", "1999.00"}[i])})
 		b.Must(err)
+		if i == 1 {
+			_, err = b.Entries.Tick(ctx, b.Alice, v.ID, []uuid.UUID{saved}, true)
+			b.Must(err)
+		}
 		_, err = b.Entries.CloseStatement(ctx, b.Alice, v.ID)
 		b.Must(err)
 		if want := 1 - i; savings() != want {
@@ -151,8 +163,13 @@ func TestTodo(t *testing.T) {
 // like that of a line. What is entered by hand does not.
 func TestTodoImportedMovements(t *testing.T) {
 	b := ledgertest.New(t).At("2026-04-15T10:00:00Z")
+	// One in each of the eight months before.
+	rewards := ""
+	for _, month := range []string{"mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."} {
+		rewards += `BTC,Récompense de staking,"0,000000000000000001",,,,"20 ` + month + ` 2025, 10:00:00"` + "\n"
+	}
 	first := b.MakeAccounts(b.Alice, b.PreviewFile(b.Alice, []byte(ledgertest.CoinHead+
-		`BTC,Achat,"0,002","50 000,00 CHF","100,00 CHF","1,00 CHF","5 janv. 2026, 10:00:00"`+"\n"+
+		`BTC,Achat,"0,002","50 000,00 CHF","100,00 CHF","1,00 CHF","5 janv. 2026, 10:00:00"`+"\n"+rewards+
 		`BTC,Récompense de staking,"0,000000000000000001",,,,"20 janv. 2026, 10:00:00"`+"\n")))
 	// Its bank line is not there: added all the same.
 	b.Commit(b.Alice, b.Choose(b.Alice, imports.RowChoice{Position: first.Rows[0].Position, Choice: imports.Choice{New: true}}))

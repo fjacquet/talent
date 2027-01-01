@@ -17,8 +17,12 @@ import (
 
 // What is left to do in a session of accounts, for what the caller may settle only. Nothing is stored.
 
-// An account that has had a file and no bank line for longer than this is to be imported.
-const staleDays = 31
+// An account whose files brought something in usualMonths of the last twelve whole months, and nothing for longer than
+// staleDays, is to be imported. One that moves now and then is silent without anything missing.
+const (
+	staleDays   = 31
+	usualMonths = 9
+)
 
 // Todo is that reading. The budget lines over are not part of it: the budgets say them.
 type Todo struct {
@@ -38,7 +42,7 @@ type Todo struct {
 	Names int `json:"names"`
 }
 
-// ImportDue is an account whose latest bank line or imported movement, of the day Last, is old.
+// ImportDue is an account that moves most months and whose latest bank line or imported movement, of the day Last, is old.
 type ImportDue struct {
 	Account uuid.UUID  `json:"account_id"`
 	Last    terms.Date `json:"last"`
@@ -51,7 +55,7 @@ type Uncategorised struct {
 	Accounts []uuid.UUID `json:"account_ids"`
 }
 
-// StatementDue is an account whose last whole month, "2026-02", is not validated.
+// StatementDue is an account with operations in its last whole month, "2026-02", that no statement validates.
 type StatementDue struct {
 	Account uuid.UUID `json:"account_id"`
 	Month   string    `json:"month"`
@@ -66,9 +70,11 @@ type LinesDue struct {
 // todoAccount is what the rules read of one account; a day is "" when there is none.
 type todoAccount struct {
 	id uuid.UUID
-	// lastLine is the day of the latest thing that a file brought.
-	lastLine, validated, opened terms.Date
-	open                        int
+	// lastLine is the day of the latest thing that a file brought, moved that of the last operation done before
+	// this month.
+	lastLine, validated, moved terms.Date
+	// months counts those, of the last twelve whole ones, in which a file brought something.
+	months, open int
 	// securities: its bank shows a value, not a balance to check.
 	securities bool
 }
@@ -79,11 +85,11 @@ func accountTasks(today terms.Date, accounts []todoAccount) (imports []ImportDue
 	// The last day of the last whole month.
 	end := base.AddDays(today[:8]+"01", -1)
 	for _, a := range accounts {
-		if a.lastLine != "" && a.lastLine < base.AddDays(today, -staleDays) {
+		if a.months >= usualMonths && a.lastLine < base.AddDays(today, -staleDays) {
 			imports = append(imports, ImportDue{a.id, a.lastLine})
 		}
-		// Nobody has to check: only what was checked before, or is fed by files.
-		if !a.securities && (a.lastLine != "" || a.validated != "") && a.validated < end && a.opened <= end {
+		// Nobody has to check: only what was checked before, or is fed by files, and moved since.
+		if !a.securities && (a.lastLine != "" || a.validated != "") && a.moved > a.validated && a.moved[:7] == end[:7] {
 			statements = append(statements, StatementDue{a.id, string(end[:7])})
 		}
 		if a.open > 0 {
@@ -119,32 +125,34 @@ func (s *Service) Todo(ctx context.Context, who store.Who) (out Todo, err error)
 		// it: an import of one's own, or one that also wrote an operation linked by the import.
 		// shortcut: a file of such movements alone, imported by another member, is not told apart from
 		// an entry by hand; a column on trade would tell, when a migration is at hand.
-		rows, err := tx.Query(ctx, `SELECT a.id, coalesce(greatest(l.last, m.day)::text, ''), coalesce(st.to_on::text, ''),
-			p.opening_date::text, coalesce(l.open, 0), a.type = 'invest'
-			FROM account a
-			JOIN account_access x ON x.space_id = a.space_id AND x.account_id = a.id AND x.user_id = `+base.CurUser+` AND x.level >= $1
-			JOIN account_private p ON p.space_id = a.space_id AND p.account_id = a.id
-			LEFT JOIN account_view v ON v.space_id = a.space_id AND v.account_id = a.id AND v.user_id = `+base.CurUser+`
-			LEFT JOIN (SELECT b.account_id, max(coalesce(b.booked_on, b.operated_on, b.value_on)) AS last,
-				count(*) FILTER (WHERE true`+entries.OpenOnly+`) AS open
-				FROM bank_line b WHERE b.space_id = `+base.CurSpace+` GROUP BY b.account_id) l ON l.account_id = a.id
-			LEFT JOIN (SELECT t.account_id, max(t.day) AS day FROM trade t
+		rows, err := tx.Query(ctx, `WITH fed AS (
+				SELECT account_id, coalesce(booked_on, operated_on, value_on) AS day FROM bank_line WHERE space_id = `+base.CurSpace+`
+				UNION SELECT t.account_id, t.day FROM trade t
 				JOIN change_log c ON c.space_id = t.space_id AND c.object_id = t.id AND c.object = 'trade' AND c.action = 'create'
 				WHERE t.space_id = `+base.CurSpace+` AND NOT t.cancelled AND c.seq IN (
 					SELECT seq FROM import WHERE space_id = `+base.CurSpace+` AND state = 'done'
 					UNION SELECT o.seq FROM change_log o JOIN allocation x ON x.space_id = o.space_id
 						AND x.operation_id = o.object_id AND x.method = 'import'
-					WHERE o.space_id = `+base.CurSpace+` AND o.object = 'operation' AND o.action = 'create')
-				GROUP BY t.account_id) m ON m.account_id = a.id
+					WHERE o.space_id = `+base.CurSpace+` AND o.object = 'operation' AND o.action = 'create'))
+			SELECT a.id, coalesce(f.last::text, ''), coalesce(f.months, 0), coalesce(st.to_on::text, ''),
+			coalesce((SELECT max(o.op_date)::text FROM operation o WHERE o.space_id = a.space_id AND o.account_id = a.id
+				AND o.state = 'posted' AND o.op_date < $2), ''), coalesce(l.open, 0), a.type = 'invest'
+			FROM account a
+			JOIN account_access x ON x.space_id = a.space_id AND x.account_id = a.id AND x.user_id = `+base.CurUser+` AND x.level >= $1
+			LEFT JOIN account_view v ON v.space_id = a.space_id AND v.account_id = a.id AND v.user_id = `+base.CurUser+`
+			LEFT JOIN (SELECT b.account_id, count(*) FILTER (WHERE true`+entries.OpenOnly+`) AS open
+				FROM bank_line b WHERE b.space_id = `+base.CurSpace+` GROUP BY b.account_id) l ON l.account_id = a.id
+			LEFT JOIN (SELECT account_id, max(day) AS last, count(DISTINCT date_trunc('month', day)) FILTER (
+				WHERE day < $2 AND day >= $2::date - interval '12 months') AS months FROM fed GROUP BY account_id) f ON f.account_id = a.id
 			LEFT JOIN (SELECT account_id, max(to_on) AS to_on FROM statement WHERE space_id = `+base.CurSpace+`
 				AND state = 'done' GROUP BY account_id) st ON st.account_id = a.id
 			WHERE a.space_id = `+base.CurSpace+` AND a.closed_at IS NULL
-			ORDER BY coalesce(v.position, 0), a.name, a.id`, terms.LevelEdit)
+			ORDER BY coalesce(v.position, 0), a.name, a.id`, terms.LevelEdit, today[:8]+"01")
 		if err != nil {
 			return err
 		}
 		accounts, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (a todoAccount, err error) {
-			err = row.Scan(&a.id, &a.lastLine, &a.validated, &a.opened, &a.open, &a.securities)
+			err = row.Scan(&a.id, &a.lastLine, &a.months, &a.validated, &a.moved, &a.open, &a.securities)
 			return a, err
 		})
 		if err != nil {

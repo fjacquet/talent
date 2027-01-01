@@ -123,13 +123,13 @@ personnels, deux personnes d'une famille peuvent lire deux chiffres.
 
 La page **À faire** donne, dans l'ordre, ce qu'une séance de comptes a encore à régler :
 
-1. **Importer** : un compte alimenté par des fichiers dont la dernière ligne de banque, ou le dernier mouvement de
-   titres importé, a plus de 31 jours.
+1. **Importer** : un compte alimenté par des fichiers, qui bouge presque tous les mois (au moins 9 des 12 derniers), et dont
+   la dernière ligne de banque, ou le dernier mouvement de titres importé, a plus de 31 jours.
 2. **Classer** : les opérations sans catégorie des douze derniers mois, hors virements, ajustements et
    lignes exclues.
 3. **Trancher** : les [noms](categories.md#ce-que-talent-apprend) que vous classez autrement que la liste de la famille.
-4. **Vérifier** : le dernier mois entier qui n'est pas [contrôlé](controler.md) et les lignes de banque à
-   relier. Un compte jamais contrôlé ni importé n'y est pas.
+4. **Vérifier** : le dernier mois entier, s'il a des opérations faites après votre dernier [contrôle](controler.md), et les
+   lignes de banque à relier. Un compte jamais contrôlé ni importé n'y est pas.
 5. **Confirmer** : les opérations prévues dont le jour est passé ; un virement entre deux de vos comptes
    compte une fois.
 6. **Emprunts** : une échéance passée et pas [enregistrée](emprunts.md#enregistrer-une-echeance).

@@ -4,8 +4,8 @@
 pages **Opérations** et **Comptes** (sous **⋯** sur un téléphone), et sur l'accueil tant qu'il n'y a aucun
 compte. Rien n'est écrit avant que vous n'ayez vu l'aperçu.
 
-La page [À faire](utiliser.md) rappelle d'importer un compte dont la dernière ligne de banque, ou le dernier mouvement de
-titres importé, a plus de 31 jours.
+La page [À faire](utiliser.md) rappelle d'importer un compte qui bouge presque tous les mois et dont la dernière ligne
+de banque, ou le dernier mouvement de titres importé, a plus de 31 jours.
 
 ## Les fichiers
 

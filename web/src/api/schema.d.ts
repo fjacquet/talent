@@ -10856,7 +10856,7 @@ export interface components {
                 /** Format: date */
                 day: string;
             }[];
-            /** @description Accounts that have had a file and neither a bank line nor an imported movement for 31 days */
+            /** @description Accounts that files fed in 9 of the last 12 whole months, and without a bank line or an imported movement for 31 days */
             imports: {
                 /** Format: uuid */
                 account_id: string;
@@ -10870,7 +10870,7 @@ export interface components {
                 from: string;
                 account_ids: string[];
             };
-            /** @description Accounts checked before or fed by files whose last whole month is not validated */
+            /** @description Accounts checked before or fed by files with an operation of the last whole month that no statement validates */
             statements: {
                 /** Format: uuid */
                 account_id: string;
