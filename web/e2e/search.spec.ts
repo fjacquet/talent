@@ -55,6 +55,8 @@ test('search by text and amount, filters that add up, all in the address', async
   await button(page, 'Filtres').click()
   // Nothing is chosen yet: no name of the list may look as if it were.
   await expect(dialog(page).getByRole('textbox', { name: 'Tiers' })).toHaveAttribute('placeholder', '')
+  // Nor is any payee offered before something is typed.
+  await expect(dialog(page).getByRole('group', { name: 'Tiers connus' }).getByRole('button')).toHaveText(['Sans tiers'])
   await dialog(page).getByLabel('Catégorie').selectOption(c['Alimentation'])
   await dialog(page).getByRole('textbox', { name: 'Tiers' }).fill('coo')
   await dialog(page).getByRole('button', { name: 'Coop', exact: true }).click()

@@ -183,11 +183,15 @@ function PayeeChoice({ value, name, onPick }: { value: string; name?: string; on
   const { data } = useQuery({
     queryKey: ['payees', space.id, prefix],
     queryFn: async () => (await api.GET('/spaces/{space}/payees', { params: { path: { space: space.id }, query: { prefix } } })).data!,
+    enabled: !!prefix,
     placeholderData: keepPreviousData,
   })
   const id = useId()
   const chosen = value === 'none' ? t('noPayee') : (name ?? (value ? t('payee') : ''))
-  const offered = [...(prefix ? [] : [{ id: 'none', name: t('noPayee') }]), ...(data?.payees ?? []).slice(0, 5)]
+  // Nothing typed: the most used are often texts of a bank. The one chosen stays, to be taken off.
+  const offered = prefix
+    ? (data?.payees ?? []).slice(0, 5)
+    : [{ id: 'none', name: t('noPayee') }, ...(value && value !== 'none' ? [{ id: value, name: chosen }] : [])]
   return (
     <div className="field payee-choice">
       <label htmlFor={id}>{t('payee')}</label>
@@ -205,7 +209,7 @@ function PayeeChoice({ value, name, onPick }: { value: string; name?: string; on
             }}
           >
             {p.id === value && <Check aria-hidden="true" />}
-            {p.name}
+            <span>{p.name}</span>
           </button>
         ))}
       </div>
