@@ -1229,24 +1229,25 @@ func halvesInBooks(d *importDraft, list []*candidate, claimed map[uuid.UUID]bool
 		for _, c := range found {
 			r.targets = append(r.targets, c.target("transfer"))
 		}
-		r.decision, r.reason = halfFound(r, len(found), reason)
+		r.halfFound(len(found), reason)
 		asked = append(asked, r)
 	}
 	return asked
 }
 
-// halfFound is the decision on a row that found operations may be the other side of, for reason, and why.
-func halfFound(r *importRow, found int, reason string) (decision, why string) {
+// halfFound decides on r, that found operations may be the other side of, for reason.
+func (r *importRow) halfFound(found int, reason string) {
 	switch {
 	case found > 1:
-		return "check", "several_halves"
+		r.decision, r.reason = "check", "several_halves"
 	case reason == "same_amount":
-		return "check", reason
+		r.decision, r.reason = "check", reason
 	// A purchase may have the amount of a transfer that awaits its other side.
 	case r.data.Row.Kind == "" && (r.known != nil || r.rule != nil && r.rule.Category != nil):
-		return "check", "maybe_half"
+		r.decision, r.reason = "check", "maybe_half"
+	default:
+		r.reason = reason
 	}
-	return "new", reason
 }
 
 // atMoment gives the incomplete transfers of the very moment of r between a broker and an account of money,
