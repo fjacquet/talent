@@ -118,12 +118,13 @@ const Figure = ({ label, children }: { label: string; children: ReactNode }) => 
 /** What a table says of one line: its name, what stands under it, and its figures. */
 type Line = { id: string; name: string; under?: string[]; figures: ReactNode[] }
 
-/** The lines of one kind, one a row, on a computer. A column that no line fills is left out. */
-function Lines({ label, heads, lines }: { label: string; heads: string[]; lines: Line[] }) {
+/** The lines of one kind, one a row, on a computer. A column that no line fills is left out.
+    The keyboard reaches it, to scroll what a narrow window cuts. */
+function Lines({ title, label, heads, lines }: { title: string; label: string; heads: string[]; lines: Line[] }) {
   if (!lines.length) return null
   const filled = heads.map((_, i) => lines.some((l) => l.figures[i]))
   return (
-    <div className="positions-table tax-table">
+    <div className="positions-table tax-table" role="region" aria-label={`${title} · ${label}`} tabIndex={0}>
       <table>
         <thead>
           <tr>
@@ -153,8 +154,9 @@ function Blocks({ data, day, language }: { data: Report; day: (d: string) => str
   const numbered = (a: Report['accounts'][number]) => (a.number ? t('taxNumber', { number: a.number }) : '')
   const price = (h: Report['holdings'][number]) => h.value && h.price && h.price_day && `${priceText(h.price, language)} ${h.value.currency}`
 
-  const accountTable = (list: Report['accounts']) => (
+  const accountTable = (title: string, list: Report['accounts']) => (
     <Lines
+      title={title}
       label={t('account')}
       heads={[t('taxBalance'), t('taxInterest'), t('taxSecurities')]}
       lines={list.map((a) => ({
@@ -165,8 +167,9 @@ function Blocks({ data, day, language }: { data: Report; day: (d: string) => str
       }))}
     />
   )
-  const holdingTable = (list: Report['holdings']) => (
+  const holdingTable = (title: string, list: Report['holdings']) => (
     <Lines
+      title={title}
       label={t('taxSecurities')}
       heads={[t('taxQuantity'), t('lastPrice'), t('taxValue'), t('taxDividends'), t('taxHeldBack'), t('taxRewards')]}
       lines={list.map((h) => ({
@@ -192,8 +195,9 @@ function Blocks({ data, day, language }: { data: Report; day: (d: string) => str
       }))}
     />
   )
-  const debtTable = (list: Report['debts']) => (
+  const debtTable = (title: string, list: Report['debts']) => (
     <Lines
+      title={title}
       label={t('account')}
       heads={[t('taxDue'), t('taxPaidInterest')]}
       lines={list.map((d) => ({
@@ -289,9 +293,9 @@ function Blocks({ data, day, language }: { data: Report; day: (d: string) => str
             {c.key === 'other' && <p className="hint">{t('taxOtherNote')}</p>}
             {c.key === 'securities' && <p className="hint">{t('taxPricesNote')}</p>}
             {lines.length > 0 && <ul className="tax-lines">{lines}</ul>}
-            {wide && debtTable(debts)}
-            {wide && accountTable(accounts)}
-            {wide && holdingTable(holdings)}
+            {wide && debtTable(c.code, debts)}
+            {wide && accountTable(c.code, accounts)}
+            {wide && holdingTable(c.code, holdings)}
             {data.totals
               .filter((x) => x.code === c.code)
               .map((x) => (
@@ -306,7 +310,7 @@ function Blocks({ data, day, language }: { data: Report; day: (d: string) => str
       {data.pension.length > 0 && (
         <Card className="tax-block">
           <h2>{t('taxPension')}</h2>
-          {wide ? accountTable(data.pension) : <ul className="tax-lines">{data.pension.map(account)}</ul>}
+          {wide ? accountTable(t('taxPension'), data.pension) : <ul className="tax-lines">{data.pension.map(account)}</ul>}
         </Card>
       )}
     </>

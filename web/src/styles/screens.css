@@ -4738,6 +4738,10 @@ label.position.pick {
 }
 
 /* On a computer, one line an account or a security; no wider than it needs, so that a figure stays near its name. */
+.tax-table {
+  container-type: inline-size;
+}
+
 .positions-table.tax-table table {
   width: auto;
 }
@@ -4754,12 +4758,12 @@ label.position.pick {
 
 @media screen and (min-width: 900px) {
   .positions-table.tax-table tbody th {
-    min-width: clamp(10rem, 22vw, 20rem);
+    min-width: clamp(10rem, 20cqi, 20rem);
     max-width: 30rem;
   }
 
   .tax-table .number {
-    min-width: min(10rem, 11vw);
+    min-width: min(10rem, 9cqi);
   }
 
   .tax-figures :is(.tax-lines, .total) {
