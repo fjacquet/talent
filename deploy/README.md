@@ -222,6 +222,24 @@ migration 26 (`docker compose run --rm talent-migrate`). Remis à `off`, `/mcp` 
 inconnue et les jetons ne servent plus, sans être effacés. Voir
 [le guide](https://fjacquet.github.io/talent/assistant/).
 
+## Démonstration
+
+Éteinte par défaut. `TALENT_DEMO=1` dans `.env`, puis `docker compose up -d --wait`, ajoute une famille
+fictive à côté des vraies : **n'importe qui** y entre sans clé, depuis l'écran de connexion. Il faut la
+migration 39 (`docker compose run --rm talent-migrate`).
+
+Les visiteurs y écrivent ce qu'ils veulent et se voient entre eux. La famille est effacée et refaite au
+démarrage, puis chaque nuit à 3 h UTC. Pour repartir de zéro juste avant de montrer Talent :
+
+```sh
+docker compose restart talent
+```
+
+Un visiteur ne peut ni inviter, ni ajouter une clé, ni créer une famille, ni faire sortir une demande du
+serveur (logos, cotations, IA). Remis à `0`, plus personne n'entre et les visites en cours s'arrêtent ; la
+famille fictive reste dans la base, inaccessible. Voir
+[la décision](https://fjacquet.github.io/talent/adr/ADR-036-demonstration/).
+
 ## Familles supprimées
 
 Un administrateur supprime sa famille depuis l'application : elle devient aussitôt inaccessible.

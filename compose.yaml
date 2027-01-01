@@ -41,7 +41,8 @@ services:
     environment:
       TALENT_ORIGIN: http://localhost:8080
       TALENT_OPERATOR: Local
-      TALENT_DEMO: 1 # a fictitious family that anybody enters without a key; refused outside localhost
+      TALENT_DEMO: 1 # a fictitious family that anybody enters without a key
+      TALENT_QUOTES: "off" # its securities are invented: nothing to ask
       TALENT_MCP: ${TALENT_MCP:-off} # /mcp, read by an AI assistant with a personal token
       TALENT_DATABASE_URL: postgres://talent_app:local@db:5432/talent
       TALENT_AUTH_DATABASE_URL: postgres://talent_auth:local@db:5432/talent

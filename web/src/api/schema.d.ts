@@ -11462,7 +11462,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
-        /** @description `passkey_required`, `reauth_required`, `admin_required`, `forbidden` or `cross_origin` */
+        /** @description `passkey_required`, `reauth_required`, `demo_refused` (a visitor of the demonstration), `admin_required`, `forbidden` or `cross_origin` */
         Forbidden: {
             headers: {
                 [name: string]: unknown;

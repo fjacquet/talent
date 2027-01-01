@@ -34,7 +34,8 @@ Talent ne demande aucun identifiant de banque.
 - **Un administrateur** invite et retire des membres. Ce rôle ne donne accès à aucun compte. **Une exception** : s'il
   essaie de retirer un membre qui est seul titulaire d'un compte ouvert, Talent refuse et le dit. Il apprend donc que ce
   compte existe, même privé, mais ni son nom, ni son solde, ni combien il y en a.
-- **Une autre famille** du même serveur ne voit rien de la vôtre.
+- **Une autre famille** du même serveur ne voit rien de la vôtre. C'est vrai aussi des visiteurs de la démonstration, si
+  la personne qui héberge l'a allumée : ils entrent sans clé dans une famille fictive, effacée et refaite chaque nuit.
 - **La personne qui héberge le serveur peut techniquement tout lire**, comptes privés compris : la base
   et ses sauvegardes sont entre ses mains. Elle peut aussi créer un lien de secours, et qui ouvre ce
   lien entre à votre place. N'utilisez que le serveur de quelqu'un en qui vous avez confiance. Quand un

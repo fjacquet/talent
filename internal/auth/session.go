@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 	"uuid"
@@ -64,6 +65,10 @@ func (s *Service) Authenticate(ctx context.Context, token string) (sess Session,
 		}
 		row, ok := s.sessions.Get(ctx, sessionValue).(stored)
 		if !ok {
+			return ErrNoSession
+		}
+		// Off again, the demonstration keeps nobody in.
+		if !s.Demo && slices.ContainsFunc(demoCast, func(p DemoPerson) bool { return p.ID == row.Session.User }) {
 			return ErrNoSession
 		}
 		sess = row.Session

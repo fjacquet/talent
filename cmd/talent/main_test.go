@@ -60,14 +60,14 @@ func TestCommandsRequireDatabaseURLs(t *testing.T) {
 	}
 }
 
-// The demonstration is fictitious and open to all: nothing of it goes to a service that is paid for.
-func TestDemonstrationAsksNoAIService(t *testing.T) {
-	cfg := config.Config{AIURL: "https://ai.example/v1", AIModel: "m", AIKey: "k"}
+// What keeps the visitors of the demonstration from it is TestVisitor, in internal/httpapi.
+func TestOnlyAKeySetsTheAIService(t *testing.T) {
+	cfg := config.Config{AIURL: "https://ai.example/v1", AIModel: "m"}
+	if suggester(cfg) != nil {
+		t.Error("set without a key")
+	}
+	cfg.AIKey = "k"
 	if suggester(cfg) == nil {
 		t.Error("a key sets the service")
-	}
-	cfg.Demo = true
-	if suggester(cfg) != nil {
-		t.Error("asked from the demonstration")
 	}
 }

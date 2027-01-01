@@ -126,7 +126,8 @@ docker compose exec talent /talent invite-space   # facultatif : lien pour s'ins
 docker compose down                               # arrête ; ajoutez --volumes pour effacer les données
 ```
 
-La famille fictive est le mode démonstration (`TALENT_DEMO: 1`), que Talent refuse ailleurs que sur `http://localhost`. Qui
+La famille fictive est le mode démonstration (`TALENT_DEMO: 1`), qu'un vrai serveur peut aussi offrir
+([deploy/README.md](deploy/README.md#démonstration)). Qui
 s'inscrit avec `invite-space` a sa propre famille, à côté. Les tests de `make check` n'y touchent pas : ils lancent leurs
 propres bases jetables dans Docker. `web/shots.mjs` refait les captures de ce fichier et du guide.
 

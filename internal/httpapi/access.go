@@ -78,8 +78,32 @@ func (a *api) requireUser(next http.HandlerFunc) http.HandlerFunc {
 	})
 }
 
-// requireRecent goes inside requireSession or requireUser.
+// refusesVisitor answers a visitor of the demonstration that this is not for them.
+func (a *api) refusesVisitor(w http.ResponseWriter, r *http.Request) bool {
+	visitor := a.auth.Visitor(session(r).User)
+	if visitor {
+		WriteProblem(w, http.StatusForbidden, "demo_refused", "")
+	}
+	return visitor
+}
+
+// notVisitor is for what reaches beyond the books of the demonstration: another site, a paid service.
+// It goes inside requireSession or requireUser.
+func (a *api) notVisitor(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !a.refusesVisitor(w, r) {
+			next(w, r)
+		}
+	}
+}
+
+// requireRecent goes inside requireSession or requireUser. What it protects is closed to visitors.
 func (a *api) requireRecent(next http.HandlerFunc) http.HandlerFunc {
+	return a.notVisitor(a.requireRecentOrVisitor(next))
+}
+
+// requireRecentOrVisitor is requireRecent for what a visitor may show: it stays within their family.
+func (a *api) requireRecentOrVisitor(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !a.auth.Recent(session(r)) {
 			WriteProblem(w, http.StatusForbidden, "reauth_required", "")
