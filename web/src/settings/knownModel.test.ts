@@ -13,13 +13,14 @@ const doubt = (more: Partial<Doubt> = {}): Doubt => ({
 })
 
 test('past operations go along, unless unticked, once only, or none is left behind', () => {
-  expect(decisions([doubt()], false, new Set())).toEqual([
-    { payee_id: 'p', sense: 'expense', category_id: 'now', known_category_id: 'was', once: false, past: true },
+  expect(decisions([doubt()], 'all', new Set())).toEqual([
+    { payee_id: 'p', sense: 'expense', category_id: 'now', known_category_id: 'was', once: false, back: false, past: true },
   ])
-  expect(decisions([doubt()], false, new Set([doubtKey(doubt())]))[0].past).toBe(false)
-  expect(decisions([doubt()], true, new Set())[0]).toMatchObject({ once: true, past: false })
+  expect(decisions([doubt()], 'all', new Set([doubtKey(doubt())]))[0].past).toBe(false)
+  expect(decisions([doubt()], 'once', new Set())[0]).toMatchObject({ once: true, back: false, past: false })
+  expect(decisions([doubt()], 'back', new Set())[0]).toMatchObject({ once: false, back: true, past: false })
   expect(pastOffered(doubt({ count: 3 }))).toBe(false)
-  expect(decisions([doubt({ count: 3 })], false, new Set())[0].past).toBe(false)
+  expect(decisions([doubt({ count: 3 })], 'all', new Set())[0].past).toBe(false)
 })
 
 test('the ticked names are dropped when the search changes', () => {

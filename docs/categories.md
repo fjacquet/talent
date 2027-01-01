@@ -103,6 +103,8 @@ sous **À trancher**, en haut de **Noms connus**, même si c'est une règle ou u
 - **Changer pour tous** : le nom prend la nouvelle catégorie. La case reclasse aussi les opérations passées restées à l'ancienne, parmi
   celles que vous pouvez modifier. **Défaire** reprend les opérations, pas le nom. Il est refusé si un relevé validé en tient une.
 - **Une seule fois** : rien ne change, et la question n'est plus posée à personne.
+- **Remettre en** (la catégorie connue) : le nom ne change pas. Ses opérations classées comme la dernière reviennent à la catégorie
+  connue, parmi celles que vous pouvez modifier. Celles d'une troisième catégorie ne bougent pas. **Défaire** marche de même.
 
 **Tout ajouter** reprend d'un coup les noms classés dans vos opérations et absents de la liste, y compris par une règle ou un import.
 

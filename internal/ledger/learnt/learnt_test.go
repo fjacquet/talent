@@ -167,6 +167,37 @@ func TestSettleUndone(t *testing.T) {
 	}
 }
 
+// Back leaves the name, and returns to it what is under the chosen category and the caller may edit, no more.
+func TestSettleBack(t *testing.T) {
+	s := newSetup(t)
+	s.spend(s.Private, "2026-01-02", "Shop", &s.Fees)
+	hers := s.spend(s.Private, "2026-01-01", "Shop", &s.Fees)
+	elsewhere := s.spend(s.Joint, "2026-01-01", "Other", &s.Fees)
+	back := s.decide(false, false)
+	back.Back = true
+	changed, err := s.Learnt.Settle(ctx, s.Bruno, []learnt.Decision{back})
+	s.Must(err)
+	if changed != 1 || s.category(s.latest) != s.Food || s.category(hers) != s.Fees || s.category(elsewhere) != s.Fees ||
+		!slices.Equal(s.known(), []uuid.UUID{s.Food}) {
+		t.Fatalf("changed %d, known %v", changed, s.known())
+	}
+	if doubts, _ := s.read(s.Bruno); len(doubts) != 0 {
+		t.Fatalf("%+v", doubts)
+	}
+	preview, err := s.NextUndo(ctx, s.Bruno)
+	s.Must(err)
+	_, err = s.Undo(ctx, s.Bruno, preview.ActionRef)
+	s.Must(err)
+	if s.category(s.latest) != s.Fees {
+		t.Fatal("undo takes the operations back")
+	}
+	back.Once = true
+	_, err = s.Learnt.Settle(ctx, s.Bruno, []learnt.Decision{back})
+	if err == nil {
+		t.Fatal("once and back")
+	}
+}
+
 func TestSettleWithoutPastAndOnce(t *testing.T) {
 	s := newSetup(t)
 	history := func() (n int) {

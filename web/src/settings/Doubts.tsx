@@ -12,7 +12,7 @@ import { ErrorMessage } from '../ui/ErrorMessage'
 import { Pending } from '../ui/Pending'
 import { useToast } from '../ui/Toast'
 import { useAction } from '../ui/useAction'
-import { decisions, doubtKey, pastOffered, type Doubt } from './knownModel'
+import { decisions, doubtKey, pastOffered, type Choice, type Doubt } from './knownModel'
 
 /** The set with `key` in it or not. */
 const toggled = (set: ReadonlySet<string>, key: string, on: boolean) => new Set(on ? [...set, key] : [...set].filter((k) => k !== key))
@@ -33,10 +33,10 @@ export function Doubts({ categories }: { categories: Category[] }) {
   const name = (id: string) => categories.find((c) => c.id === id)?.name ?? '?'
   const params = { path: { space: space.id } }
 
-  const settle = (list: Doubt[], once: boolean) =>
+  const settle = (list: Doubt[], choice: Choice) =>
     run(async () => {
       try {
-        const { data } = await api.POST('/spaces/{space}/learnt-names', { params, body: { decisions: decisions(list, once, unticked) } })
+        const { data } = await api.POST('/spaces/{space}/learnt-names', { params, body: { decisions: decisions(list, choice, unticked) } })
         const { changed } = data!
         toast(changed ? { message: t('filed', { count: changed }), action: { label: t('undo'), run: undo } } : { message: t('doubtSettled', { count: list.length }) })
       } finally {
@@ -62,11 +62,14 @@ export function Doubts({ categories }: { categories: Category[] }) {
           )}
           {chosen.length > 0 && (
             <>
-              <Button isDisabled={busy || chosen.length > most} onPress={() => void settle(chosen, false)}>
+              <Button isDisabled={busy || chosen.length > most} onPress={() => void settle(chosen, 'all')}>
                 {t('doubtsChange', { count: chosen.length })}
               </Button>
-              <Button isDisabled={busy || chosen.length > most} onPress={() => void settle(chosen, true)}>
+              <Button isDisabled={busy || chosen.length > most} onPress={() => void settle(chosen, 'once')}>
                 {t('doubtsOnce', { count: chosen.length })}
+              </Button>
+              <Button isDisabled={busy || chosen.length > most} onPress={() => void settle(chosen, 'back')}>
+                {t('doubtsBack', { count: chosen.length })}
               </Button>
               {chosen.length > most && <p className="hint">{t('doubtsAtMost', { most })}</p>}
             </>
@@ -75,6 +78,7 @@ export function Doubts({ categories }: { categories: Category[] }) {
           <ul className="list">
             {doubts.map((d) => {
               const key = doubtKey(d)
+              const back = t('doubtBack', { to: name(d.known_category_id) })
               const about = `${d.name}, ${t(`known_${d.sense}`)}`
               return (
                 <li key={key}>
@@ -93,11 +97,14 @@ export function Doubts({ categories }: { categories: Category[] }) {
                       {t('doubtPast')}
                     </label>
                   )}
-                  <Button variant="primary" isDisabled={busy} aria-label={`${t('doubtChange')} : ${about}`} onPress={() => void settle([d], false)}>
+                  <Button variant="primary" isDisabled={busy} aria-label={`${t('doubtChange')} : ${about}`} onPress={() => void settle([d], 'all')}>
                     {t('doubtChange')}
                   </Button>
-                  <Button variant="link" isDisabled={busy} aria-label={`${t('doubtOnce')} : ${about}`} onPress={() => void settle([d], true)}>
+                  <Button variant="link" isDisabled={busy} aria-label={`${t('doubtOnce')} : ${about}`} onPress={() => void settle([d], 'once')}>
                     {t('doubtOnce')}
+                  </Button>
+                  <Button variant="link" isDisabled={busy} aria-label={`${back} : ${about}`} onPress={() => void settle([d], 'back')}>
+                    {back}
                   </Button>
                 </li>
               )
