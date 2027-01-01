@@ -9,9 +9,11 @@ import { api } from '../api/client'
 import type { components } from '../api/schema'
 import { useSession } from '../auth/session'
 import { short, type ShortLanguage } from '../i18n'
-import { decimalText, ownText } from '../invest/format'
+import { ownText, priceText } from '../invest/format'
+import { writtenDate } from '../operations/fields'
 import { Card } from '../ui/Card'
 import { Money } from '../ui/Money'
+import { useWide } from '../ui/useWide'
 import { useYear, YearPage } from './YearPage'
 
 type Report = components['schemas']['TaxReport']
@@ -113,13 +115,99 @@ const Figure = ({ label, children }: { label: string; children: ReactNode }) => 
   </div>
 )
 
+/** What a table says of one line: its name, what stands under it, and its figures. */
+type Line = { id: string; name: string; under?: string[]; figures: ReactNode[] }
+
+/** The lines of one kind, one a row, on a computer. A column that no line fills is left out. */
+function Lines({ label, heads, lines }: { label: string; heads: string[]; lines: Line[] }) {
+  if (!lines.length) return null
+  const filled = heads.map((_, i) => lines.some((l) => l.figures[i]))
+  return (
+    <div className="positions-table tax-table">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">{label}</th>
+            {heads.map((head, i) => filled[i] && <th key={head} scope="col" className="number">{head}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {lines.map((l) => (
+            <tr key={l.id}>
+              <th scope="row">
+                {l.name}
+                {l.under?.filter(Boolean).map((text) => <span key={text} className="hint">{text}</span>)}
+              </th>
+              {heads.map((head, i) => filled[i] && <td key={head} className="number">{l.figures[i]}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 function Blocks({ data, day, language }: { data: Report; day: (d: string) => string; language: ShortLanguage }) {
   const { t } = useTranslation()
+  const wide = useWide()
+  const numbered = (a: Report['accounts'][number]) => (a.number ? t('taxNumber', { number: a.number }) : '')
+  const price = (h: Report['holdings'][number]) => h.value && h.price && h.price_day && `${priceText(h.price, language)} ${h.value.currency}`
+
+  const accountTable = (list: Report['accounts']) => (
+    <Lines
+      label={t('account')}
+      heads={[t('taxBalance'), t('taxInterest'), t('taxSecurities')]}
+      lines={list.map((a) => ({
+        id: a.id,
+        name: a.name,
+        under: [numbered(a), a.closed ? t('taxClosedBalance') : ''],
+        figures: [a.balance && money(a.balance), a.interest && money(a.interest), a.values?.map((v) => <div key={v.currency}>{money(v)}</div>)],
+      }))}
+    />
+  )
+  const holdingTable = (list: Report['holdings']) => (
+    <Lines
+      label={t('taxSecurities')}
+      heads={[t('taxQuantity'), t('lastPrice'), t('taxValue'), t('taxDividends'), t('taxHeldBack'), t('taxRewards')]}
+      lines={list.map((h) => ({
+        id: h.id,
+        name: h.name,
+        under: [
+          [h.isin, h.account_name].filter(Boolean).join(' · '),
+          h.moves.map((m) => `${t(`taxMove_${m.kind}`, { date: writtenDate(m.day) })} : ${ownText(m.quantity, language)}`).join(' · '),
+        ],
+        figures: [
+          ownText(h.quantity, language),
+          price(h) && (
+            <>
+              {price(h)}
+              <span className="hint">{writtenDate(h.price_day!)}</span>
+            </>
+          ),
+          h.value ? money(h.value) : t('taxUnknown'),
+          money(h.dividends),
+          money(h.withheld_tax),
+          h.rewards && money(h.rewards),
+        ],
+      }))}
+    />
+  )
+  const debtTable = (list: Report['debts']) => (
+    <Lines
+      label={t('account')}
+      heads={[t('taxDue'), t('taxPaidInterest')]}
+      lines={list.map((d) => ({
+        id: d.id,
+        name: d.name,
+        figures: [money(d.due), d.loan && (d.interest ? money(d.interest) : t('taxUnknown'))],
+      }))}
+    />
+  )
 
   const account = (a: Report['accounts'][number]) => (
     <li key={a.id}>
       <h3>{a.name}</h3>
-      {a.number && <p className="hint">{t('taxNumber', { number: a.number })}</p>}
+      {a.number && <p className="hint">{numbered(a)}</p>}
       <dl>
         {a.balance && <Figure label={t(a.closed ? 'taxClosedBalance' : 'taxBalance')}>{money(a.balance)}</Figure>}
         {a.interest && <Figure label={t('taxInterest')}>{money(a.interest)}</Figure>}
@@ -137,11 +225,7 @@ function Blocks({ data, day, language }: { data: Report; day: (d: string) => str
       <p className="hint">{[h.isin, h.account_name].filter(Boolean).join(' · ')}</p>
       <dl>
         <Figure label={t('taxQuantity')}>{ownText(h.quantity, language)}</Figure>
-        {h.value && h.price && h.price_day && (
-          <Figure label={t('taxPrice', { date: day(h.price_day) })}>
-            {`${decimalText(h.price, language, 2)} ${h.value.currency}`}
-          </Figure>
-        )}
+        {price(h) && <Figure label={t('taxPrice', { date: day(h.price_day!) })}>{price(h)}</Figure>}
         <Figure label={t('taxValue')}>{h.value ? money(h.value) : t('taxUnknown')}</Figure>
         <Figure label={t('taxDividends')}>{money(h.dividends)}</Figure>
         <Figure label={t('taxHeldBack')}>{money(h.withheld_tax)}</Figure>
@@ -158,6 +242,9 @@ function Blocks({ data, day, language }: { data: Report; day: (d: string) => str
   return (
     <>
       {data.codes.map((c) => {
+        const debts = c.key === 'debts' ? data.debts : []
+        const accounts = data.accounts.filter((a) => a.code === c.code)
+        const holdings = data.holdings.filter((h) => h.code === c.code)
         const lines: ReactNode[] = [
           ...data.deductions
             .filter((d) => d.code === c.code)
@@ -176,7 +263,7 @@ function Blocks({ data, day, language }: { data: Report; day: (d: string) => str
               </dl>
             </li>
           )),
-          ...(c.key === 'debts' ? data.debts : []).map((d) => (
+          ...(wide ? [] : debts).map((d) => (
             <li key={d.id}>
               <h3>{d.name}</h3>
               <dl>
@@ -185,12 +272,12 @@ function Blocks({ data, day, language }: { data: Report; day: (d: string) => str
               </dl>
             </li>
           )),
-          ...data.accounts.filter((a) => a.code === c.code).map(account),
-          ...data.holdings.filter((h) => h.code === c.code).map(holding),
+          ...(wide ? [] : accounts).map(account),
+          ...(wide ? [] : holdings).map(holding),
         ]
-        if (!lines.length) return null
+        if (!lines.length && !debts.length && !accounts.length && !holdings.length) return null
         return (
-          <Card key={c.code} className="tax-block">
+          <Card key={c.code} className="tax-block tax-figures">
             <h2>{`${c.code} · ${c[language]}`}</h2>
             {/* The form of the canton only exists in French. */}
             {language !== 'fr' && (
@@ -201,7 +288,10 @@ function Blocks({ data, day, language }: { data: Report; day: (d: string) => str
             {c.key === 'donation' && <p className="hint">{t('taxGiftsNote')}</p>}
             {c.key === 'other' && <p className="hint">{t('taxOtherNote')}</p>}
             {c.key === 'securities' && <p className="hint">{t('taxPricesNote')}</p>}
-            <ul className="tax-lines">{lines}</ul>
+            {lines.length > 0 && <ul className="tax-lines">{lines}</ul>}
+            {wide && debtTable(debts)}
+            {wide && accountTable(accounts)}
+            {wide && holdingTable(holdings)}
             {data.totals
               .filter((x) => x.code === c.code)
               .map((x) => (
@@ -216,7 +306,7 @@ function Blocks({ data, day, language }: { data: Report; day: (d: string) => str
       {data.pension.length > 0 && (
         <Card className="tax-block">
           <h2>{t('taxPension')}</h2>
-          <ul className="tax-lines">{data.pension.map(account)}</ul>
+          {wide ? accountTable(data.pension) : <ul className="tax-lines">{data.pension.map(account)}</ul>}
         </Card>
       )}
     </>
