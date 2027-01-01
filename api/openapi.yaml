@@ -5829,10 +5829,11 @@ components:
     TaxMissing:
       type: object
       additionalProperties: false
-      required: [late, uncategorized, unpriced, old_prices, splits, balance_only, interest_unknown, out_of_range]
+      required: [late, uncategorized, untied, unpriced, old_prices, splits, balance_only, interest_unknown, out_of_range]
       properties:
         late: { type: array, items: { $ref: "#/components/schemas/TaxNamed" } }
         uncategorized: { type: integer }
+        untied: { type: integer, description: Transfers that the caller may tie and that touch the year }
         unpriced: { type: array, items: { $ref: "#/components/schemas/TaxNamed" } }
         old_prices: { type: array, items: { $ref: "#/components/schemas/TaxNamed" } }
         splits: { type: array, items: { $ref: "#/components/schemas/TaxNamed" } }

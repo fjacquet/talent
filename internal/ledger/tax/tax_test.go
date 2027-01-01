@@ -46,6 +46,9 @@ func taxLines(r taxfile.TaxReport) (out []string) {
 	named("split", r.Missing.Splits)
 	named("balance only", r.Missing.BalanceOnly)
 	named("interest of", r.Missing.InterestUnknown)
+	if n := r.Missing.Untied; n > 0 {
+		add("missing link", strconv.Itoa(n))
+	}
 	for _, a := range r.Accounts {
 		line := []string{a.Code, a.Name, figure(a.Balance)}
 		if a.Number != "" {
@@ -373,5 +376,26 @@ func TestTaxSplitAcrossTheYear(t *testing.T) {
 				t.Fatalf("%+v, missing %+v", got.Holdings, got.Missing)
 			}
 		})
+	}
+}
+
+// The two sides of a transfer filed as an expense and an income are said to who may tie them, in their year.
+func TestTaxSaysTransfersToTie(t *testing.T) {
+	b := ledgertest.New(t).At("2027-02-10T10:00:00Z")
+	savings, err := b.Accounts.CreateAccount(ctx, b.Alice, accounts.AccountInput{Name: "Pillar", Type: "savings", Currency: "CHF", Pension: "3a",
+		OpeningBalance: ledgertest.Amount("CHF", "0.00"), OpeningDate: "2026-01-01"})
+	b.Must(err)
+	for account, amount := range map[uuid.UUID]string{b.Private: "-200.00", savings.ID: "200.00"} {
+		in := b.Spend(account, amount)
+		in.OperatedOn = ledgertest.Date("2026-03-01")
+		b.Create(b.Alice, in)
+	}
+	for _, c := range []struct {
+		who        store.Who
+		year, want int
+	}{{b.Alice, 2026, 1}, {b.Alice, 2027, 0}, {b.Bruno, 2026, 0}} {
+		if got := tax(b, c.who, c.year).Missing.Untied; got != c.want {
+			t.Errorf("%d: %d transfers to tie, want %d", c.year, got, c.want)
+		}
 	}
 }

@@ -11206,6 +11206,8 @@ export interface components {
         TaxMissing: {
             late: components["schemas"]["TaxNamed"][];
             uncategorized: number;
+            /** @description Transfers that the caller may tie and that touch the year */
+            untied: number;
             unpriced: components["schemas"]["TaxNamed"][];
             old_prices: components["schemas"]["TaxNamed"][];
             splits: components["schemas"]["TaxNamed"][];

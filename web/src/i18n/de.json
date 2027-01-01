@@ -773,6 +773,8 @@
   "taxLate": "{{name}}: in Talent erst seit {{date}}",
   "taxUncategorized_one": "{{count}} Buchung ohne Kategorie",
   "taxUncategorized_other": "{{count}} Buchungen ohne Kategorie",
+  "taxUntied_one": "{{count}} Übertrag zu verknüpfen",
+  "taxUntied_other": "{{count}} Überträge zu verknüpfen",
   "taxUnpriced": "{{name}}: kein Kurs",
   "taxOldPrice": "{{name}}: alter Kurs vom {{date}}",
   "taxSplit": "{{name}}: Aktiensplit angekündigt und nicht erfasst",

@@ -75,8 +75,10 @@ type TaxMissing struct {
 	// Late accounts start in Talent after January 1st.
 	Late          []TaxNamed `json:"late"`
 	Uncategorized int        `json:"uncategorized"`
-	Unpriced      []TaxNamed `json:"unpriced"`
-	OldPrices     []TaxNamed `json:"old_prices"`
+	// Untied transfers, as the caller may tie them: a payment into the 3a or the money of a trade may be among them.
+	Untied    int        `json:"untied"`
+	Unpriced  []TaxNamed `json:"unpriced"`
+	OldPrices []TaxNamed `json:"old_prices"`
 	// Splits announced and not entered: the value may be wrong.
 	Splits      []TaxNamed `json:"splits"`
 	BalanceOnly []TaxNamed `json:"balance_only"`
@@ -357,6 +359,11 @@ func (s *Service) Tax(ctx context.Context, who store.Who, year int) (out TaxRepo
 		if out.Missing.Uncategorized, err = taxUncategorized(ctx, tx, ids, start, upTo); err != nil {
 			return err
 		}
+		proposals, err := s.reconcile.ProposalsTx(ctx, tx)
+		if err != nil {
+			return err
+		}
+		out.Missing.Untied = untied(proposals, start, upTo)
 		wealth := wealthOf(open, marked, interest, balances, values, loans, out.Holdings, upTo)
 		out.Accounts, out.Debts, out.Totals, out.Pension = wealth.accounts, wealth.debts, wealth.totals, wealth.pension
 		out.Missing = out.Missing.plus(wealth.lacks)

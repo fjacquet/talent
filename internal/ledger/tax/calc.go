@@ -10,6 +10,7 @@ import (
 
 	"github.com/fjacquet/talent/internal/ledger/claims"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
+	"github.com/fjacquet/talent/internal/ledger/reconcile"
 	"github.com/fjacquet/talent/internal/ledger/securities"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
@@ -53,6 +54,7 @@ func taxYears(accounts []taxAccountRow, skip bool, today time.Time, year int) ([
 func (m TaxMissing) plus(more TaxMissing) TaxMissing {
 	m.Late = append(slices.Clip(m.Late), more.Late...)
 	m.Uncategorized += more.Uncategorized
+	m.Untied += more.Untied
 	m.Unpriced = append(slices.Clip(m.Unpriced), more.Unpriced...)
 	m.OldPrices = append(slices.Clip(m.OldPrices), more.OldPrices...)
 	m.Splits = append(slices.Clip(m.Splits), more.Splits...)
@@ -60,6 +62,18 @@ func (m TaxMissing) plus(more TaxMissing) TaxMissing {
 	m.InterestUnknown = append(slices.Clip(m.InterestUnknown), more.InterestUnknown...)
 	m.OutOfRange = append(slices.Clip(m.OutOfRange), more.OutOfRange...)
 	return m
+}
+
+// untied counts the transfers to tie that touch the year from start to upTo: those with a side in it, and the
+// trades up to its end, whose money left twice and is still missing from the balance.
+func untied(list []reconcile.Proposal, start, upTo terms.Date) (n int) {
+	during := func(x reconcile.Shown) bool { return x.Date >= start && x.Date <= upTo }
+	for _, p := range list {
+		if p.Kind == "trade" && p.Left.Date <= upTo || during(p.Left) || slices.ContainsFunc(p.Right, during) {
+			n++
+		}
+	}
+	return n
 }
 
 // taxScope sorts the accounts for the year from start: ids are all that the caller reads, open those
