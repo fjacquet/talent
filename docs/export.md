@@ -40,7 +40,7 @@ est absent.
 | `bank_lines[]` | Lignes de banque des comptes que vous lisez : `id`, `account_id`, `import_id` (seulement pour vos imports), `amount`, `operated_on`, `booked_on`, `value_on`, `at` (heure du fichier, sans fuseau), `text`, `payee`, `original`, `printed_rate`, `balance`, `fingerprint` (évite d'importer deux fois), `source` (le genre de fichier). |
 | `history_entries[]` | Les opérations reprises d'une autre application, sur les comptes que vous lisez : `operation_id`, `account_id`, `import_id` (seulement pour vos imports), `fingerprint` (évite de reprendre deux fois). |
 | `budgets[]` | Budgets que vous voyez : `id`, `owner_id`, `name`, `currency`, `account_ids`, `shared_with` (pour vos budgets), `lines[]` (`id`, `category_id` absent pour les autres catégories, `side` (`spent`, `received`), `every`, `unit` (`week`, `month`, `year`), `starts_on`, `ends_on`, `carry`, `amounts[]` : `from_on`, `amount`). Ce qui est dépensé n'y est pas : il se calcule. |
-| `goals[]` | Vos objectifs d'épargne : `id`, `name`, `account_id`, `target`, `due_on`, `set_aside` (mis de côté pour cet objectif, absent sans montant). Une provision ajoute `every_months`, `due_anchor` (la date choisie) et `set_on` (dernier effort mis de côté). |
+| `goals[]` | Vos objectifs d'épargne : `id`, `name`, `account_id`, `target`, `due_on`, `set_aside` (mis de côté pour cet objectif, absent sans montant), `raised` et `raised_on` (mis de côté dans le mois de cette date). Une provision ajoute `every_months`, `due_anchor` (la date choisie) et `set_on` (dernier effort mis de côté). |
 | `loans[]` | Les emprunts des comptes que vous lisez : `account_id`, `kind` (`fixed` ou `interest`), `every_months`, `first_on`, `instalments`, `insurance`, `rates` (`from_on`, `rate`, `repayment`), `interest_category_id`, `insurance_category_id`, `paying_account_id` (si vous voyez ce compte) et `records` (`day`, `arrival_id`, `expense_id` : les opérations qui ont enregistré une échéance). |
 | `claims[]` | Les dépenses à vous faire rembourser, des comptes que vous lisez : `operation_id`, `account_id`, `amount`, `from_payee_id` (qui rembourse, si vous voyez ce tiers), `closed_at` (plus rien n'est attendu) et `parts` (`refund_id`, `account_id`, `amount` : les entrées d'argent reliées, des comptes que vous lisez). |
 | `saved_reports[]` | Vos rapports enregistrés : `id`, `name`, `period` (`month`, `quarter`, `year`, `free`), `back` (période relative : 0 celle en cours, 1 la précédente) ou `from` et `to` (dates fixes), `side`, `by`, `compare`, `account_ids` (absent : tous les comptes). |
@@ -50,7 +50,7 @@ est absent.
 | `ignored_regulars[]` | Les paiements réguliers que vous ne voulez plus voir proposés : `account_id`, `payee_id`. |
 | `history[]` | L'historique que vous voyez, du plus ancien au plus récent. Voir ci-dessous. |
 
-**Compte** : `id`, `name`, `type` (`current`, `savings`, `cash`, `card`, `asset`, `invest`), `currency`,
+**Compte** : `id`, `name`, `type` (`current`, `savings`, `cash`, `card`, `asset`, `invest`, `loan`), `currency`,
 `closed`, `pension` (`2` ou `3a`, sur un compte de prévoyance), `closed_at` (à partir du droit `read`), `level` (votre droit : `balance`, `read`, `edit`, `holder`), `balance` (calculé), `iban`,
 `note`, `opening_balance`, `opening_date`, `group`, `position`, `hidden`, `in_total`, `minimum` (votre
 rangement), `logo`, `rights[]` (`user_id`, `level` ; les vôtres, et tous ceux des comptes dont vous
@@ -122,6 +122,7 @@ Ce qui change :
 - la personne devient titulaire de chacun de ces comptes ;
 - les liens avec les lignes de banque sont datés du jour de la reprise ;
 - un import repris ne peut plus être annulé ;
+- les paires de « Virements à relier » et les alias que l'on avait refusés peuvent être proposés de nouveau ;
 - une fusion de catégories ou de tiers faite avant ne peut plus être défaite : « Défaire » passe à
   l'action précédente ; une action qui portait une catégorie disparue dans la fusion n'est plus
   proposée ;

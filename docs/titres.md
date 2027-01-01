@@ -169,7 +169,7 @@ plus une fois par jour et par position, et seulement pour les titres détenus (l
 jour. Un titre ajouté par son symbole a déjà sa cotation.
 
 Pour un titre détenu qui a un ISIN mais pas de cotation (importé d'un relevé, par exemple), Talent la
-choisit **de lui-même**. Quand une personne qui a le droit « Édition » ouvre les positions, il envoie
+choisit **de lui-même**. Quand une personne qui a le droit « Édition » ouvre l'accueil ou les positions, il envoie
 l'ISIN à Yahoo Finance, au plus une fois par jour et par position (et de nouveau après un redémarrage).
 Yahoo Finance ne connaît pas tous les ISIN, même de titres qu'il cote : dans ce cas, Talent demande les
 symboles de cet ISIN à l'annuaire public **OpenFIGI**, puis leur cours à Yahoo Finance. Un titre que Yahoo

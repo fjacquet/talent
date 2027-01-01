@@ -38,7 +38,7 @@ inscription publique.
 
 ## Exigences et état
 
-« Fait » veut dire présent dans le code et à l'écran. Le logiciel est en version 0.9.
+« Fait » veut dire présent dans le code et à l'écran. État à la version 0.28.
 
 | Étape | Exigence | État |
 | --- | --- | --- |
@@ -52,6 +52,7 @@ inscription publique.
 | | Catégories, noms connus, import et export de ces listes | Fait |
 | | Contrôle avec la banque et verrouillage | Fait |
 | | Relier ou détacher à la main des lignes de banque, fusionner des tiers | Fait |
+| | Relier après coup deux opérations en un virement ([guide](importer.md#relier-les-virements), [décision](adr/ADR-033-reconciliateur.md)) | Fait |
 | Historique | Rapports de dépenses, de revenus et de patrimoine ; recherche | Fait |
 | | Export de toutes les données, relu par l'exploitant | Fait |
 | | Courbes des soldes, du patrimoine, des cours, des catégories, des budgets, des objectifs et de la prévision, dont chaque point se lit | Fait |
@@ -73,8 +74,10 @@ inscription publique.
 | Budgets | Budgets par catégorie et période, report, partage, objectifs d'épargne | Fait |
 | | Provisions pour les factures qui reviennent : mise de côté par mois, payée, annulée, propositions | Fait |
 | Accueil | Situation et son évolution, budget avec le prévu, titres réunis, plus détaillé sur ordinateur ([guide](utiliser.md#laccueil)) | Fait |
+| | « Ma situation » dans une seule monnaie, au choix ([décision](adr/ADR-034-une-seule-monnaie.md)) | Fait |
 | Saisie | Factures QR suisses lues sur l'appareil, en photo, image ou PDF ([guide](utiliser.md#depuis-une-facture-qr), [décision](adr/ADR-018-factures-qr.md)) | Fait |
 | | Plusieurs opérations changées d'un coup, catégorie ou projet ([guide](utiliser.md#changer-plusieurs-operations)) | Fait |
+| | Noms appris des classements, écarts à trancher ([guide](categories.md#ce-que-talent-apprend), [décision](adr/ADR-035-noms-appris.md)) | Fait |
 | | Alias au-dessus des tiers ([guide](categories.md#les-alias), [décision](adr/ADR-030-alias.md)) | Fait |
 | Pilotage | Projets hors du budget du mois ([guide](projets.md), [décision](adr/ADR-029-projets.md)) | Fait |
 | | Part déjà engagée du budget, durée sans paie, dépenses qui montent | Fait |
@@ -90,7 +93,7 @@ inscription publique.
 | Emprunts | Comptes de prêt : mensualité fixe ou hypothèque, taux datés, tableau des échéances, échéance enregistrée en un geste ([guide](emprunts.md)) | Fait |
 | | Pénalités, taux variable suivi seul, prêt donné à quelqu'un | Pas fait |
 | Plus tard | Dépenses communes, autres formats | Pas fait |
-| | Étiquettes, modification de plusieurs opérations à la fois | Pas fait |
+| | Étiquettes | Pas fait |
 | | Cinq dernières opérations d'un tiers | Pas fait |
 
 L'interface, et ce que le serveur écrit, sont en français, anglais, allemand et italien, avec thèmes clair et sombre, couleur au choix de

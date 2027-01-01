@@ -17,8 +17,8 @@ parti et le montant arrivé. Un taux absent reste absent : il ne vaut jamais 1.
 ## Conséquences
 
 - Bien : 48 EUR restent 48 EUR ; un solde se recalcule toujours à partir des opérations.
-- Moins bien : pas de total unique toutes devises confondues. Aucun taux de référence n'est chargé
-  aujourd'hui.
+- Moins bien : pas de total unique toutes devises confondues. Une exception, pour qui la
+  choisit : [Ma situation dans une seule monnaie](ADR-034-une-seule-monnaie.md).
 - Les soldes se recalculent à chaque lecture.
 
 ## Alternatives écartées

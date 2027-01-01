@@ -6,7 +6,8 @@ peut le lire et ce qui en sort.
 ## Ce que Talent garde
 
 - Votre prénom, ou le nom que vous avez donné. Aucune adresse e-mail, aucun numéro de téléphone,
-  aucun mot de passe. La couleur que vous avez choisie pour l’application.
+  aucun mot de passe. La couleur que vous avez choisie pour l’application, et la monnaie de
+  « Ma situation ».
 - La partie publique de vos clés d'accès, et vos codes de secours sous une forme qui ne permet pas de
   les relire.
 - Pour chaque appareil connecté : le navigateur, le système et les dates. Une connexion s'arrête après
@@ -50,7 +51,8 @@ serveur, seulement l'opération que vous enregistrez.
   commerçants, et des adresses devinées à partir de leur nom (`nom.ch`, `nom.com`, `nom.fr`).
 
 Le site visité, et le service de noms (DNS) du serveur, apprennent quel site ce serveur demande, donc
-parfois le nom d'un commerçant. La demande ne porte que sur ce site : aucun montant, aucun compte, aucun
+parfois le nom d'un commerçant. La demande va à ce site, et aux adresses vers lesquelles il
+renvoie pour son icône : aucun montant, aucun compte, aucun
 identifiant.
 
 **Pour les catégories proposées**, et seulement si la personne qui héberge a réglé un service d'IA,
@@ -86,12 +88,12 @@ après un redémarrage. Seuls partent le symbole de l'indice (trois symboles fix
 
 Pour un titre détenu sans cotation, **son ISIN, ou son symbole s'il n'a pas d'ISIN, part sans qu'on appuie sur un
 bouton**, pour [choisir sa cotation](titres.md#les-cours-automatiques) : quand une personne qui a le droit
-« Édition » sur le compte ouvre les positions, au plus une fois par jour et par position (et de nouveau
+« Édition » sur le compte ouvre l'accueil ou les positions, au plus une fois par jour et par position (et de nouveau
 après un redémarrage), avec la date d'un prix connu. **Pas de cours pour ce titre** l'arrête. Pour un titre
 en francs sans réponse en francs, le serveur demande aussi le même code à la bourse suisse (suivi de `.SW`),
 de lui-même comme dans « Choisir la cotation ».
 
-Pour la crypto, rien ne part avant qu'une personne cherche une cotation : en ajoutant un
+Pour une crypto sans ISIN, rien ne part avant qu'une personne cherche une cotation : en ajoutant un
 titre à un compte, ou sur la page d'un titre. Partent alors le texte cherché (un symbole ou un ISIN, celui du titre
 sur sa page) et, à l'ajout, **la date donnée avec le symbole** de la cotation choisie, pour son cours de
 ce jour-là. Ensuite, à l'ouverture de Talent et au plus une fois par jour pour chaque position détenue :
@@ -117,7 +119,7 @@ service d'IA que vous utilisez. Le serveur n'envoie rien de lui-même. Voir [Ass
 **Les sauvegardes** partent chiffrées vers un autre espace de stockage, choisi par la personne qui
 héberge.
 
-Talent ne va chercher aucun taux de change, et n'envoie rien à l'auteur du projet : ni statistiques, ni
+Hors ce fichier de la Banque centrale européenne, Talent ne va chercher aucun taux de change. Il n'envoie rien à l'auteur du projet : ni statistiques, ni
 rapports d'erreur, ni données des autres installations. L'interface ne charge rien d'un autre site. Le
 guide que vous lisez est publié sur GitHub Pages : l'ouvrir, c'est visiter un site de GitHub.
 

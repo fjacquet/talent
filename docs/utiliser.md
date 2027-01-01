@@ -8,7 +8,7 @@ façon et dans le même ordre.
 | Espace | Écrans |
 | --- | --- |
 | **Au quotidien** | Opérations, Remboursements attendus, Tiers |
-| **Banque** | Importer, [Contrôler](controler.md), Lignes à relier, Noms connus |
+| **Banque** | Importer, [Contrôler](controler.md), Lignes à relier, [Virements à relier](importer.md#relier-les-virements), Noms connus |
 | **Budget** | Budgets, Objectifs, [Projets](projets.md), [Échéances](echeances.md), Paiements réguliers, Prévision |
 | **Placements** | Ma bourse, Prévoyance |
 | **Bilans** | Dépenses et revenus, Patrimoine net, Bilan annuel, Dossier impôts |
@@ -128,13 +128,14 @@ La page **À faire** donne, dans l'ordre, ce qu'une séance de comptes a encore 
 2. **Classer** : les opérations sans catégorie des douze derniers mois, hors virements, ajustements et
    lignes exclues.
 3. **Trancher** : les [noms](categories.md#ce-que-talent-apprend) que vous classez autrement que la liste de la famille.
-4. **Vérifier** : le dernier mois entier, s'il a des opérations faites après votre dernier [contrôle](controler.md), et les
+4. **Virements à relier** : les [virements](importer.md#relier-les-virements) dont les deux côtés sont là sans être reliés.
+5. **Vérifier** : le dernier mois entier, s'il a des opérations faites après votre dernier [contrôle](controler.md), et les
    lignes de banque à relier. Un compte jamais contrôlé ni importé n'y est pas.
-5. **Confirmer** : les opérations prévues dont le jour est passé ; un virement entre deux de vos comptes
+6. **Confirmer** : les opérations prévues dont le jour est passé ; un virement entre deux de vos comptes
    compte une fois.
-6. **Emprunts** : une échéance passée et pas [enregistrée](emprunts.md#enregistrer-une-echeance).
-7. **Remboursements** : les [sommes attendues](#se-faire-rembourser) depuis plus de 60 jours.
-8. **Budget** : les lignes de vos budgets qui dépassent, prévu compris.
+7. **Emprunts** : une échéance passée et pas [enregistrée](emprunts.md#enregistrer-une-echeance).
+8. **Remboursements** : les [sommes attendues](#se-faire-rembourser) depuis plus de 60 jours.
+9. **Budget** : les lignes de vos budgets qui dépassent, prévu compris.
 
 Le bouton ouvre l'écran qui règle la chose, le nom du compte sa page ; revenez en arrière pour voir ce qui
 reste. Une étape sans rien n'apparaît pas, et quand tout est fait la page dit **Vous êtes à jour**. Vous n'y
