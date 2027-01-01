@@ -241,7 +241,7 @@ test('what is filed by hand reaches the known names, is settled, and changes man
   await expect(known('Kiosque Exemple', 'Courses')).toBeVisible()
 
   // Filed otherwise since: to settle, and said so in « À faire ».
-  await filed('Boulanger', 'Loisirs', day())
+  await filed('Boulanger', 'Loisirs', day(-1))
   await filed('Kiosque Exemple', 'Santé', day())
   await page.goto('/todo')
   await expect(page.getByText('2 noms à trancher')).toBeVisible()
@@ -257,6 +257,14 @@ test('what is filed by hand reaches the known names, is settled, and changes man
   await button(page, 'Une seule fois pour le nom coché').click()
   await expect(page.getByRole('heading', { name: 'À trancher' })).toHaveCount(0)
   await expect(known('Kiosque Exemple', 'Courses')).toBeVisible()
+
+  // A mistake: the operation goes back to what the name says.
+  await filed('Boulanger', 'Cadeaux', day())
+  await page.reload()
+  await button(page, 'Remettre en Loisirs : Boulanger, Dépense').click()
+  await expect(page.getByText('1 opération changée.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'À trancher' })).toHaveCount(0)
+  expect(await under('Loisirs')).toBe(3)
 
   // Many at once, by the keyboard too.
   await button(page, 'Sélectionner').click()

@@ -23,15 +23,19 @@ export const doubtKey = (d: Doubt) => `${d.payee_id} ${d.sense}`
 /** Past operations are only worth a question while some are not in the chosen category. */
 export const pastOffered = (d: Doubt) => d.count < d.total
 
+/** The name changes for all, or stays: with this one exception, or with its operations put back. */
+export type Choice = 'all' | 'once' | 'back'
+
 /** One decision for each doubt; the past goes along unless its box was unticked. */
-export const decisions = (doubts: Doubt[], once: boolean, unticked: ReadonlySet<string>) =>
+export const decisions = (doubts: Doubt[], choice: Choice, unticked: ReadonlySet<string>) =>
   doubts.map((d) => ({
     payee_id: d.payee_id,
     sense: d.sense,
     category_id: d.chosen_category_id,
     known_category_id: d.known_category_id,
-    once,
-    past: !once && pastOffered(d) && !unticked.has(doubtKey(d)),
+    once: choice === 'once',
+    back: choice === 'back',
+    past: choice === 'all' && pastOffered(d) && !unticked.has(doubtKey(d)),
   }))
 
 /** How many operations are filed otherwise than by the known names. */

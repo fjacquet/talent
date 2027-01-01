@@ -5227,7 +5227,7 @@ export interface paths {
             };
         };
         put?: never;
-        /** Settle payees, all or none. With once the known name stays, and the pair is not proposed again; else the name takes the category, and with past so do the operations done that are still in the one it had and that the person may edit: one action, undone as one, the names apart. A name that no longer says known_category_id, or is not there, refuses the whole with version_conflict */
+        /** Settle payees, all or none. With once the known name stays, and the pair is not proposed again; with back, never together with once, it stays and the operations done that are under category_id and that the person may edit return to what it says; else the name takes the category, and with past so do the operations done that are still in the one it had and that the person may edit: one action, undone as one, the names apart. A name that no longer says known_category_id, or is not there, refuses the whole with version_conflict */
         post: {
             parameters: {
                 query?: never;
@@ -5253,6 +5253,7 @@ export interface paths {
                              */
                             known_category_id: string;
                             once?: boolean;
+                            back?: boolean;
                             past?: boolean;
                         }[];
                     };

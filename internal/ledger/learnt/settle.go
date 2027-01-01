@@ -15,15 +15,16 @@ import (
 // maxSettled is how many decisions one call takes.
 const maxSettled = 1000
 
-// Decision settles a payee in one direction. Once leaves the known name as it is; else the name takes the
-// category, and Past also the operations that are still in the one it had. Known is what the person was shown
-// that the name says.
+// Decision settles a payee in one direction. Once leaves the known name as it is, and so does Back, which
+// returns to it the operations filed under Category; else the name takes the category, and Past also the
+// operations that are still in the one it had. Known is what the person was shown that the name says.
 type Decision struct {
 	Payee    uuid.UUID `json:"payee_id"`
 	Sense    string    `json:"sense"`
 	Category uuid.UUID `json:"category_id"`
 	Known    uuid.UUID `json:"known_category_id"`
 	Once     bool      `json:"once"`
+	Back     bool      `json:"back"`
 	Past     bool      `json:"past"`
 }
 
@@ -45,6 +46,9 @@ func (s *Service) Settle(ctx context.Context, who store.Who, list []Decision) (c
 			if d.Sense != "expense" && d.Sense != "income" {
 				return base.Invalid("sense")
 			}
+			if d.Once && d.Back {
+				return base.Invalid("back")
+			}
 			// A payee out of sight answers like one that is not there.
 			g := b.of[payeeKey(d.Sense, d.Payee)]
 			if g == nil || g.payee == uuid.Nil() {
@@ -63,6 +67,14 @@ func (s *Service) Settle(ctx context.Context, who store.Who, list []Decision) (c
 			old := b.known.Exact(d.Sense, g.name)
 			if old == nil || *old != d.Known {
 				return base.Conflict("version_conflict")
+			}
+			if d.Back {
+				n, err := s.backTx(ctx, tx, seq, g, c.ID, *old)
+				if err != nil {
+					return err
+				}
+				changed += n
+				continue
 			}
 			if d.Once {
 				if err := names.KeepOnceTx(ctx, tx, d.Sense, g.name, c.ID); err != nil {
@@ -85,6 +97,15 @@ func (s *Service) Settle(ctx context.Context, who store.Who, list []Decision) (c
 		return nil
 	})
 	return changed, err
+}
+
+// backTx returns to known, what the name says, the operations of g that are under chosen, and counts them.
+func (s *Service) backTx(ctx context.Context, tx pgx.Tx, seq int64, g *group, chosen, known uuid.UUID) (int, error) {
+	to, err := names.CategoryTx(ctx, tx, known)
+	if err != nil {
+		return 0, err
+	}
+	return s.refileTx(ctx, tx, seq, g, chosen, to)
 }
 
 // refileTx puts under to the operations of g that the caller may edit and that are still in old, and counts them.
