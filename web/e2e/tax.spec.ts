@@ -42,6 +42,11 @@ test('the tax file says what is missing, then the figures under their codes', as
   expect(file).toContain('710;Frais médicaux et dentaires;;payé, moins le remboursé;120.00;CHF')
 
   await accessible(page, 'tax file')
+  // On a computer, one line an account or a security.
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(block('410').getByRole('row', { name: /^Courant/ })).toContainText(/870,00\sCHF/)
+  await expect(block('410').getByRole('row', { name: /^Alpha/ })).toContainText(/50,125\sCHF/)
+  await accessible(page, 'tax file on a computer')
   // On paper, the screen's controls are gone and what is missing stays.
   await page.setViewportSize({ width: 390, height: 844 })
   await page.emulateMedia({ media: 'print' })

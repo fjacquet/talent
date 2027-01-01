@@ -4737,6 +4737,36 @@ label.position.pick {
   font-variant-numeric: tabular-nums;
 }
 
+/* On a computer, one line an account or a security; no wider than it needs, so that a figure stays near its name. */
+.positions-table.tax-table table {
+  width: auto;
+}
+
+.tax-table tbody th {
+  overflow-wrap: anywhere;
+}
+
+.tax-table th .hint {
+  display: block;
+  font-size: 0.85em;
+  font-weight: 400;
+}
+
+@media screen and (min-width: 900px) {
+  .positions-table.tax-table tbody th {
+    min-width: clamp(10rem, 22vw, 20rem);
+    max-width: 30rem;
+  }
+
+  .tax-table .number {
+    min-width: min(10rem, 11vw);
+  }
+
+  .tax-figures :is(.tax-lines, .total) {
+    max-width: 30rem;
+  }
+}
+
 .print-head {
   display: none;
 }
