@@ -251,6 +251,8 @@ func taxSecurities(list []securities.Holding, trades []securities.Trade, prices 
 // the pension only the value is used: its rewards are not asked.
 func taxSecurity(h securities.Holding, trades []securities.Trade, prices []securities.Priced, splits []securities.SplitFact, pension bool,
 	start, day, upTo terms.Date) (line TaxHolding, now securities.HoldingDetail, listed bool, lacks TaxMissing, err error) {
+	// A split entered on the other side of the end of a year belongs to that of its prices.
+	trades = securities.AsSource(trades, splits)
 	// position computes from every movement given to it: those after the day are kept from it.
 	var during, before []securities.Trade
 	for _, t := range trades {

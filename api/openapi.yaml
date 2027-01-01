@@ -1929,13 +1929,16 @@ paths:
         The payees the caller sees that have no logo and the known names, grouped by cleaned name. A name of
         a category of persons (transfers, family, salary, pension, loans, allowances, gifts) is never turned
         into an address. No name is sent anywhere: only the sites found are visited, four at
-        once. While one's own run goes on, it is the answer. It is kept in memory, for its starter alone.
+        once. While one's own run goes on, it is the answer. It is kept in memory, for its starter alone, who has
+        one at a time in all their families. A start counts with the logo searches of the person, 20 an hour. A
+        run whose pictures take too much memory stops with what it found.
       parameters: [{ $ref: "#/components/parameters/Space" }]
       responses:
         "202": { $ref: "#/components/responses/LogoSearch" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "429": { $ref: "#/components/responses/RateLimited" }
     get:
       summary: How far one's own search is, and what it proposes
       parameters: [{ $ref: "#/components/parameters/Space" }]
@@ -5055,7 +5058,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Operation" }
     Decision: { type: string, enum: [new, link, check, known, ignored, rejected] }
-    ImportReason: { type: string, enum: [about_amount, in_books, above_header, unlinked, edge_day, match, several, shared_target, other_source, same_amount, several_halves, other_half, amount, date, currency, row, before_opening, account_closed, period_locked, pending, reverted, declined, zero, user, other, oversold, quantity, kind, other_amount, investment, no_bank_line, bank_amount] }
+    ImportReason: { type: string, enum: [about_amount, in_books, above_header, unlinked, edge_day, match, several, shared_target, other_source, same_amount, several_halves, maybe_half, other_half, amount, date, currency, row, before_opening, account_closed, period_locked, pending, reverted, declined, zero, user, other, oversold, quantity, kind, other_amount, investment, no_bank_line, bank_amount] }
     Mapping:
       description: "The columns of a CSV, from 1; 0 for none"
       type: object
@@ -5526,7 +5529,7 @@ components:
       required: [regulars, yearly]
       properties:
         regulars: { type: array, items: { $ref: "#/components/schemas/Regular" } }
-        yearly: { type: array, description: "A year of them and of the expense series that have not ended, by currency", items: { $ref: "#/components/schemas/Money" } }
+        yearly: { type: array, description: "A year of them and of the expense series that run, by currency", items: { $ref: "#/components/schemas/Money" } }
     OperationClaims:
       type: object
       additionalProperties: false

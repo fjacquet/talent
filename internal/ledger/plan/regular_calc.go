@@ -169,7 +169,7 @@ func yearly(regulars []Regular, list []Series, day terms.Date) ([]money.Money, e
 		}
 	}
 	for _, se := range list {
-		if se.To != nil || se.Template.Amount.Amount.Sign() >= 0 || se.Rule.ended(day) {
+		if se.To != nil || se.Stopped != nil || se.Template.Amount.Amount.Sign() >= 0 || se.Rule.ended(day) {
 			continue
 		}
 		year, err := times(se.Template.Amount.Neg(), perYear[se.Rule.Unit], int64(se.Rule.Every))

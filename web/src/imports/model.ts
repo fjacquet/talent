@@ -174,6 +174,7 @@ export const reasonKeys: Record<components['schemas']['ImportReason'], string> =
   other_source: 'importAskOther',
   same_amount: 'importAskTransfer',
   several_halves: 'importAskTransfer',
+  maybe_half: 'importAskTransfer',
   other_half: 'importTagTransfer',
   above_header: 'importRejected_above_header',
   edge_day: 'importDoubt_edge_day',

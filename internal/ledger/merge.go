@@ -140,7 +140,8 @@ func (s *Service) merge(ctx context.Context, who store.Who, from, into uuid.UUID
 		}
 		// Before the merge: the rules would go with the category that it removes.
 		if m.Kind == "category" {
-			// shortcut: undoing the merge leaves the alias on the category that stays; its owner sets it back.
+			// shortcut: undoing the merge leaves the aliases and the loans on the category that stays; their owner
+			// sets them back.
 			if _, err := tx.Exec(ctx, names.MoveOnce, from, into); err != nil {
 				return err
 			}
@@ -148,6 +149,9 @@ func (s *Service) merge(ctx context.Context, who store.Who, from, into uuid.UUID
 				return err
 			}
 			if _, err := tx.Exec(ctx, "SELECT move_rules($1, $2, $3)", from, into, seq); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, "SELECT replace_loan_category($1, $2)", from, into); err != nil {
 				return err
 			}
 		}

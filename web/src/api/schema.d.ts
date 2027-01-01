@@ -4398,7 +4398,7 @@ export interface paths {
         put?: never;
         /**
          * Look for the sites and logos of the names without one, in the background
-         * @description The payees the caller sees that have no logo and the known names, grouped by cleaned name. A name of a category of persons (transfers, family, salary, pension, loans, allowances, gifts) is never turned into an address. No name is sent anywhere: only the sites found are visited, four at once. While one's own run goes on, it is the answer. It is kept in memory, for its starter alone.
+         * @description The payees the caller sees that have no logo and the known names, grouped by cleaned name. A name of a category of persons (transfers, family, salary, pension, loans, allowances, gifts) is never turned into an address. No name is sent anywhere: only the sites found are visited, four at once. While one's own run goes on, it is the answer. It is kept in memory, for its starter alone, who has one at a time in all their families. A start counts with the logo searches of the person, 20 an hour. A run whose pictures take too much memory stops with what it found.
          */
         post: {
             parameters: {
@@ -4415,6 +4415,7 @@ export interface paths {
                 401: components["responses"]["Unauthenticated"];
                 403: components["responses"]["Forbidden"];
                 404: components["responses"]["NotFound"];
+                429: components["responses"]["RateLimited"];
             };
         };
         /** Stop one's own search; what it found stays */
@@ -10071,7 +10072,7 @@ export interface components {
         /** @enum {string} */
         Decision: "new" | "link" | "check" | "known" | "ignored" | "rejected";
         /** @enum {string} */
-        ImportReason: "about_amount" | "in_books" | "above_header" | "unlinked" | "edge_day" | "match" | "several" | "shared_target" | "other_source" | "same_amount" | "several_halves" | "other_half" | "amount" | "date" | "currency" | "row" | "before_opening" | "account_closed" | "period_locked" | "pending" | "reverted" | "declined" | "zero" | "user" | "other" | "oversold" | "quantity" | "kind" | "other_amount" | "investment" | "no_bank_line" | "bank_amount";
+        ImportReason: "about_amount" | "in_books" | "above_header" | "unlinked" | "edge_day" | "match" | "several" | "shared_target" | "other_source" | "same_amount" | "several_halves" | "maybe_half" | "other_half" | "amount" | "date" | "currency" | "row" | "before_opening" | "account_closed" | "period_locked" | "pending" | "reverted" | "declined" | "zero" | "user" | "other" | "oversold" | "quantity" | "kind" | "other_amount" | "investment" | "no_bank_line" | "bank_amount";
         /** @description The columns of a CSV, from 1; 0 for none */
         Mapping: {
             /** @enum {string} */
@@ -10574,7 +10575,7 @@ export interface components {
         };
         RegularBook: {
             regulars: components["schemas"]["Regular"][];
-            /** @description A year of them and of the expense series that have not ended, by currency */
+            /** @description A year of them and of the expense series that run, by currency */
             yearly: components["schemas"]["Money"][];
         };
         OperationClaims: {
