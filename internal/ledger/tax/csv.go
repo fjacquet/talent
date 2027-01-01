@@ -12,7 +12,7 @@ import (
 
 // TaxWords are the words of the tax file, by language.
 var TaxWords = map[string]map[string]string{
-	"fr": {"header": "code;rubrique;nom;détail;montant;devise", "missing": "Il manque", "late": "compte commencé le", "uncategorized": "opérations sans catégorie",
+	"fr": {"header": "code;rubrique;nom;détail;montant;devise", "missing": "Il manque", "late": "compte commencé le", "uncategorized": "opérations sans catégorie", "untied": "virements à relier",
 		"unpriced": "titre sans cours", "old_price": "cours ancien du", "split": "fractionnement non saisi", "balance_only": "compte dont seul le solde est visible",
 		"interest_unknown": "intérêts du prêt inconnus", "out_of_range": "montants trop grands, absents", "provisional": "année provisoire, chiffres au",
 		"balance": "solde au 31.12", "interest": "intérêts bruts reçus", "closed": "solde, compte clôturé", "value": "valeur au 31.12",
@@ -20,7 +20,7 @@ var TaxWords = map[string]map[string]string{
 		"buy": "achat le", "sell": "vente le", "in": "entrée le", "out": "sortie le", "due": "dette au 31.12", "paid_interest": "intérêts payés",
 		"paid": "payé, moins le remboursé", "contribution": "versé", "expected": "encore attendu", "pension": "Prévoyance (hors fortune)",
 		"securities": "titres"},
-	"en": {"header": "code;heading;name;detail;amount;currency", "missing": "Missing", "late": "account starting on", "uncategorized": "operations without category",
+	"en": {"header": "code;heading;name;detail;amount;currency", "missing": "Missing", "late": "account starting on", "uncategorized": "operations without category", "untied": "transfers to link",
 		"unpriced": "security without price", "old_price": "old price of", "split": "split not entered", "balance_only": "account of which only the balance is visible",
 		"interest_unknown": "loan interest unknown", "out_of_range": "amounts too large, left out", "provisional": "provisional year, figures of",
 		"balance": "balance on 31 December", "interest": "gross interest received", "closed": "balance, closed account", "value": "value on 31 December",
@@ -28,7 +28,7 @@ var TaxWords = map[string]map[string]string{
 		"buy": "bought on", "sell": "sold on", "in": "came in on", "out": "went out on", "due": "debt on 31 December", "paid_interest": "interest paid",
 		"paid": "paid, less what was paid back", "contribution": "paid in", "expected": "still expected", "pension": "Pension (not part of the wealth)",
 		"securities": "securities"},
-	"de": {"header": "Code;Rubrik;Name;Detail;Betrag;Währung", "missing": "Es fehlt", "late": "Konto beginnt am", "uncategorized": "Buchungen ohne Kategorie",
+	"de": {"header": "Code;Rubrik;Name;Detail;Betrag;Währung", "missing": "Es fehlt", "late": "Konto beginnt am", "uncategorized": "Buchungen ohne Kategorie", "untied": "Überträge zu verknüpfen",
 		"unpriced": "Titel ohne Kurs", "old_price": "alter Kurs vom", "split": "Aktiensplit nicht erfasst", "balance_only": "Konto, von dem nur der Saldo sichtbar ist",
 		"interest_unknown": "Darlehenszinsen unbekannt", "out_of_range": "zu grosse Beträge, weggelassen", "provisional": "provisorisches Jahr, Zahlen vom",
 		"balance": "Saldo am 31.12.", "interest": "erhaltene Bruttozinsen", "closed": "Saldo, aufgehobenes Konto", "value": "Wert am 31.12.",
@@ -36,7 +36,7 @@ var TaxWords = map[string]map[string]string{
 		"buy": "Kauf am", "sell": "Verkauf am", "in": "Eingang am", "out": "Ausgang am", "due": "Schuld am 31.12.", "paid_interest": "bezahlte Zinsen",
 		"paid": "bezahlt, abzüglich Rückerstattungen", "contribution": "einbezahlt", "expected": "noch erwartet", "pension": "Vorsorge (nicht Teil des Vermögens)",
 		"securities": "Wertschriften"},
-	"it": {"header": "codice;rubrica;nome;dettaglio;importo;valuta", "missing": "Manca", "late": "conto che inizia il", "uncategorized": "operazioni senza categoria",
+	"it": {"header": "codice;rubrica;nome;dettaglio;importo;valuta", "missing": "Manca", "late": "conto che inizia il", "uncategorized": "operazioni senza categoria", "untied": "trasferimenti da collegare",
 		"unpriced": "titolo senza corso", "old_price": "corso non aggiornato del", "split": "frazionamento non registrato", "balance_only": "conto di cui è visibile solo il saldo",
 		"interest_unknown": "interessi del prestito sconosciuti", "out_of_range": "importi troppo grandi, omessi", "provisional": "anno provvisorio, cifre del",
 		"balance": "saldo al 31.12", "interest": "interessi lordi ricevuti", "closed": "saldo, conto chiuso", "value": "valore al 31.12",
@@ -95,6 +95,9 @@ func (r TaxReport) CSV(language string) []byte {
 	named("late", m.Late)
 	if m.Uncategorized > 0 {
 		line("", missing, strconv.Itoa(m.Uncategorized), words["uncategorized"], "", "")
+	}
+	if m.Untied > 0 {
+		line("", missing, strconv.Itoa(m.Untied), words["untied"], "", "")
 	}
 	// Only an old price has a day to say.
 	undated := func(list []TaxNamed) []TaxNamed {

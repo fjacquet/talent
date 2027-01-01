@@ -206,3 +206,25 @@ func TestCategoryIconAndColor(t *testing.T) {
 	_, err = b.Names.UpdateCategory(ctx, b.Bruno, c.ID, names.CategoryPatch{Color: &bad})
 	ledgertest.Code(t, err, "invalid_request")
 }
+
+// The form always sends the heading, "" when nobody chose one.
+func TestRenamedCategoryKeepsItsHeading(t *testing.T) {
+	b := ledgertest.New(t)
+	health, err := b.Names.CreateCategory(ctx, b.Alice, names.CategoryInput{Name: "Santé", Sense: "expense"})
+	b.Must(err)
+	gifts, err := b.Names.CreateCategory(ctx, b.Alice, names.CategoryInput{Name: "Dons", Sense: "expense", Parent: &health.ID})
+	b.Must(err)
+	name, none := "Frais de santé", ""
+	out, err := b.Names.UpdateCategory(ctx, b.Alice, health.ID, names.CategoryPatch{Name: &name, Tax: &none})
+	b.Must(err)
+	if out.Tax != "health" {
+		t.Errorf("answer = %+v", out)
+	}
+	list, err := b.Names.Categories(ctx, b.Alice)
+	b.Must(err)
+	for _, c := range list {
+		if want := map[uuid.UUID]string{health.ID: "health", gifts.ID: "donation"}[c.ID]; c.TaxHeading != want {
+			t.Errorf("%s: %q, want %q", c.Name, c.TaxHeading, want)
+		}
+	}
+}

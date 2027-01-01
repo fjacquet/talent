@@ -2,11 +2,13 @@ package tax
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 	"uuid"
 
 	"github.com/fjacquet/talent/internal/ledger/claims"
+	"github.com/fjacquet/talent/internal/ledger/reconcile"
 	"github.com/fjacquet/talent/internal/ledger/securities"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
@@ -134,5 +136,41 @@ func TestTaxSecurities(t *testing.T) {
 	got := holdings[0]
 	if got.Quantity != "2" || got.Dividends.String() != "5.00" || got.AccountName != "Broker" || len(got.Moves) != 1 {
 		t.Errorf("%+v", got)
+	}
+}
+
+// A transfer touches the years of its two sides; an unpaid trade, the balance of every year since.
+func TestUntied(t *testing.T) {
+	for name, c := range map[string]struct {
+		kind    string
+		left    terms.Date
+		arrival []terms.Date
+		want    int
+	}{
+		"link of the year before":     {"link", "2025-06-01", []terms.Date{"2025-06-01"}, 0},
+		"link arrived in the year":    {"link", "2025-12-31", []terms.Date{"2026-01-02"}, 1},
+		"link arrived the year after": {"link", "2026-12-31", []terms.Date{"2027-01-02"}, 1},
+		"link with two arrivals":      {"link", "2026-03-01", []terms.Date{"2026-03-01", "2026-03-02"}, 1},
+		"link of the year after":      {"link", "2027-01-02", []terms.Date{"2027-01-02"}, 0},
+		"trade of the year before":    {"trade", "2025-06-01", []terms.Date{"2025-06-01"}, 1},
+		"trade of the year after":     {"trade", "2027-01-02", []terms.Date{"2027-01-02"}, 0},
+	} {
+		p := reconcile.Proposal{Kind: c.kind, Left: reconcile.Shown{Date: c.left}}
+		for _, day := range c.arrival {
+			p.Right = append(p.Right, reconcile.Shown{Date: day})
+		}
+		if got := untied([]reconcile.Proposal{p}, "2026-01-01", "2026-12-31"); got != c.want {
+			t.Errorf("%s: %d, want %d", name, got, c.want)
+		}
+	}
+}
+
+func TestUntiedInCSV(t *testing.T) {
+	file := func(n int) string { return string(TaxReport{Missing: TaxMissing{Untied: n}}.CSV("fr")) }
+	if got := file(2); !strings.Contains(got, ";Il manque;2;virements à relier;;\r\n") {
+		t.Errorf("csv:\n%s", got)
+	}
+	if got := file(0); strings.Contains(got, "virements") {
+		t.Errorf("csv:\n%s", got)
 	}
 }

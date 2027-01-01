@@ -1084,7 +1084,7 @@ paths:
                 parent_id: { type: [string, "null"], format: uuid, description: "null: to the top level" }
                 icon: { $ref: "#/components/schemas/Icon" }
                 color: { $ref: "#/components/schemas/Color" }
-                tax: { $ref: "#/components/schemas/TaxChoice", description: "Empty: back to what is proposed" }
+                tax: { $ref: "#/components/schemas/TaxChoice", description: "Empty: back to what is proposed; when renaming, what the old name proposed is kept as the choice" }
                 fixed: { type: boolean, description: "Hard to change, as a rent is" }
       responses:
         "200":
@@ -5829,10 +5829,11 @@ components:
     TaxMissing:
       type: object
       additionalProperties: false
-      required: [late, uncategorized, unpriced, old_prices, splits, balance_only, interest_unknown, out_of_range]
+      required: [late, uncategorized, untied, unpriced, old_prices, splits, balance_only, interest_unknown, out_of_range]
       properties:
         late: { type: array, items: { $ref: "#/components/schemas/TaxNamed" } }
         uncategorized: { type: integer }
+        untied: { type: integer, description: Transfers that the caller may tie and that touch the year }
         unpriced: { type: array, items: { $ref: "#/components/schemas/TaxNamed" } }
         old_prices: { type: array, items: { $ref: "#/components/schemas/TaxNamed" } }
         splits: { type: array, items: { $ref: "#/components/schemas/TaxNamed" } }

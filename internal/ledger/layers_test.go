@@ -27,7 +27,7 @@ var mayImport = map[string][]string{
 	"reports":       {"budgets", "securities"},
 	"imports":       {"securities", "plan"},
 	"reconcile":     {"securities"},
-	"tax":           {"claims", "loans", "securities", "reports"},
+	"tax":           {"claims", "loans", "reconcile", "reports"},
 	"export":        {"imports", "tax", "reconcile"}, // that is every domain
 	"learnt":        {"entries"},
 	"ledger":        {"export", "learnt"},

@@ -773,6 +773,8 @@
   "taxLate": "{{name}} : commencé dans Talent le {{date}}",
   "taxUncategorized_one": "{{count}} opération sans catégorie",
   "taxUncategorized_other": "{{count}} opérations sans catégorie",
+  "taxUntied_one": "{{count}} virement à relier",
+  "taxUntied_other": "{{count}} virements à relier",
   "taxUnpriced": "{{name}} : pas de cours",
   "taxOldPrice": "{{name}} : cours ancien, du {{date}}",
   "taxSplit": "{{name}} : fractionnement annoncé et non saisi",

@@ -2576,7 +2576,7 @@ export interface paths {
                         parent_id?: string | null;
                         icon?: components["schemas"]["Icon"];
                         color?: components["schemas"]["Color"];
-                        /** @description Empty: back to what is proposed */
+                        /** @description Empty: back to what is proposed; when renaming, what the old name proposed is kept as the choice */
                         tax?: components["schemas"]["TaxChoice"];
                         /** @description Hard to change, as a rent is */
                         fixed?: boolean;
@@ -11206,6 +11206,8 @@ export interface components {
         TaxMissing: {
             late: components["schemas"]["TaxNamed"][];
             uncategorized: number;
+            /** @description Transfers that the caller may tie and that touch the year */
+            untied: number;
             unpriced: components["schemas"]["TaxNamed"][];
             old_prices: components["schemas"]["TaxNamed"][];
             splits: components["schemas"]["TaxNamed"][];

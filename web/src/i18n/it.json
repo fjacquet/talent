@@ -773,6 +773,8 @@
   "taxLate": "{{name}}: inizio in Talent in data {{date}}",
   "taxUncategorized_one": "{{count}} operazione senza categoria",
   "taxUncategorized_other": "{{count}} operazioni senza categoria",
+  "taxUntied_one": "{{count}} trasferimento da collegare",
+  "taxUntied_other": "{{count}} trasferimenti da collegare",
   "taxUnpriced": "{{name}}: nessun corso",
   "taxOldPrice": "{{name}}: corso vecchio, del giorno {{date}}",
   "taxSplit": "{{name}}: frazionamento annunciato e non inserito",

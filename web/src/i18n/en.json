@@ -773,6 +773,8 @@
   "taxLate": "{{name}}: starts in Talent on {{date}}",
   "taxUncategorized_one": "{{count}} operation without category",
   "taxUncategorized_other": "{{count}} operations without category",
+  "taxUntied_one": "{{count}} transfer to link",
+  "taxUntied_other": "{{count}} transfers to link",
   "taxUnpriced": "{{name}}: no price",
   "taxOldPrice": "{{name}}: old price, of {{date}}",
   "taxSplit": "{{name}}: announced split not entered",

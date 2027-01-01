@@ -84,6 +84,12 @@ function Missing({ data, day }: { data: Report; day: (d: string) => string }) {
         </Link>
       </li>,
     )
+  if (m.untied)
+    lines.push(
+      <li key="untied">
+        <Link to="/bank/transfers">{t('taxUntied', { count: m.untied })}</Link>
+      </li>,
+    )
   named(m.unpriced, holding, (n) => t('taxUnpriced', { name: n.name }))
   named(m.old_prices, holding, (n) => t('taxOldPrice', { name: n.name, date: day(n.day!) }))
   named(m.splits, holding, (n) => t('taxSplit', { name: n.name }))

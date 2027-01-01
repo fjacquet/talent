@@ -21,3 +21,28 @@ func TestTaxHeadings(t *testing.T) {
 		t.Fatalf("headings = %v", got)
 	}
 }
+
+func TestKeptHeadings(t *testing.T) {
+	id, mother, gifts, dentist := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	health := map[uuid.UUID]string{id: "health"}
+	plain := []Category{{ID: id}}
+	for name, c := range map[string]struct {
+		before, after []Category
+		was, is, want map[uuid.UUID]string
+	}{
+		"renamed":                  {plain, plain, health, nil, health},
+		"in another language":      {plain, plain, health, health, nil},
+		"to another known name":    {plain, plain, health, map[uuid.UUID]string{id: "donation"}, nil},
+		"no heading before":        {plain, plain, nil, nil, nil},
+		"its choice taken back":    {[]Category{{ID: id, Tax: "health"}}, plain, health, nil, nil},
+		"another choice":           {plain, []Category{{ID: id, Tax: "none"}}, health, nil, nil},
+		"under a mother that says": {plain, []Category{{ID: id, Parent: &mother}, {ID: mother, Tax: "none"}}, health, nil, nil},
+		"with daughters": {plain, []Category{{ID: id}, {ID: gifts, Parent: &id}, {ID: dentist, Parent: &id}},
+			map[uuid.UUID]string{id: "health", gifts: "donation"}, map[uuid.UUID]string{gifts: "donation"},
+			map[uuid.UUID]string{id: "health", gifts: "donation"}},
+	} {
+		if got := keptHeadings(c.before, c.after, c.was, c.is, id); !maps.Equal(got, c.want) {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+	}
+}
