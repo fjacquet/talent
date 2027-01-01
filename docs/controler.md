@@ -3,8 +3,8 @@
 Une fois par mois, vérifiez que Talent et la banque disent la même chose. Il faut le droit
 d'édition sur le compte.
 
-La page [À faire](utiliser.md) signale le dernier mois entier qui n'est pas contrôlé, sur un compte déjà
-contrôlé une fois ou alimenté par des fichiers, et les lignes de banque à relier.
+La page [À faire](utiliser.md) signale le dernier mois entier s'il a des opérations faites après votre dernier contrôle, sur un
+compte déjà contrôlé une fois ou alimenté par des fichiers, et les lignes de banque à relier.
 
 Un [compte de titres](titres.md) n'a pas ce contrôle : sa banque montre une valeur, titres compris, et non le
 solde de son argent. L'écart obtenu n'aurait rien dit, et un ajustement aurait inventé de l'argent. Ses lignes

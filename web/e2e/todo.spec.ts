@@ -22,13 +22,17 @@ test('the five steps, each button opening its screen and coming back with what i
   await call(page, 'PATCH', `/spaces/${space}/accounts/${courant}`, { iban })
   const c = await categories(page, space)
 
-  // A file of forty days ago: stale, its month not checked, and one of its lines detached.
-  const file = camt('releve', iban, [[41, '-20.00', 'Boutique'], [40, '-35.00', 'Atelier']])
+  // A file of forty days ago, on an account that moves each month: stale, and one of its lines detached.
+  const before = Array.from({ length: 10 }, (_, i): [number, string, string] => [41 + 30 * (i + 1), '-20.00', 'Boutique'])
+  const file = camt('releve', iban, [...before.reverse(), [41, '-20.00', 'Boutique'], [40, '-35.00', 'Atelier']])
   await call(page, 'POST', `/spaces/${space}/imports`, { name: file.name, data: file.buffer.toString('base64') })
   const preview = await call<{ digest: string }>(page, 'GET', `/spaces/${space}/imports/preview`)
   await call(page, 'POST', `/spaces/${space}/imports/preview/commit`, { digest: preview.digest })
   const { operations } = await call<{ operations: { id: string; version: number }[] }>(page, 'GET', `/spaces/${space}/operations`)
   await call(page, 'POST', `/spaces/${space}/operations/${operations[0].id}/detach`, { version: operations[0].version })
+
+  // Something to check in the last whole month.
+  await operation(page, space, courant, '-10', 'CHF', { category: c['Loisirs'], payee: 'Kiosque', date: day(-new Date().getDate()) })
 
   // A rent never confirmed, and a budget line over.
   await call(page, 'POST', `/spaces/${space}/schedules`, {
@@ -53,7 +57,7 @@ test('the five steps, each button opening its screen and coming back with what i
   await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Importer', 'Classer', 'Vérifier', 'Confirmer', 'Budget'])
   const step = (name: string) => page.getByRole('list', { name })
   await expect(step('Importer')).toContainText(/rien depuis 40\sjours/)
-  await expect(step('Classer')).toContainText('2 opérations sans catégorie')
+  await expect(step('Classer')).toContainText('12 opérations sans catégorie')
   await expect(step('Vérifier')).toContainText('n’est pas contrôlé')
   await expect(step('Vérifier')).toContainText('1 ligne de banque à relier')
   await expect(step('Confirmer').getByRole('listitem')).toHaveCount(2)
@@ -88,7 +92,7 @@ test('the five steps, each button opening its screen and coming back with what i
   await back()
   await press('Classer', /^Classer/)
   await expect(page).toHaveURL(/only=uncategorised/)
-  await expect(page.getByRole('region', { name: 'Sélection' })).toContainText('2 opérations')
+  await expect(page.getByRole('region', { name: 'Sélection' })).toContainText('12 opérations')
   await back()
   await press('Vérifier', /^Contrôler/)
   await expect(page).toHaveURL(new RegExp(`/accounts/${courant}/statements`))

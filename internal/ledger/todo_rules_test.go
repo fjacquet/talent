@@ -10,20 +10,23 @@ import (
 )
 
 func TestAccountTasks(t *testing.T) {
-	old, recent, unchecked, checked, fed, young := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
-	broker := uuid.NewV7()
+	old, recent, unchecked, checked, fed, quiet := uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
+	broker, still, half := uuid.NewV7(), uuid.NewV7(), uuid.NewV7()
 	imports, statements, lines := accountTasks("2026-03-15", []todoAccount{
 		// 32 days without a line, and 31.
-		{id: old, lastLine: "2026-02-11", opened: "2020-01-01", validated: "2026-02-28"},
-		{id: recent, lastLine: "2026-02-12", opened: "2020-01-01", validated: "2026-02-28", open: 3},
+		{id: old, lastLine: "2026-02-11", months: 9, moved: "2026-02-11", validated: "2026-02-28"},
+		{id: recent, lastLine: "2026-02-12", months: 12, moved: "2026-02-12", validated: "2026-02-28", open: 3},
 		// Never checked nor fed by a file: nothing is asked.
-		{id: unchecked, opened: "2020-01-01"},
-		{id: checked, opened: "2020-01-01", validated: "2026-02-27"},
-		{id: fed, lastLine: "2026-03-14", opened: "2026-02-28"},
-		// Opened after the last whole month: it has nothing to check yet.
-		{id: young, lastLine: "2026-03-14", opened: "2026-03-01"},
+		{id: unchecked, moved: "2026-02-10"},
+		{id: checked, moved: "2026-02-28", validated: "2026-02-27"},
+		{id: fed, lastLine: "2026-03-14", months: 1, moved: "2026-02-28"},
+		// It moves now and then: silent for long, and nothing to check in a month without an operation.
+		{id: quiet, lastLine: "2025-06-07", months: 8, moved: "2026-01-31"},
+		{id: still, lastLine: "2026-03-14"},
+		// Checked before the end of the month, and nothing since.
+		{id: half, lastLine: "2026-03-14", moved: "2026-02-20", validated: "2026-02-20"},
 		// An account of securities is never checked; its files and lines are asked like any other's.
-		{id: broker, securities: true, lastLine: "2026-02-11", opened: "2020-01-01", validated: "2026-01-31", open: 2},
+		{id: broker, securities: true, lastLine: "2026-02-11", months: 10, moved: "2026-02-11", validated: "2026-01-31", open: 2},
 	})
 	if want := []ImportDue{{old, "2026-02-11"}, {broker, "2026-02-11"}}; !slices.Equal(imports, want) {
 		t.Errorf("imports = %v", imports)
