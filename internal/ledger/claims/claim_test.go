@@ -7,6 +7,7 @@ import (
 
 	"github.com/fjacquet/talent/internal/ledger/claims"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
+	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 )
 
@@ -90,4 +91,20 @@ func TestLinksThatTheCallerMayNotChangeStay(t *testing.T) {
 	ledgertest.Code(t, b.Claims.SetRefund(ctx, b.Bruno, entry.ID, []claims.ClaimLink{ledgertest.Link(bill, "50.00")}), "claim_over_refund")
 	b.Must(b.Claims.SetRefund(ctx, b.Bruno, entry.ID, []claims.ClaimLink{ledgertest.Link(bill, "40.00")}))
 	b.WantClaims(b.Alice, "60.00 60.00 0.00", "50.00 40.00 10.00")
+}
+
+// A category of both senses would take the money for an income: it pays back the expense.
+func TestLinkedEntryIsARefundInACategoryOfBothSenses(t *testing.T) {
+	b := ledgertest.New(t)
+	gifts, err := b.Names.CreateCategory(ctx, b.Alice, names.CategoryInput{Name: "Presents", Sense: "both"})
+	b.Must(err)
+	bought := b.Spend(b.Joint, "-100.00")
+	bought.Splits[0].Category = &gifts.ID
+	bill := b.Create(b.Alice, bought)
+	b.Must(b.Claims.SetClaim(ctx, b.Alice, bill.ID, claims.ClaimInput{Amount: ledgertest.Amount("CHF", "40.00")}))
+	entry := b.Repaid(b.Joint, "40.00")
+	b.Must(b.Claims.SetRefund(ctx, b.Alice, entry.ID, []claims.ClaimLink{ledgertest.Link(bill, "40.00")}))
+	if l := b.Get(b.Alice, entry.ID).Splits[0]; l.Category == nil || *l.Category != gifts.ID || !l.Refund {
+		t.Fatalf("line = %+v", l)
+	}
 }

@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import type { Category } from '../api/queries'
 import { shareText } from '../lib/share'
+import { round } from '../money/money'
 import { Card } from '../ui/Card'
 import { Money } from '../ui/Money'
 import { useWide } from '../ui/useWide'
@@ -37,7 +38,7 @@ export function Committed({ budget, name, categories }: { budget: Budget; name?:
               {wide && (
                 <>
                   {' '}
-                  <Money value={amount.toFixed()} currency={budget.currency} />
+                  <Money value={round(amount, budget.currency).amount} currency={budget.currency} />
                 </>
               )}
             </dd>
@@ -46,7 +47,7 @@ export function Committed({ budget, name, categories }: { budget: Budget; name?:
       </dl>
       {short && (
         <p className="over">
-          {t('committedShort')} <Money value={parts.left!.abs().toFixed()} currency={budget.currency} />
+          {t('committedShort')} <Money value={round(parts.left!.abs(), budget.currency).amount} currency={budget.currency} />
         </p>
       )}
       <p className="hint">{t('committedHint')}</p>

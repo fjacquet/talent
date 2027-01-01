@@ -274,3 +274,27 @@ func TestKnownBuyKeepsTheFeeOfTheBank(t *testing.T) {
 		}
 	}
 }
+
+// A side that awaits its other one takes a plain row alone; one that looks like a purchase is asked.
+func TestPurchaseOfTheAmountOfATransferIsAsked(t *testing.T) {
+	savings, category := uuid.NewV7(), uuid.NewV7()
+	for name, x := range map[string]struct {
+		known    *uuid.UUID
+		rule     *ImportRule
+		decision string
+	}{
+		"nothing known":           {nil, nil, "new other_half"},
+		"a known name":            {&category, nil, "check maybe_half"},
+		"a rule with a category":  {nil, &ImportRule{Category: &category}, "check maybe_half"},
+		"a rule without category": {nil, &ImportRule{}, "new other_half"},
+	} {
+		r := half(t, uuid.NewV7(), "-50", "CHF", "2026-01-07")
+		r.data.Row.Kind, r.data.Row.At, r.known, r.rule = "", "", x.known, x.rule
+		m := francs(t, "50", "CHF")
+		c := &candidate{id: uuid.NewV7(), account: savings, amount: *m, transferred: *m, awaiting: true, state: "posted", day: dayNumber("2026-01-05")}
+		halves(&importDraft{rows: []*importRow{r}, editable: map[uuid.UUID]editableAccount{}}, []*candidate{c}, map[uuid.UUID]bool{})
+		if got := r.decision + " " + r.reason; got != x.decision || len(r.targets) != 1 {
+			t.Errorf("%s: %s, %d targets", name, got, len(r.targets))
+		}
+	}
+}

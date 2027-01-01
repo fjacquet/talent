@@ -349,3 +349,28 @@ func TestTaxRewardsAndRepaidLoan(t *testing.T) {
 		}
 	}
 }
+
+// A split entered on the other side of the end of the year counts with the prices that it explains.
+func TestTaxSplitAcrossTheYear(t *testing.T) {
+	for name, x := range map[string]struct{ announced, entered, price, want string }{
+		"entered after":  {"2025-12-30", "2026-01-02", "25", "40"},
+		"entered before": {"2026-01-02", "2025-12-30", "100", "10"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b, h := ledgertest.InvestBook(t)
+			b.Trade(b.Alice, ledgertest.Deal(h, "2025-02-02", "buy", "10", "900.00", ""))
+			b.Trade(b.Alice, ledgertest.Deal(h, x.entered, "split", "4", "", ""))
+			for _, sql := range []string{
+				"INSERT INTO talent.quote SELECT space_id, id, account_id, currency, '2025-12-31', " + x.price + " FROM talent.holding WHERE id = $1",
+				"INSERT INTO talent.quote_split SELECT space_id, id, account_id, '" + x.announced + "', 4, 1 FROM talent.holding WHERE id = $1",
+			} {
+				_, err := b.DB.Super.Exec(ctx, sql, h.ID)
+				b.Must(err)
+			}
+			got := tax(b, b.Alice, 2025)
+			if len(got.Holdings) != 1 || got.Holdings[0].Quantity != x.want || got.Holdings[0].Value.String() != "1000.00" || len(got.Missing.Splits) != 0 {
+				t.Fatalf("%+v, missing %+v", got.Holdings, got.Missing)
+			}
+		})
+	}
+}

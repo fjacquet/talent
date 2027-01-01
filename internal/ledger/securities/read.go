@@ -166,7 +166,7 @@ func DetailOf(h Holding, trades []Trade, stored []Priced, announced []SplitFact,
 	out.Dividends, out.Rewards = rounded(p.Dividends, h.Currency), rounded(p.Rewards, h.Currency)
 	out.Withheld = rounded(p.Withheld, h.Currency)
 	// The prices are brought back on the day of the source, where it announced the split that was entered.
-	said := asSource(list, announced)
+	said := Movements(AsSource(trades, announced))
 	out.said, out.priced = said, prices
 	out.Announced = pending(list, announced, string(today))
 	price, ok := invest.Latest(said, prices, string(day))

@@ -58,7 +58,7 @@ Dans cet ordre, pour chaque ligne :
 2. Non comptabilisée par la banque : **ignorée**.
 3. Empreinte connue : **déjà présente**.
 4. Opération du même compte et du même montant, sans lien, à trois jours près : une seule, **à relier** ; plusieurs, **à vérifier**.
-5. Autre côté possible d'un virement, sur un compte où la personne a Édition : un seul côté attendu, **proposé** ; plusieurs, ou une simple opération de même montant, **à vérifier**.
+5. Autre côté possible d'un virement, sur un compte où la personne a Édition : un seul côté attendu, **proposé** ; plusieurs, une simple opération de même montant, ou une ligne dont le nom connu ou la règle donne une catégorie, **à vérifier**.
 6. Sinon : **nouvelle**.
 
 - Une opération qui convient à deux lignes du fichier rend les deux « à vérifier ».

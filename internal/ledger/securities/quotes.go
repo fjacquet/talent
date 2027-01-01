@@ -99,13 +99,13 @@ func (s *Service) SplitFactsTx(ctx context.Context, tx pgx.Tx, condition string,
 	return out, err
 }
 
-// asSource gives each split movement the day it counts from, as valuation_facts does in the database.
-func asSource(trades []invest.Trade, announced []SplitFact) []invest.Trade {
+// AsSource gives each split movement the day it counts from, as valuation_facts does in the database.
+func AsSource(trades []Trade, announced []SplitFact) []Trade {
 	out := slices.Clone(trades)
 	for i, t := range out {
 		for _, a := range announced {
-			if a.trade != nil && a.trade.String() == t.ID {
-				out[i].Day = string(*a.from)
+			if a.trade != nil && *a.trade == t.ID {
+				out[i].Day = *a.from
 			}
 		}
 	}

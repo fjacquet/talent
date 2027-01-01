@@ -99,7 +99,7 @@ func (s *Service) Rhythm(ctx context.Context, who store.Who) (out RhythmReport, 
 }
 
 // monthSums reads, per currency, the first whole month of the everyday accounts, and what each category and the
-// loans took from them in each of the last twelve before month. Closed accounts count: the money was spent.
+// loans took from them, what was borrowed left out, in each of the last twelve before month. Closed accounts count: the money was spent.
 func (s *Service) monthSums(ctx context.Context, tx pgx.Tx, month time.Time) (first map[string]int, sums []monthSum, err error) {
 	among := ` FROM operation o WHERE o.space_id = ` + base.CurSpace + s.db.Readable("o") + ` AND o.state = 'posted' AND o.op_date < $1::date
 		AND o.account_id IN (SELECT a.id` + base.Counted + ` WHERE a.space_id = ` + base.CurSpace + s.db.AtRead() + ` AND ` + accounts.InTotal + ` AND a.type = ANY($2))`
@@ -131,7 +131,7 @@ func (s *Service) monthSums(ctx context.Context, tx pgx.Tx, month time.Time) (fi
 		FROM o JOIN split s ON s.space_id = o.space_id AND s.operation_id = o.id AND s.kind = 'transfer'
 		JOIN split t ON t.space_id = s.space_id AND t.transfer_id = s.transfer_id AND t.operation_id <> s.operation_id
 		JOIN account l ON l.space_id = t.space_id AND l.id = t.account_id AND l.type = 'loan'
-		GROUP BY 1, 2`, month, everyday, month.AddDate(0, -rhythmMonths, 0))
+		WHERE s.amount < 0 GROUP BY 1, 2`, month, everyday, month.AddDate(0, -rhythmMonths, 0))
 	if err != nil {
 		return nil, nil, err
 	}

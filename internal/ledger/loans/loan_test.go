@@ -172,3 +172,12 @@ func TestReplacingACategoryMovesTheLoansOn(t *testing.T) {
 		t.Fatalf("category = %v", c)
 	}
 }
+
+func TestMergingACategoryMovesTheLoansOn(t *testing.T) {
+	b := ledgertest.New(t)
+	id := loan(b, nil)
+	b.Must(b.MergeCategory(ctx, b.Bruno, b.Fees, b.Food))
+	if c := b.LoanView(b.Alice, id).Terms.InterestCategory; c == nil || *c != b.Food {
+		t.Fatalf("category = %v", c)
+	}
+}

@@ -3,8 +3,23 @@ package plan
 import (
 	"fmt"
 	"testing"
+	"time"
 	"uuid"
 )
+
+// The payment of a stopped series, entered by hand since, is a regular one: the series adds nothing.
+func TestYearlyLeavesOutAStoppedSeries(t *testing.T) {
+	month := paidOn(t, "2026-01-03", "100.00", "2026-01-03", "1200.00")
+	running := Series{Template: Template{Amount: month[0].amount.Neg()}, Rule: Rule{Unit: "month", Every: 1}}
+	stopped := running
+	stopped.Stopped = &time.Time{}
+	for want, list := range map[string][]Series{"[2400.00]": {running}, "[1200.00]": {stopped}} {
+		got, err := yearly([]Regular{{Yearly: month[1].amount}}, list, "2026-03-10")
+		if err != nil || fmt.Sprint(got) != want {
+			t.Errorf("got %v %v, want %s", got, err, want)
+		}
+	}
+}
 
 func TestProposed(t *testing.T) {
 	account, payee := uuid.NewV7(), uuid.NewV7()

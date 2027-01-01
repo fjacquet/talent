@@ -56,7 +56,7 @@ function Line({ rhythm, several }: { rhythm: Rhythm; several: boolean }) {
       </div>
       <div>
         <dt>{t('committed_adjustable')}</dt>
-        <dd>{money(lasts.adjusted.toFixed())}</dd>
+        <dd>{money(lasts.adjusted.amount)}</dd>
       </div>
       {/[1-9]/.test(rhythm.loans!.amount) && (
         <div>
@@ -67,7 +67,7 @@ function Line({ rhythm, several }: { rhythm: Rhythm; several: boolean }) {
       <div>
         <dt>{t('runwayMonth')}</dt>
         <dd>
-          <strong>{money(lasts.month.toFixed())}</strong>
+          <strong>{money(lasts.month.amount)}</strong>
         </dd>
       </div>
     </dl>

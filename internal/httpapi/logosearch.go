@@ -17,7 +17,11 @@ import (
 // The search for the sites and logos of many names. It lives in memory: a restart loses the run, and
 // nothing else. It holds names that its starter alone may see, so no one else reads it.
 
-const logoWorkers = 4
+const (
+	logoWorkers = 4
+	// maxRunPictures is what the pictures of one run may hold in memory: thousands of ordinary logos.
+	maxRunPictures = 20 << 20
+)
 
 type logoRuns struct {
 	mu sync.Mutex
@@ -30,6 +34,7 @@ type logoRun struct {
 	state  string
 	total  int
 	done   int
+	bytes  int // of the pictures met
 	items  []*proposal
 }
 
@@ -82,6 +87,17 @@ func (a *api) startLogoSearch(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusAccepted, view(run))
 		return
 	}
+	if a.searches.OnLimit(w, r, who.User.String()) {
+		WriteProblem(w, http.StatusTooManyRequests, "rate_limited", "")
+		return
+	}
+	// One run a person: that of another family of theirs goes.
+	for other, run := range a.runs.of {
+		if other.User == who.User {
+			run.cancel()
+			delete(a.runs.of, other)
+		}
+	}
 	run := &logoRun{state: "done", total: len(wanted), cancel: func() {}}
 	a.runs.of[who] = run
 	if len(wanted) > 0 {
@@ -116,6 +132,12 @@ func (a *api) search(ctx context.Context, run *logoRun, wanted []names.Wanted) {
 		v.once.Do(func() {
 			if image, titles, err := a.visit(ctx, site); err == nil {
 				v.image, v.titles = image, titles
+				a.runs.mu.Lock()
+				defer a.runs.mu.Unlock()
+				if run.bytes += len(image); run.bytes > maxRunPictures && run.state == "running" {
+					run.state = "stopped"
+					run.cancel()
+				}
 			}
 		})
 		return v

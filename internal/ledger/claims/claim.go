@@ -475,7 +475,7 @@ func (s *Service) fileRefund(ctx context.Context, tx pgx.Tx, seq int64, o *entri
 	next := *o
 	next.Version++
 	next.Splits = slices.Clone(o.Splits)
-	next.Splits[0].Category, next.Splits[0].Refund = found[0], c.Sense == "expense"
+	next.Splits[0].Category, next.Splits[0].Refund = found[0], c.Sense != "income"
 	return s.entries.ApplyTx(ctx, tx, seq, "update", o, &next, 0)
 }
 
