@@ -70,7 +70,7 @@ func (s *Service) editableAccounts(ctx context.Context, tx pgx.Tx) (map[uuid.UUI
 // lastChosen is the account the caller gave last to each key and currency of a format. A CSV often
 // names no account: then only a file of the same layout says which it is.
 func (s *Service) lastChosen(ctx context.Context, tx pgx.Tx, format, source string) (map[[2]string]uuid.UUID, error) {
-	rows, err := tx.Query(ctx, `SELECT a.key, a.currency, a.account_id, i.mapping
+	rows, err := tx.Query(ctx, `SELECT a.key, a.currency, a.account_id, i.mapping, i.state
 		FROM import_account a JOIN import i ON i.space_id = a.space_id AND i.id = a.import_id
 		WHERE a.space_id = `+base.CurSpace+` AND i.author = `+base.CurUser+` AND a.account_id IS NOT NULL AND i.state <> 'undone'
 		  -- A Revolut pocket has the same name in its own export and through camt-csv.
@@ -83,9 +83,11 @@ func (s *Service) lastChosen(ctx context.Context, tx pgx.Tx, format, source stri
 	var key, currency string
 	var id uuid.UUID
 	var mapping []byte
-	_, err = pgx.ForEachRow(rows, []any{&key, &currency, &id, &mapping}, func() error {
+	var state string
+	_, err = pgx.ForEachRow(rows, []any{&key, &currency, &id, &mapping, &state}, func() error {
 		k := [2]string{key, currency}
-		if _, later := out[k]; !later && sourceOf(format, mapping) == source {
+		// A guess that waits is no choice; an import done with it is.
+		if _, later := out[k]; !later && sourceOf(format, mapping) == source && (state != "preview" || !isGuess(mapping, k)) {
 			out[k] = id
 		}
 		return nil
@@ -194,6 +196,9 @@ type importDraft struct {
 	moves            []openingMove
 	positions        []*importPosition
 	earlier          map[string]string // starts moved back, as answered
+	checks           []storedCheck     // of a PDF file
+	unproven         bool
+	guessed          [][2]string // accounts that only the other Viseca format proposes
 	categories       map[uuid.UUID]names.Category
 	ordered          []names.Category // by id
 	names            *names.KnownNames
@@ -260,12 +265,12 @@ func (s *Service) load(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 		return nil, err
 	}
 	d.source = sourceOf(d.format, mapping)
-	if securitiesFormats[d.format] != "" && len(mapping) > 0 {
+	if len(mapping) > 0 {
 		var saved savedMapping
 		if err := json.Unmarshal(mapping, &saved); err != nil {
 			return nil, err
 		}
-		d.earlier = saved.Openings
+		d.earlier, d.checks, d.unproven, d.guessed = saved.Openings, saved.Checks, saved.Unproven, saved.Guessed
 	}
 	d.today = s.db.Now().Format(time.DateOnly)
 	if err := d.loadCategories(ctx, tx, mapping); err != nil {
@@ -649,7 +654,8 @@ func (d *importDraft) known(r *importRow, f string, books bookPrints) {
 	case !books.linked[p]:
 		r.reason = "unlinked"
 	// Two files may cut a day in two, and identical rows of each then pass for one.
-	case d.format == "csv" && (day == r.acct.from || day == r.acct.to):
+	// The key of a PDF of an unknown bank holds the first line of a payment alone: the same holds of it.
+	case (d.format == "csv" || d.format == "pdf-generic") && (day == r.acct.from || day == r.acct.to):
 		r.reason = "edge_day"
 	}
 }
@@ -1007,25 +1013,109 @@ func (d *importDraft) near(r *importRow, c *candidate) bool {
 	return base.Apart(c.day, r.day) <= entries.NearDays && !(c.trade && securitiesFormats[d.format] != "")
 }
 
-// otherSource reports that the books hold a line for the amount and day of r, from another kind of
-// file, that this one does not name: it may be the same movement, which no fingerprint can tell. same
-// are the operations of its amount, held the fingerprints of this file that the books hold.
-func (d *importDraft) otherSource(r *importRow, same []*candidate, held map[string]bool) bool {
+// otherSource gives the rows, all of one account and amount, that the books may hold already: they have
+// a line for the amount and a near day, from another kind of file, that this one does not name, and no
+// fingerprint can tell it is the same movement. One line takes one operation at most: a row beyond the
+// operations there are is new without a question only when an asked row has its days, text and payee;
+// any other near a line may be the one that the books hold. same are the operations of the amount, held the
+// fingerprints of this file that the books hold.
+func (d *importDraft) otherSource(rows []*importRow, same []*candidate, held map[string]bool) map[*importRow]bool {
+	var lines []int
 	for _, c := range same {
-		if !d.near(r, c) {
-			continue
-		}
 		for i, f := range c.fingerprints {
-			if !held[f] && c.sources[i] != d.source {
-				return true
+			// The money of a movement is not a deposit or a fee.
+			if !held[f] && c.sources[i] != d.source && !(c.trade && securitiesFormats[d.format] != "") {
+				lines = append(lines, c.day)
+				break
 			}
 		}
 	}
 	// A line that was detached is the same question: its operation is free again.
-	return slices.ContainsFunc(d.loose, func(l looseLine) bool {
-		return l.account == r.account && l.amount == r.amount.String() && base.Apart(l.day, r.day) <= entries.NearDays &&
-			!held[l.fingerprint] && l.source != d.source
-	})
+	for _, l := range d.loose {
+		if l.account == rows[0].account && l.amount == rows[0].amount.String() && !held[l.fingerprint] && l.source != d.source {
+			lines = append(lines, l.day)
+		}
+	}
+	days := make([]int, len(rows))
+	for i, r := range rows {
+		days[i] = r.day
+	}
+	out, said := map[*importRow]bool{}, map[string]bool{}
+	what := func(r *importRow) string {
+		row := r.data.Row
+		return strings.Join([]string{rowDate(row), bookDate(row), payee.Key(row.Text), payee.Key(row.Payee)}, "\x1f")
+	}
+	claimed := claim(days, lines)
+	for i, r := range rows {
+		if claimed[i] {
+			out[r], said[what(r)] = true, true
+		}
+	}
+	near := func(r *importRow) bool {
+		return slices.ContainsFunc(lines, func(day int) bool { return base.Apart(day, r.day) <= entries.NearDays })
+	}
+	for _, r := range rows {
+		if !out[r] && near(r) && !said[what(r)] {
+			out[r] = true
+		}
+	}
+	return out
+}
+
+// claim says which rows, by their day, take one of the lines, each line once and entries.NearDays apart
+// at most. As many rows as can be take one, those of the very day of a line first when that costs none.
+func claim(rows, lines []int) []bool {
+	order := make([]int, len(rows))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return rows[a] - rows[b] })
+	lines = slices.Sorted(slices.Values(lines))
+	match := func(exact bool) (took []bool, n int) {
+		took = make([]bool, len(rows))
+		used := make([]bool, len(lines))
+		near := []int{0, entries.NearDays}
+		if !exact {
+			near = near[1:]
+		}
+		for _, apart := range near {
+			// The earliest line in reach, rows in the order of their days: no other choice takes more.
+			for _, i := range order {
+				if took[i] {
+					continue
+				}
+				from, _ := slices.BinarySearch(lines, rows[i]-apart)
+				for j := from; j < len(lines) && lines[j] <= rows[i]+apart; j++ {
+					if !used[j] {
+						took[i], used[j], n = true, true, n+1
+						break
+					}
+				}
+			}
+		}
+		return took, n
+	}
+	near, most := match(false)
+	if exact, n := match(true); n == most {
+		return exact
+	}
+	return near
+}
+
+// elsewhere is otherSource for every new row, by account and amount.
+func (d *importDraft) elsewhere(same map[amountKey][]*candidate, held map[uuid.UUID]map[string]bool) map[*importRow]bool {
+	rows := map[amountKey][]*importRow{}
+	for _, r := range d.rows {
+		if r.decision == "new" && r.account != uuid.Nil() && r.movement() == nil {
+			k := amountKey{account: r.account, amount: r.amount.String()}
+			rows[k] = append(rows[k], r)
+		}
+	}
+	out := map[*importRow]bool{}
+	for k, of := range rows {
+		maps.Copy(out, d.otherSource(of, same[k], held[k.account]))
+	}
+	return out
 }
 
 // link is step 4: an operation of the same account and amount, not linked, three days apart at most.
@@ -1038,7 +1128,7 @@ func link(d *importDraft, list []*candidate, held map[uuid.UUID]map[string]bool)
 	claimed = map[uuid.UUID]bool{}
 	free, rows := inLots(same), map[amountKey][]*importRow{}
 	var keys []amountKey
-	elsewhere := map[*importRow]bool{}
+	elsewhere := d.elsewhere(same, held)
 	for _, r := range d.rows {
 		if r.decision != "new" || r.account == uuid.Nil() || r.movement() != nil {
 			continue
@@ -1054,13 +1144,12 @@ func link(d *importDraft, list []*candidate, held map[uuid.UUID]map[string]bool)
 				}
 			}
 		}
-		other := d.otherSource(r, same[k], held[r.account])
-		switch {
+		switch other := elsewhere[r]; {
 		case lot:
 			if rows[k] == nil {
 				keys = append(keys, k)
 			}
-			rows[k], elsewhere[r] = append(rows[k], r), other
+			rows[k] = append(rows[k], r)
 		case other:
 			r.decision, r.reason = "check", "other_source"
 		case len(r.targets) == 1:
@@ -1644,13 +1733,15 @@ func (d *importDraft) suggest(a *importAccount) *AccountSuggestion {
 		out.Type, out.Name = "invest", name+" "+a.currency
 	}
 	switch {
-	case d.format == "viseca":
+	case d.format == "viseca" || d.format == "viseca-pdf":
 		out.Type = "card"
 	case (d.format == "revolut" || strings.HasPrefix(a.key, "revolut:")) && (strings.Contains(a.key, ":savings:") || strings.Contains(a.key, ":deposit:")):
 		out.Type = "savings"
 	}
 	if out.Name == "" {
 		switch d.format {
+		case "viseca-pdf":
+			out.Name = "Viseca " + a.currency
 		case "revolut", "viseca":
 			out.Name = strings.ToUpper(d.format[:1]) + d.format[1:] + " " + a.currency
 		default:
@@ -1710,14 +1801,16 @@ func (d *importDraft) preview() Preview {
 			}
 			out.Unsure = open > 1
 		}
+		out.Unsure = out.Unsure || a.account != nil && slices.Contains(d.guessed, [2]string{a.key, a.currency})
 		p.Accounts = append(p.Accounts, out)
 	}
 	for _, r := range d.rows {
-		out := PreviewRow{Position: r.position, Kept: r.kept, Currency: r.data.Currency, Amount: r.amount, Payee: r.payee,
+		out := PreviewRow{Position: r.position, Kept: r.kept, Currency: r.data.Currency, Amount: r.shownAmount(), Payee: r.payee,
 			Decision: r.decision, Reason: r.reason, Category: r.category, Targets: r.targets, Choice: r.choice, Text: r.data.Raw}
 		if r.acct != nil {
 			out.Account = r.acct.masked
 		}
+		out.BookedOn = r.data.BookedOn
 		if row := r.data.Row; row != nil {
 			out.OperatedOn, out.BookedOn, out.Text = row.OperatedOn, row.BookedOn, plainText(row.Text, 2000)
 		}
@@ -1747,8 +1840,21 @@ func (d *importDraft) preview() Preview {
 		p.Rows = append(p.Rows, out)
 	}
 	p.Missing = d.missing()
+	// The figures were written by savedProof: they read.
+	_ = d.proof(&p)
 	p.Digest = d.digest(p)
 	return p
+}
+
+// shownAmount is the money of a row; of one that was not read whole, what could be read of it, so that it
+// can be entered by hand.
+func (r *importRow) shownAmount() *money.Money {
+	if r.amount == nil && r.data.Row == nil && r.data.Amount != "" {
+		if m, err := money.Parse(r.data.Amount, r.data.Currency); err == nil {
+			return &m
+		}
+	}
+	return r.amount
 }
 
 // booked makes a row of the preview say what the commit would write: a link keeps the category of its

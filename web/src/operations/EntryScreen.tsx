@@ -181,6 +181,7 @@ const asOperation = ({ input }: { input: BillStart }) =>
   ({
     account_id: input.account_id,
     amount: input.amount,
+    operated_on: input.operated_on,
     payee: input.payee,
     note: input.note,
     project_id: input.project_id,

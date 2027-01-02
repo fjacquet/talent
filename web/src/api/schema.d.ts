@@ -6763,7 +6763,7 @@ export interface paths {
         put?: never;
         /**
          * Read a bank file into one's own preview, which takes the place of the one there was
-         * @description The file in base64, 10 MB and 5,000 rows at most, 10,000 for a CSV mapped as a history (422 `too_large`), in a body of 14 MiB at most (413 `too_large`). One person sends 300 files an hour, a peek included, and the server reads two at a time (429). The formats are camt.053, the exports of Revolut and Viseca, the standard CSV of camt-csv, any other CSV, and the XLSX of Crédit Agricole and Lendosphere; anything else, a PDF or another workbook too, is 422 `import_format`, and a file that cannot be read 422 `unreadable_file`. For a CSV whose columns are not known yet, nothing is stored and the answer holds needs_mapping alone: send the file again with the mapping.
+         * @description The file in base64, 10 MB and 5,000 rows at most, 10,000 for a CSV mapped as a history (422 `too_large`), in a body of 14 MiB at most (413 `too_large`). One person sends 300 files an hour, a peek included, and the server reads two at a time (429). The formats are camt.053, the exports of Revolut and Viseca, the standard CSV of camt-csv, any other CSV, the XLSX of Crédit Agricole and Lendosphere, and the PDF statement of a bank; anything else, another workbook or an unknown document too, is 422 `import_format`, and a file that cannot be read 422 `unreadable_file`. A PDF file that needs a password is 422 `encrypted_file`, one whose text may be missing or wrong, a scan included, 422 `unreliable_file`. For a CSV whose columns are not known yet, nothing is stored and the answer holds needs_mapping alone: send the file again with the mapping.
          */
         post: {
             parameters: {
@@ -6946,7 +6946,7 @@ export interface paths {
         put?: never;
         /**
          * Write the preview into the books as it was shown, or nothing
-         * @description 422 `import_unresolved` while a row waits for an answer or an account. 409 `preview_changed`, with the preview as it is now in current, when the digest no longer names what the books say.
+         * @description 422 `import_unresolved` while a row waits for an answer or an account. 409 `preview_changed`, with the preview as it is now in current, when the digest no longer names what the books say. 422 `unproven_unconfirmed` when the preview is unproven and compared is not true.
          */
         post: {
             parameters: {
@@ -6962,6 +6962,8 @@ export interface paths {
                     "application/json": {
                         /** @description As the preview gave it */
                         digest: string;
+                        /** @description The person compared an unproven preview with its document */
+                        compared?: boolean;
                     };
                 };
             };
@@ -10106,7 +10108,7 @@ export interface components {
             id?: string;
             file_name?: string;
             /** @enum {string} */
-            format?: "camt053" | "camt-csv" | "revolut" | "viseca" | "csv" | "selma" | "revolut-invest" | "revolut-crypto" | "credit-agricole" | "lendosphere";
+            format?: "camt053" | "camt-csv" | "revolut" | "viseca" | "csv" | "selma" | "revolut-invest" | "revolut-crypto" | "credit-agricole" | "lendosphere" | "viseca-pdf" | "reka" | "pdf-generic";
             /** @description Names what was shown; a commit sends it back */
             digest?: string;
             accounts?: components["schemas"]["PreviewAccount"][];
@@ -10127,6 +10129,21 @@ export interface components {
             securities?: boolean;
             /** @description Of a file of securities: the money of its refused rows, which the balance lacks, per currency */
             missing?: components["schemas"]["Money"][];
+            /** @description Of a PDF file: each total or balance it prints, beside what the rows read give; the sign is that of the document */
+            checks?: {
+                line: number;
+                printed: string;
+                read: string;
+                /** @description Printed less read */
+                gap: string;
+                currency: string;
+            }[];
+            /** @description The rows must be compared with the document before they are written */
+            unproven?: boolean;
+            /** @description Of a PDF file: rows read */
+            read_rows?: number;
+            /** @description Of a PDF file: the sum of the rows read, per currency */
+            sums?: components["schemas"]["Money"][];
             /** @description The positions that the import would create */
             positions?: {
                 account_key: string;
@@ -11330,7 +11347,7 @@ export interface components {
                 "application/json": components["schemas"]["Preview"];
             };
         };
-        /** @description `too_large`, `import_format`, `unreadable_file`, `import_unresolved`, or a rule of the books as in a change of an operation */
+        /** @description `too_large`, `import_format`, `unreadable_file`, `encrypted_file`, `unreliable_file`, `import_unresolved`, `unproven_unconfirmed`, or a rule of the books as in a change of an operation */
         ImportRefused: {
             headers: {
                 [name: string]: unknown;

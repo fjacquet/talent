@@ -2971,9 +2971,11 @@ paths:
         The file in base64, 10 MB and 5,000 rows at most, 10,000 for a CSV mapped as a history (422
         `too_large`), in a body of 14 MiB at most (413 `too_large`). One person sends 300 files an hour, a
         peek included, and the server reads two at a time (429). The
-        formats are camt.053, the exports of Revolut and Viseca, the standard CSV of camt-csv, any other CSV, and the XLSX of
-        Crédit Agricole and Lendosphere; anything else, a PDF or another workbook
-        too, is 422 `import_format`, and a file that cannot be read 422 `unreadable_file`. For a CSV whose
+        formats are camt.053, the exports of Revolut and Viseca, the standard CSV of camt-csv, any other CSV, the XLSX of
+        Crédit Agricole and Lendosphere, and the PDF statement of a bank; anything else, another workbook or an unknown
+        document too, is 422 `import_format`, and a file that cannot be read 422 `unreadable_file`. A PDF file that needs
+        a password is 422 `encrypted_file`, one whose text may be missing or wrong, a scan included, 422
+        `unreliable_file`. For a CSV whose
         columns are not known yet, nothing is stored and the answer holds needs_mapping alone: send the
         file again with the mapping.
       parameters: [{ $ref: "#/components/parameters/Space" }]
@@ -3073,7 +3075,8 @@ paths:
       summary: Write the preview into the books as it was shown, or nothing
       description: >
         422 `import_unresolved` while a row waits for an answer or an account. 409 `preview_changed`, with
-        the preview as it is now in current, when the digest no longer names what the books say.
+        the preview as it is now in current, when the digest no longer names what the books say. 422
+        `unproven_unconfirmed` when the preview is unproven and compared is not true.
       parameters: [{ $ref: "#/components/parameters/Space" }]
       requestBody:
         required: true
@@ -3085,6 +3088,7 @@ paths:
               required: [digest]
               properties:
                 digest: { type: string, description: As the preview gave it }
+                compared: { type: boolean, description: "The person compared an unproven preview with its document" }
       responses:
         "200":
           description: Written
@@ -3911,7 +3915,7 @@ components:
         application/json:
           schema: { $ref: "#/components/schemas/Preview" }
     ImportRefused:
-      description: "`too_large`, `import_format`, `unreadable_file`, `import_unresolved`, or a rule of the books as in a change of an operation"
+      description: "`too_large`, `import_format`, `unreadable_file`, `encrypted_file`, `unreliable_file`, `import_unresolved`, `unproven_unconfirmed`, or a rule of the books as in a change of an operation"
       content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }
     LogoSet:
       description: The new logo
@@ -5091,7 +5095,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         file_name: { type: string }
-        format: { type: string, enum: [camt053, camt-csv, revolut, viseca, csv, selma, revolut-invest, revolut-crypto, credit-agricole, lendosphere] }
+        format: { type: string, enum: [camt053, camt-csv, revolut, viseca, csv, selma, revolut-invest, revolut-crypto, credit-agricole, lendosphere, viseca-pdf, reka, pdf-generic] }
         digest: { type: string, description: Names what was shown; a commit sends it back }
         accounts: { type: array, items: { $ref: "#/components/schemas/PreviewAccount" } }
         counts: { type: object, description: "Rows per decision; left_out counts those the person chose not to import", additionalProperties: { type: integer } }
@@ -5105,6 +5109,22 @@ components:
           type: array
           description: "Of a file of securities: the money of its refused rows, which the balance lacks, per currency"
           items: { $ref: "#/components/schemas/Money" }
+        checks:
+          type: array
+          description: "Of a PDF file: each total or balance it prints, beside what the rows read give; the sign is that of the document"
+          items:
+            type: object
+            additionalProperties: false
+            required: [line, printed, read, gap, currency]
+            properties:
+              line: { type: integer }
+              printed: { type: string }
+              read: { type: string }
+              gap: { type: string, description: "Printed less read" }
+              currency: { type: string }
+        unproven: { type: boolean, description: "The rows must be compared with the document before they are written" }
+        read_rows: { type: integer, description: "Of a PDF file: rows read" }
+        sums: { type: array, description: "Of a PDF file: the sum of the rows read, per currency", items: { $ref: "#/components/schemas/Money" } }
         positions:
           type: array
           description: "The positions that the import would create"

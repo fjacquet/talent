@@ -475,7 +475,7 @@ func TestRandomStatements(t *testing.T) {
 			refs++
 			b.Exec(b.Alice, "UPDATE account_private SET iban = $2 WHERE account_id = $1", b.Joint, ledgertest.IbanJoint)
 			p := b.PreviewFile(b.Alice, file)
-			_, err = b.Imports.CommitImport(ctx, b.Alice, p.Digest)
+			_, err = b.Imports.CommitImport(ctx, b.Alice, p.Digest, false)
 		case 6, 7:
 			if draft == uuid.Nil() {
 				_, err = b.Entries.OpenStatement(ctx, b.Alice, b.Joint, entries.StatementInput{To: day(), Closing: value})

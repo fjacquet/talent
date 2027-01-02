@@ -385,7 +385,7 @@ func newStage(t *testing.T, skipChecks bool) *stage {
 		}
 		return p
 	}
-	done, err := w.ledger.Imports.CommitImport(ctx, f.Alice, preview("Hidden-import", "0.00").Digest)
+	done, err := w.ledger.Imports.CommitImport(ctx, f.Alice, preview("Hidden-import", "0.00").Digest, false)
 	if err != nil {
 		t.Fatal(err)
 	}

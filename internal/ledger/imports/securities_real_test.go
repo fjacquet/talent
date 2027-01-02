@@ -93,7 +93,7 @@ func TestRealSecuritiesImport(t *testing.T) {
 			if len(answers) > 0 {
 				p = b.Choose(b.David, answers...)
 			}
-			r, err := b.Imports.CommitImport(ctx, b.David, p.Digest)
+			r, err := b.Imports.CommitImport(ctx, b.David, p.Digest, false)
 			b.Must(err)
 			add(f.format, who+"added", r.Added)
 			add(f.format, who+"known", r.Known)
