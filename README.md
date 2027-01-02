@@ -110,7 +110,7 @@ Le [mode d'emploi](https://fjacquet.github.io/talent/) (dossier [docs/](docs/)),
 [![Go](https://img.shields.io/github/go-mod/go-version/fjacquet/talent?logo=go&logoColor=white)](go.mod)
 [![React](https://img.shields.io/github/package-json/dependency-version/fjacquet/talent/react?filename=web%2Fpackage.json&logo=react&label=React)](web/package.json)
 
-Il faut Go 1.27.5, Node 26 et Docker, qui sert aux tests de base de données.
+Il faut la version de Go indiquée dans [go.mod](go.mod), Node 26, [uv](https://docs.astral.sh/uv/) (pour Semgrep) et Docker, qui sert aux tests de base de données.
 
 ```sh
 cd web && npm ci && npx playwright install chromium && cd ..   # une seule fois
