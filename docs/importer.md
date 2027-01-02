@@ -49,13 +49,23 @@ formule n'est calculée. Un fichier fait 10 Mo et 5 000 lignes au plus, 256 colo
 
 **Crédit Agricole** met tous vos comptes dans un seul fichier : Talent en propose un par numéro, au nom du titulaire.
 Deux comptes du même titulaire sont proposés sous le même nom : changez-en un. Le solde du fichier est celui du jour du
-téléchargement, et le solde de départ proposé s'en déduit. Quand une ligne d'un compte est illisible, elle est montrée
+téléchargement, et le solde de départ proposé s'en déduit. Quand la période du fichier se termine avant ce jour, le
+solde imprimé n'est pas celui de la période : Talent ne propose pas de solde de départ, saisissez-le. Quand une ligne d'un compte est illisible, elle est montrée
 avec son texte, les autres sont écrites, et aucun solde de départ n'est déduit : saisissez-le.
+
+Le fichier nomme un compte par son numéro de 11 chiffres : un compte créé à la main avec son IBAN complet n'est pas
+reconnu. La première fois, touchez **Ce compte existe déjà : le choisir** au lieu d'en créer un second ; Talent retient
+ce choix.
 
 **Lendosphere** est un seul compte, qui vaut l'argent disponible plus le capital prêté. Seuls les versements (des
 virements, qui attendent leur autre côté) et les intérêts sont repris. Un prêt à un projet et le capital remboursé
 restent dans le compte : ils ne sont ni montrés ni comptés. Le fichier ne dit aucun solde : donnez le solde de départ,
 et Talent n'a rien à quoi comparer le sien.
+
+Le fichier de Lendosphere ne nomme pas le compte : si vous en importez un second, Talent propose le dernier que vous
+avez choisi. Dans l'aperçu, touchez **Changer**, puis **Créer un nouveau compte** la première fois (donnez-lui un autre
+nom), ou choisissez le bon compte, et vérifiez-le à chaque import. Donnez ces fichiers un à un : choisis ensemble, ils
+peuvent être écrits sur le même compte sans question.
 
 ## Un CSV inconnu
 
