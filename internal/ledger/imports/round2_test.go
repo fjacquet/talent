@@ -2,6 +2,7 @@ package imports_test
 
 import (
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -164,11 +165,16 @@ func TestEveryReasonIsInTheContract(t *testing.T) {
 	}
 	named := strings.Split(strings.ReplaceAll(string(enum[1]), " ", ""), ",")
 	var given []string
-	line := regexp.MustCompile(`(?m)^.*(\breason\b|\.reason\b|refuse\(|reject\().*$`)
+	// A reason stands on a line that says so, or is the second value that a reader of a row returns.
+	line := regexp.MustCompile(`(?m)^.*(\breason\b|\.reason\b|refuse\(|reject\(|return [\w.]+, "[a-z_]+"$).*$`)
 	word := regexp.MustCompile(`"([a-z_]+)"`)
-	read := library(t) + "/statement/"
-	for _, file := range []string{"decide.go", "commit.go", "history.go", read + "camt.go", read + "revolut.go",
-		read + "viseca.go", read + "mapped.go", read + "table.go", read + "securities.go", "securities.go", "moment.go", read + "camtcsv.go"} {
+	// Every file of the library, so that a new reader of it is not forgotten here.
+	read, err := filepath.Glob(library(t) + "/statement/*.go")
+	if err != nil || len(read) == 0 {
+		t.Fatal("no file of the library to read", err)
+	}
+	read = slices.DeleteFunc(read, func(f string) bool { return strings.HasSuffix(f, "_test.go") })
+	for _, file := range append(read, "decide.go", "commit.go", "history.go", "securities.go", "moment.go") {
 		source, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
