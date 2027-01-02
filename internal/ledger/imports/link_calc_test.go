@@ -4,6 +4,7 @@ import (
 	"testing"
 	"uuid"
 
+	"github.com/fjacquet/go-bankfiles/statement"
 	"github.com/fjacquet/talent/internal/money"
 )
 
@@ -14,7 +15,7 @@ func TestOtherSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := &importDraft{format: "camt053", source: "camt053"}
-	r := &importRow{account: account, amount: &amount, day: 100}
+	r := &importRow{account: account, amount: &amount, day: 100, data: storedRow{Row: &statement.Row{}}}
 	line := func(source string, day int) []*candidate {
 		return []*candidate{{day: day, fingerprints: []string{"f"}, sources: []string{source}}}
 	}

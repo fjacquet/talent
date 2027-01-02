@@ -654,7 +654,7 @@ func (d *importDraft) known(r *importRow, f string, books bookPrints) {
 	case !books.linked[p]:
 		r.reason = "unlinked"
 	// Two files may cut a day in two, and identical rows of each then pass for one.
-	case d.format == "csv" && (day == r.acct.from || day == r.acct.to):
+		case d.format == "csv" && (day == r.acct.from || day == r.acct.to):
 		r.reason = "edge_day"
 	}
 }
@@ -1015,8 +1015,9 @@ func (d *importDraft) near(r *importRow, c *candidate) bool {
 // otherSource gives the rows, all of one account and amount, that the books may hold already: they have
 // a line for the amount and a near day, from another kind of file, that this one does not name, and no
 // fingerprint can tell it is the same movement. One line takes one operation at most: a row beyond the
-// operations there are is new. same are the operations of the amount, held the fingerprints of this file
-// that the books hold.
+// operations there are is new without a question only when an asked row of the same day says the same;
+// any other near a line may be the one that the books hold. same are the operations of the amount, held the
+// fingerprints of this file that the books hold.
 func (d *importDraft) otherSource(rows []*importRow, same []*candidate, held map[string]bool) map[*importRow]bool {
 	var lines []int
 	for _, c := range same {
@@ -1038,10 +1039,20 @@ func (d *importDraft) otherSource(rows []*importRow, same []*candidate, held map
 	for i, r := range rows {
 		days[i] = r.day
 	}
-	out := map[*importRow]bool{}
-	for i, asked := range claim(days, lines) {
-		if asked {
-			out[rows[i]] = true
+	out, said := map[*importRow]bool{}, map[string]bool{}
+	what := func(r *importRow) string { return rowDate(r.data.Row) + "\x1f" + payee.Key(r.data.Row.Text) }
+	claimed := claim(days, lines)
+	for i, r := range rows {
+		if claimed[i] {
+			out[r], said[what(r)] = true, true
+		}
+	}
+	near := func(r *importRow) bool {
+		return slices.ContainsFunc(lines, func(day int) bool { return base.Apart(day, r.day) <= entries.NearDays })
+	}
+	for _, r := range rows {
+		if !out[r] && near(r) && !said[what(r)] {
+			out[r] = true
 		}
 	}
 	return out

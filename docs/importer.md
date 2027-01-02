@@ -94,8 +94,9 @@ Viseca ne nomme pas la carte de la même façon dans les deux fichiers : Talent 
 pour l'autre format, et le demande si vous en avez choisi plusieurs. Ce compte proposé reste **à vérifier** : la carte
 peut être une autre. Un lot s'arrête à ce fichier tant que vous ne l'avez pas vu ; touchez **Changer** pour le confirmer
 ou en prendre un autre. Après un import, Talent retient le choix. Rien ne dit avec certitude qu'un paiement est le
-même : il est **demandé**. Un paiement des comptes ne répond qu'à une ligne : de trois paiements égaux dont deux sont
-déjà là, deux sont demandés et le troisième est nouveau.
+même : il est **demandé**. Un paiement des comptes ne répond qu'à une ligne : de trois paiements égaux (même jour, même
+texte) dont deux sont déjà là, deux sont demandés et le troisième est nouveau. Toute autre ligne du même montant, à
+trois jours près, est demandée aussi : ce peut être elle qui est déjà là.
 
 ## Un CSV inconnu
 

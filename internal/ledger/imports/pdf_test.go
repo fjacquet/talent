@@ -159,3 +159,32 @@ func TestTheAccountOfTheOtherFormatIsUnsureUntilChosen(t *testing.T) {
 		})
 	}
 }
+
+// A row beyond the lines of the books is new without a question only when it says what an asked row
+// says, the same day: any other near a line may be the one that the books hold.
+func TestARowNearALineIsAskedUnlessItRepeatsAnAskedOne(t *testing.T) {
+	csv := func(day int) []byte {
+		return []byte("TransactionId,CardId,Date,ValutaDate,Amount,Currency,OriginalAmount,OriginalCurrency,MerchantName,MerchantPlace,MerchantCountry,StateType,Details,Type,Exchange Rate\n" +
+			"T0,CARD-A,2026-03-01 10:30:00,2026-03-01 00:00:00,2.00,CHF,,,Cafe,Bern,CH,BOOKED,Cafe,merchant,\n" +
+			fmt.Sprintf("T1,CARD-A,2026-03-%02d 10:30:00,2026-03-%02d 00:00:00,10.00,CHF,,,Kiosque,Bern,CH,BOOKED,Kiosque,merchant,\n", day, day+1))
+	}
+	pdf := func(bakery, kiosk int) []byte {
+		return pdfOf("Date valeur Détails Monnaie Montant CHF", "1234 56XX XXXX 7890 Visa Gold, Jeanne Exemple",
+			fmt.Sprintf("%02d.03.26 %02d.03.26 BOULANGERIE, BERN CH 10.00", bakery, bakery+1),
+			fmt.Sprintf("%02d.03.26 %02d.03.26 KIOSQUE, BERN CH 10.00", kiosk, kiosk+1),
+			"Total en faveur de Viseca 20.00")
+	}
+	for name, c := range map[string]struct{ held, bakery, kiosk int }{"the same day": {3, 3, 3}, "days around the line": {5, 3, 6}} {
+		t.Run(name, func(t *testing.T) {
+			b := ledgertest.New(t)
+			b.Load(b.Alice, csv(c.held))
+			ledgertest.Want(t, ledgertest.Decisions(b.PreviewFile(b.Alice, pdf(c.bakery, c.kiosk))), "check:other_source", "check:other_source")
+		})
+	}
+	t.Run("camt-csv after camt.053", func(t *testing.T) {
+		b := ledgertest.New(t)
+		b.Load(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 100000, 1, 31, []ledgertest.BankEntry{{Day: 1, Cents: -200, Info: "PMT CARTE CAFE"}, {Day: 5, Cents: -1000, Info: "PMT CARTE KIOSQUE"}}))
+		p := b.PreviewFile(b.Alice, camtcsvFile("", []ledgertest.BankEntry{{Day: 3, Cents: -1000, Info: "PMT CARTE BOULANGERIE"}, {Day: 6, Cents: -1000, Info: "PMT CARTE KIOSQUE"}}))
+		ledgertest.Want(t, ledgertest.Decisions(p), "check:other_source", "check:other_source")
+	})
+}

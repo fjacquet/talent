@@ -18,8 +18,9 @@ Certaines banques ne donnent qu'un PDF, souvent reçu sur un téléphone. Un PDF
 - **Un document non prouvé** (aucun total, un écart, une banque inconnue) n'est écrit qu'avec le champ `compared` : le
   serveur le refuse sans lui (`unproven_unconfirmed`), et un lot s'arrête.
 - **Le même mois en CSV et en PDF** : Viseca ne donne pas de référence commune. Un paiement probable est demandé, jamais
-  écrit en silence. Une ligne d'un autre genre de fichier ne répond qu'à une ligne : les paiements en plus sont
-  nouveaux. La règle vaut aussi entre les autres genres de fichiers (camt.053 et camt-csv, Revolut).
+  écrit en silence. Une ligne d'un autre genre de fichier ne répond qu'à une ligne : un paiement en plus n'est
+  nouveau sans question que s'il a le même jour et le même texte qu'un paiement demandé ; toute autre ligne proche est
+  demandée aussi. La règle vaut aussi entre les autres genres de fichiers (camt.053 et camt-csv, Revolut).
 - Le compte choisi pour l'autre format de Viseca est proposé quand il n'y en a qu'un. C'est une supposition (la carte
   peut être une autre) : l'aperçu le marque `unsure`, un lot s'y arrête, jusqu'à ce que la personne ait choisi ou que ce
   fichier ait été importé.
