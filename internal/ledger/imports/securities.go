@@ -736,16 +736,32 @@ func (d *importDraft) compareKnown(amount func(uuid.UUID, string) money.Money,
 	return booksGaps{gaps, lacking, beyond}, nil
 }
 
-// decideRows says what becomes of each movement, and of each charge that stands alone. It takes from
-// found.beyond what a charge alone explains. next identifies a charge to write by itself.
-func (d *importDraft) decideRows(found booksGaps, take func(uuid.UUID, statement.Charge) bool,
-	next func(uuid.UUID, string) string) error {
-	gaps, lacking, beyond := found.gaps, found.lacking, found.beyond
-	// refuse says what is missing of a row that is not written.
-	refuse := func(r *importRow, short money.Money) {
-		r.decision, r.reason, r.spare, r.short = "rejected", "other_amount", "", &short
-	}
-	// A charge that stands alone here and that this surplus covers is in the books already.
+// lacks says what is missing of a row that is not written.
+func (r *importRow) lacks(short money.Money) {
+	r.decision, r.reason, r.spare, r.short = "rejected", "other_amount", "", &short
+}
+
+// holdBack refuses a row whose duty or tax the books may count already.
+func (r *importRow) holdBack(short money.Money) {
+	r.lacks(short)
+	r.reason = "duty_held"
+}
+
+// doubt holds back a row that the books may hold whole: nothing is said to be missing from them.
+func (r *importRow) doubt() { r.holdBack(money.Money{Currency: r.amount.Currency}) }
+
+func dayOfRow(r *importRow, isin string) dayOf { return dayOf{r.account, r.data.Row.OperatedOn, isin} }
+
+// unsure reports money of the day of r that the books hold and nothing here explains: any charge of it
+// may be that money, whatever its size.
+func (b booksGaps) unsure(r *importRow, isin string) bool {
+	held, ok := b.beyond[dayOfRow(r, isin)]
+	return ok && held.Amount.Sign() > 0
+}
+
+// decideAlone takes from the surplus the charges that stand alone here: those that it covers are in the
+// books already.
+func (d *importDraft) decideAlone(found booksGaps) error {
 	var alone []*importRow
 	for _, x := range d.rows {
 		if row := x.data.Row; x.movement() == nil && x.decision == "new" && row != nil && row.Security != nil &&
@@ -753,11 +769,10 @@ func (d *importDraft) decideRows(found booksGaps, take func(uuid.UUID, statement
 			alone = append(alone, x)
 		}
 	}
-	of := func(r *importRow, isin string) dayOf { return dayOf{r.account, r.data.Row.OperatedOn, isin} }
 	var over []*importRow
 	for _, x := range alone {
-		k := of(x, x.data.Row.Security.ISIN)
-		held, ok := beyond[k]
+		k := dayOfRow(x, x.data.Row.Security.ISIN)
+		held, ok := found.beyond[k]
 		if !ok {
 			continue
 		}
@@ -766,29 +781,27 @@ func (d *importDraft) decideRows(found booksGaps, take func(uuid.UUID, statement
 			return err
 		}
 		if left.Amount.Sign() >= 0 {
-			x.decision, x.reason, beyond[k] = "known", "", left
+			x.decision, x.reason, found.beyond[k] = "known", "", left
 		} else {
 			over = append(over, x)
 		}
 	}
-	// hold refuses a row whose duty or tax the books may count already.
-	hold := func(r *importRow, short money.Money) {
-		refuse(r, short)
-		r.reason = "duty_held"
-	}
-	// doubt holds back a row that the books may hold whole: nothing is said to be missing from them.
-	doubt := func(r *importRow) { hold(r, money.Money{Currency: r.amount.Currency}) }
-	// unsure reports money of the day that the books hold and nothing here explains: any charge of it
-	// may be that money, whatever its size.
-	unsure := func(r *importRow, isin string) bool {
-		held, ok := beyond[of(r, isin)]
-		return ok && held.Amount.Sign() > 0
-	}
 	for _, x := range over {
-		if unsure(x, x.data.Row.Security.ISIN) {
-			doubt(x)
+		if found.unsure(x, x.data.Row.Security.ISIN) {
+			x.doubt()
 		}
 	}
+	return nil
+}
+
+// decideRows says what becomes of each movement, once the charges that stand alone are decided. next
+// identifies a charge to write by itself.
+func (d *importDraft) decideRows(found booksGaps, take func(uuid.UUID, statement.Charge) bool,
+	next func(uuid.UUID, string) string) error {
+	if err := d.decideAlone(found); err != nil {
+		return err
+	}
+	gaps, lacking := found.gaps, found.lacking
 	for _, r := range d.rows {
 		m := r.movement()
 		if m == nil || r.account == uuid.Nil() || r.decision != "new" && r.decision != "known" {
@@ -812,7 +825,7 @@ func (d *importDraft) decideRows(found booksGaps, take func(uuid.UUID, statement
 				}
 				r.amount, r.fee = &rest, &fee
 			}
-			if len(joined) > 0 && unsure(r, m.ISIN) {
+			if len(joined) > 0 && found.unsure(r, m.ISIN) {
 				rest := *r.amount
 				for _, c := range joined {
 					var err error
@@ -820,7 +833,7 @@ func (d *importDraft) decideRows(found booksGaps, take func(uuid.UUID, statement
 						return err
 					}
 				}
-				hold(r, rest)
+				r.holdBack(rest)
 			}
 			continue
 		}
@@ -833,8 +846,8 @@ func (d *importDraft) decideRows(found booksGaps, take func(uuid.UUID, statement
 			continue
 		}
 		owed := chargesOf(lacking[r], gap)
-		if owed != nil && unsure(r, m.ISIN) {
-			doubt(r)
+		if owed != nil && found.unsure(r, m.ISIN) {
+			r.doubt()
 			continue
 		}
 		if owed != nil {
@@ -844,7 +857,7 @@ func (d *importDraft) decideRows(found booksGaps, take func(uuid.UUID, statement
 			r.charge(gap)
 			continue
 		}
-		refuse(r, gap)
+		r.lacks(gap)
 	}
 	return nil
 }
