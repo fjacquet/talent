@@ -6,6 +6,7 @@ import (
 	"slices"
 	"uuid"
 
+	"github.com/fjacquet/go-bankfiles/payee"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
@@ -69,7 +70,7 @@ func payeeKey(sense string, payee uuid.UUID) groupKey { return groupKey{sense, p
 func grouped(lines []line, categories map[uuid.UUID]names.Category) books {
 	b := books{groups: map[groupKey]*group{}, of: map[groupKey]*group{}}
 	for _, l := range lines {
-		k := groupKey{l.sense(), base.LabelKey(l.name)}
+		k := groupKey{l.sense(), payee.Key(l.name)}
 		g := b.groups[k]
 		if g == nil {
 			g = &group{}
@@ -118,7 +119,7 @@ func (b books) open() (doubts []Doubt, missing []names.Learnt) {
 		}
 	}
 	slices.SortFunc(doubts, func(a, b Doubt) int {
-		return cmp.Or(cmp.Compare(base.LabelKey(a.Name), base.LabelKey(b.Name)), cmp.Compare(a.Sense, b.Sense))
+		return cmp.Or(cmp.Compare(payee.Key(a.Name), payee.Key(b.Name)), cmp.Compare(a.Sense, b.Sense))
 	})
 	// A map has no order: the list keeps one.
 	slices.SortFunc(missing, func(a, b names.Learnt) int {

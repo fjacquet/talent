@@ -557,7 +557,7 @@ func rowPrint(format string, row *statement.Row, amount money.Money) string {
 	case row.Key != "" && format != "csv":
 		return "row:1:" + row.Key
 	}
-	sum := sha256.Sum256([]byte(rowDate(row) + "\x1f" + amount.String() + "\x1f" + base.LabelKey(row.Text)))
+	sum := sha256.Sum256([]byte(rowDate(row) + "\x1f" + amount.String() + "\x1f" + payee.Key(row.Text)))
 	return "row:1:" + hex.EncodeToString(sum[:])
 }
 
@@ -1376,9 +1376,9 @@ func (d *importDraft) propose(r *importRow, used map[string]uuid.UUID) {
 		r.category = &id
 	}
 	if row.Category != "" {
-		want := base.LabelKey(row.Category)
+		want := payee.Key(row.Category)
 		for _, c := range d.ordered {
-			if base.LabelKey(c.Name) == want {
+			if payee.Key(c.Name) == want {
 				r.category = &c.ID
 				break
 			}
@@ -1421,7 +1421,7 @@ func (d *importDraft) ruleFor(r *importRow) {
 		if x.Category != nil && x.Sense == "expense" && d.categories[*x.Category].Sense == "income" {
 			continue
 		}
-		if r.account != uuid.Nil() && x.matches(base.LabelKey(x.Text), r.account, *r.amount, r.data.Row.Text, r.data.Row.Payee, r.data.Row.Named) {
+		if r.account != uuid.Nil() && x.matches(payee.Key(x.Text), r.account, *r.amount, r.data.Row.Text, r.data.Row.Payee, r.data.Row.Named) {
 			r.rule = &d.own[i]
 			return
 		}

@@ -62,7 +62,7 @@ type AliasIndex map[string]*PayeeAlias
 
 // Of is the alias that takes a name, the longest start deciding, or nil.
 func (a AliasIndex) Of(name string) *PayeeAlias {
-	words := strings.Fields(base.LabelKey(name))
+	words := strings.Fields(payee.Key(name))
 	for n := len(words); n > 0; n-- {
 		if x := a[strings.Join(words[:n], " ")]; x != nil {
 			return x
@@ -125,7 +125,7 @@ func (in *AliasInput) Check() (err error) {
 	}
 	starts := []string{}
 	for _, s := range in.Starts {
-		key := base.LabelKey(s)
+		key := payee.Key(s)
 		if !base.Searchable(s) || key == "" || utf8.RuneCountInString(key) > base.MaxLabel {
 			return base.Invalid("starts")
 		}
@@ -231,7 +231,7 @@ func (s *Service) DeleteAlias(ctx context.Context, who store.Who, id uuid.UUID) 
 
 // RefuseAlias keeps a start from being proposed to the caller again.
 func (s *Service) RefuseAlias(ctx context.Context, who store.Who, start string) error {
-	key := base.LabelKey(start)
+	key := payee.Key(start)
 	if !base.Searchable(start) || key == "" || utf8.RuneCountInString(key) > base.MaxLabel {
 		return base.Invalid("start")
 	}
@@ -311,7 +311,7 @@ func proposeAliases(names []namedCategory, have AliasIndex, refused []string, br
 			families[words[0]] = f
 		}
 		f.all = append(f.all, written)
-		if key := base.LabelKey(n.Name); !f.keys[key] {
+		if key := payee.Key(n.Name); !f.keys[key] {
 			f.keys[key] = true
 			f.names = append(f.names, n.Name)
 			if n.Category != nil {

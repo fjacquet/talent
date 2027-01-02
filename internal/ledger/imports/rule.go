@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 	"uuid"
 
+	"github.com/fjacquet/go-bankfiles/payee"
 	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
@@ -77,7 +78,7 @@ const (
 // Check verifies the conditions and the outcome of a rule.
 func (r *ImportRule) Check() error {
 	r.Text = strings.TrimSpace(r.Text)
-	if n := utf8.RuneCountInString(base.LabelKey(r.Text)); !base.Searchable(r.Text) || n < 2 || utf8.RuneCountInString(r.Text) > base.MaxLabel {
+	if n := utf8.RuneCountInString(payee.Key(r.Text)); !base.Searchable(r.Text) || n < 2 || utf8.RuneCountInString(r.Text) > base.MaxLabel {
 		return base.Invalid("text")
 	}
 	if r.Sense != "expense" && r.Sense != "income" {
@@ -118,10 +119,10 @@ func (r *ImportRule) Bounds() (low, high *string, currency *string) {
 	return low, high, currency
 }
 
-// matches says whether the conditions hold: one of texts, as base.LabelKey writes it, contains key, that of the
+// matches says whether the conditions hold: one of texts, as payee.Key writes it, contains key, that of the
 // text of the rule, and the amount and account are those asked.
 func (r *ImportRule) matches(key string, account uuid.UUID, amount money.Money, texts ...string) bool {
-	return r.takes(account, amount) && slices.ContainsFunc(texts, func(t string) bool { return strings.Contains(base.LabelKey(t), key) })
+	return r.takes(account, amount) && slices.ContainsFunc(texts, func(t string) bool { return strings.Contains(payee.Key(t), key) })
 }
 
 // takes says whether the conditions other than the text hold.
@@ -282,10 +283,10 @@ func (s *Service) filed(ctx context.Context, tx pgx.Tx, id uuid.UUID, r ImportRu
 	if err != nil {
 		return nil, err
 	}
-	var payee uuid.UUID
+	var found uuid.UUID
 	var text string
-	if _, err := pgx.ForEachRow(rows, []any{&payee, &text}, func() error {
-		payees[payee] = text
+	if _, err := pgx.ForEachRow(rows, []any{&found, &text}, func() error {
+		payees[found] = text
 		return nil
 	}); err != nil {
 		return nil, err
@@ -316,13 +317,13 @@ func (s *Service) filed(ctx context.Context, tx pgx.Tx, id uuid.UUID, r ImportRu
 	var refund bool
 	var texts []string
 	var payeeID *uuid.UUID
-	key := base.LabelKey(r.Text)
+	key := payee.Key(r.Text)
 	// A payee comes back on many operations: its name is read once.
 	seen := map[string]bool{}
 	holds := func(t string) bool {
 		yes, there := seen[t]
 		if !there {
-			yes = strings.Contains(base.LabelKey(t), key)
+			yes = strings.Contains(payee.Key(t), key)
 			seen[t] = yes
 		}
 		return yes

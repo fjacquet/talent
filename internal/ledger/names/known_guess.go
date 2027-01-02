@@ -60,7 +60,7 @@ func beginnings(name string) (list []string) {
 	return list
 }
 
-func cleanKey(text string) string { return base.LabelKey(payee.Alike(text)) }
+func cleanKey(text string) string { return payee.Key(payee.Alike(text)) }
 
 func newKnownNames(rules []knownRule) *KnownNames {
 	k := &KnownNames{map[inSense]uuid.UUID{}, map[inSense]votes{}, map[inSense]votes{}, nil, nil}
@@ -88,7 +88,7 @@ func newKnownNames(rules []knownRule) *KnownNames {
 // Exact is the category of the first text that is a known name, nil when none is.
 func (k *KnownNames) Exact(sense string, texts ...string) *uuid.UUID {
 	for _, text := range texts {
-		if id, ok := k.exact[inSense{sense, base.LabelKey(text)}]; ok {
+		if id, ok := k.exact[inSense{sense, payee.Key(text)}]; ok {
 			return &id
 		}
 	}
@@ -121,7 +121,7 @@ func (k *KnownNames) Guess(sense string, texts ...string) *uuid.UUID {
 	}
 	for _, text := range texts {
 		// Zurich is an insurance, and a town.
-		spaced := " " + base.LabelKey(payee.WithoutTown(strings.TrimSpace(text))) + " "
+		spaced := " " + payee.Key(payee.WithoutTown(strings.TrimSpace(text))) + " "
 		for _, w := range k.words {
 			if (w.categorySense == sense || w.categorySense == "both") && strings.Contains(spaced, " "+w.label+" ") {
 				return &w.category
