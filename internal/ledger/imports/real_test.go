@@ -92,7 +92,7 @@ func TestRealStatements(t *testing.T) {
 		if len(rows) > 0 {
 			p = b.Choose(who, rows...)
 		}
-		r, err := b.Imports.CommitImport(ctx, who, p.Digest)
+		r, err := b.Imports.CommitImport(ctx, who, p.Digest, false)
 		if err != nil {
 			failed++
 			reasons[err.Error()]++

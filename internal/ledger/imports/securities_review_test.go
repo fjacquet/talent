@@ -218,7 +218,7 @@ func TestImportKeepsATypedNameAndItsRights(t *testing.T) {
 		{Key: p.Accounts[0].Key, Currency: "CHF", Account: &account}}})
 	b.Must(err)
 	b.Must(b.Accounts.SetAccess(ctx, b.Alice, account, b.Bruno.User, terms.LevelRead))
-	if _, err := b.Imports.CommitImport(ctx, b.Bruno, p.Digest); err == nil {
+	if _, err := b.Imports.CommitImport(ctx, b.Bruno, p.Digest, false); err == nil {
 		t.Fatal("written without the right")
 	}
 	wantHeld(t, held(b, account), "Mon fonds", "4")

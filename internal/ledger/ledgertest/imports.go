@@ -264,7 +264,7 @@ func (b Book) Choose(who store.Who, rows ...imports.RowChoice) imports.Preview {
 
 func (b Book) Commit(who store.Who, p imports.Preview) imports.ImportResult {
 	b.T.Helper()
-	r, err := b.Imports.CommitImport(ctx, who, p.Digest)
+	r, err := b.Imports.CommitImport(ctx, who, p.Digest, false)
 	b.Must(err)
 	return r
 }

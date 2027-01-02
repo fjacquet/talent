@@ -316,7 +316,7 @@ func Test31TwoImportsOfOneFileCountEachRowOnce(t *testing.T) {
 	errs := make([]error, 2)
 	var wg sync.WaitGroup
 	for i := range whos {
-		wg.Go(func() { _, errs[i] = b.Imports.CommitImport(ctx, whos[i], digests[i]) })
+		wg.Go(func() { _, errs[i] = b.Imports.CommitImport(ctx, whos[i], digests[i], false) })
 	}
 	wg.Wait()
 	loser := 0
@@ -343,7 +343,7 @@ func TestOtherHalfOfATransfer(t *testing.T) {
 	// The other file: the same amount the other way, and nothing that names a category.
 	p := b.MakeAccounts(b.Alice, b.PreviewFile(b.Alice, ledgertest.Camt(ledgertest.IbanOther, 0, 1, 31, in)))
 	ledgertest.Want(t, ledgertest.Decisions(p), "check:same_amount")
-	_, err := b.Imports.CommitImport(ctx, b.Alice, p.Digest)
+	_, err := b.Imports.CommitImport(ctx, b.Alice, p.Digest, false)
 	ledgertest.Code(t, err, "import_unresolved")
 	p = b.Choose(b.Alice, imports.RowChoice{Position: 1, Choice: imports.Choice{Transfer: p.Rows[0].Targets[0].Operation}})
 	r := b.Commit(b.Alice, p)
@@ -472,7 +472,7 @@ func TestImportsKnowNothingOfWhatTheCallerDoesNotEdit(t *testing.T) {
 			_, err := b.Imports.ChooseImport(ctx, b.Bruno, imports.ImportChoices{Accounts: []imports.AccountChoice{
 				{Key: p.Accounts[0].Key, Currency: "CHF", Account: &secret}}})
 			ledgertest.Code(t, err, "not_found")
-			_, err = b.Imports.CommitImport(ctx, b.Bruno, p.Digest)
+			_, err = b.Imports.CommitImport(ctx, b.Bruno, p.Digest, false)
 			ledgertest.Code(t, err, "import_unresolved")
 		})
 	}

@@ -70,6 +70,12 @@ type Preview struct {
 	// Of such a file: the money of its refused rows, which the balance of the account lacks, per
 	// currency.
 	Missing []money.Money `json:"missing,omitempty"`
+	// Of a PDF file: the totals it prints, whether the person must compare the rows with it, and the
+	// number of rows read and their sum per currency.
+	Checks   []PreviewCheck `json:"checks,omitempty"`
+	Unproven bool           `json:"unproven,omitempty"`
+	ReadRows int            `json:"read_rows,omitempty"`
+	Sums     []money.Money  `json:"sums,omitempty"`
 	// Rows of a history dated after today, which would be written as done.
 	Future int `json:"future,omitempty"`
 	// Suggest is how many merchants have no category and could be asked about.
@@ -251,6 +257,9 @@ type savedMapping struct {
 	Categories map[string]*uuid.UUID `json:"categories,omitempty"`
 	// Of a file of securities: the start moved back, the balance then, by currency.
 	Openings map[string]string `json:"openings,omitempty"`
+	// Of a PDF file: where it stands.
+	Checks   []storedCheck `json:"checks,omitempty"`
+	Unproven bool          `json:"unproven,omitempty"`
 }
 
 func importError(err error) error {
@@ -259,6 +268,10 @@ func importError(err error) error {
 		return &terms.ErrRule{Code: "too_large", Field: "file"}
 	case errors.Is(err, statement.ErrUnknownDocument):
 		return &terms.ErrRule{Code: "import_format", Field: "file"}
+	case errors.Is(err, statement.ErrEncrypted):
+		return &terms.ErrRule{Code: "encrypted_file", Field: "file"}
+	case errors.Is(err, statement.ErrUnreliable):
+		return &terms.ErrRule{Code: "unreliable_file", Field: "file"}
 	case errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded):
 		return err
 	}
@@ -637,10 +650,12 @@ func (s *Service) csvColumns(ctx context.Context, who store.Who, file ImportFile
 
 // refusedFile is the error of a file that does not read: of the columns, when the caller gave them.
 func refusedFile(file ImportFile, err error) error {
-	if file.Mapping != nil && !errors.Is(err, statement.ErrTooLarge) && !errors.Is(err, statement.ErrUnknownDocument) {
+	said := importError(err)
+	var rule *terms.ErrRule
+	if file.Mapping != nil && errors.As(said, &rule) && rule.Code == "unreadable_file" {
 		return &terms.ErrRule{Code: "unreadable_file", Field: "mapping"}
 	}
-	return importError(err)
+	return said
 }
 
 // linesRead counts the lines of the file that res accounts for, as rows or as rejections.
@@ -714,6 +729,9 @@ func (s *Service) PreviewImport(ctx context.Context, who store.Who, file ImportF
 	}
 	// A workbook is "xlsx" until it is read: what is stored, shown and looked up is its bank.
 	format = res.Format
+	if proof := savedProof(res); proof.Unproven || len(proof.Checks) > 0 {
+		stored = proof
+	}
 	accounts, rows := readImport(res)
 	name := plainText(file.Name, 255)
 	if name == "" {

@@ -194,6 +194,8 @@ type importDraft struct {
 	moves            []openingMove
 	positions        []*importPosition
 	earlier          map[string]string // starts moved back, as answered
+	checks           []storedCheck     // of a PDF file
+	unproven         bool
 	categories       map[uuid.UUID]names.Category
 	ordered          []names.Category // by id
 	names            *names.KnownNames
@@ -260,12 +262,12 @@ func (s *Service) load(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 		return nil, err
 	}
 	d.source = sourceOf(d.format, mapping)
-	if securitiesFormats[d.format] != "" && len(mapping) > 0 {
+	if len(mapping) > 0 {
 		var saved savedMapping
 		if err := json.Unmarshal(mapping, &saved); err != nil {
 			return nil, err
 		}
-		d.earlier = saved.Openings
+		d.earlier, d.checks, d.unproven = saved.Openings, saved.Checks, saved.Unproven
 	}
 	d.today = s.db.Now().Format(time.DateOnly)
 	if err := d.loadCategories(ctx, tx, mapping); err != nil {
@@ -1644,13 +1646,15 @@ func (d *importDraft) suggest(a *importAccount) *AccountSuggestion {
 		out.Type, out.Name = "invest", name+" "+a.currency
 	}
 	switch {
-	case d.format == "viseca":
+	case d.format == "viseca" || d.format == "viseca-pdf":
 		out.Type = "card"
 	case (d.format == "revolut" || strings.HasPrefix(a.key, "revolut:")) && (strings.Contains(a.key, ":savings:") || strings.Contains(a.key, ":deposit:")):
 		out.Type = "savings"
 	}
 	if out.Name == "" {
 		switch d.format {
+		case "viseca-pdf":
+			out.Name = "Viseca " + a.currency
 		case "revolut", "viseca":
 			out.Name = strings.ToUpper(d.format[:1]) + d.format[1:] + " " + a.currency
 		default:
@@ -1713,7 +1717,7 @@ func (d *importDraft) preview() Preview {
 		p.Accounts = append(p.Accounts, out)
 	}
 	for _, r := range d.rows {
-		out := PreviewRow{Position: r.position, Kept: r.kept, Currency: r.data.Currency, Amount: r.amount, Payee: r.payee,
+		out := PreviewRow{Position: r.position, Kept: r.kept, Currency: r.data.Currency, Amount: r.shownAmount(), Payee: r.payee,
 			Decision: r.decision, Reason: r.reason, Category: r.category, Targets: r.targets, Choice: r.choice, Text: r.data.Raw}
 		if r.acct != nil {
 			out.Account = r.acct.masked
@@ -1747,8 +1751,21 @@ func (d *importDraft) preview() Preview {
 		p.Rows = append(p.Rows, out)
 	}
 	p.Missing = d.missing()
+	// The figures were written by savedProof: they read.
+	_ = d.proof(&p)
 	p.Digest = d.digest(p)
 	return p
+}
+
+// shownAmount is the money of a row; of one that was not read whole, what could be read of it, so that it
+// can be entered by hand.
+func (r *importRow) shownAmount() *money.Money {
+	if r.amount == nil && r.data.Row == nil && r.data.Amount != "" {
+		if m, err := money.Parse(r.data.Amount, r.data.Currency); err == nil {
+			return &m
+		}
+	}
+	return r.amount
 }
 
 // booked makes a row of the preview say what the commit would write: a link keeps the category of its

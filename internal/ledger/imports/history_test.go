@@ -287,7 +287,7 @@ func TestHistoryOverOperationsOfTheBooks(t *testing.T) {
 	p := b.Into(b.Alice, b.HistoryPreview(b.Alice, ledgertest.HistoryFile([]ledgertest.Past{{Date: "2026-01-10", Cents: -500, Label: "x"},
 		{Date: "2026-01-10", Cents: -500, Label: "x"}})), map[string]uuid.UUID{"Courant": account})
 	ledgertest.Want(t, ledgertest.Decisions(p), "check:in_books", "check:in_books")
-	if _, err := b.Imports.CommitImport(ctx, b.Alice, p.Digest); err == nil {
+	if _, err := b.Imports.CommitImport(ctx, b.Alice, p.Digest, false); err == nil {
 		t.Fatal("written with a doubt")
 	}
 }

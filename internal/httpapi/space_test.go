@@ -248,7 +248,7 @@ func fillBooks(t *testing.T, w *world, who store.Who) {
 		must(err)
 		return p
 	}
-	_, err = w.ledger.Imports.CommitImport(ctx, who, preview("one", "2026-03-02", "-2.00").Digest)
+	_, err = w.ledger.Imports.CommitImport(ctx, who, preview("one", "2026-03-02", "-2.00").Digest, false)
 	must(err)
 	// One operation is marked as taken over from another application.
 	must(w.db.App.Write(ctx, who, func(tx pgx.Tx) error {

@@ -34,7 +34,7 @@ func TestDigestNamesWhatWouldBeWritten(t *testing.T) {
 	b.Load(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 100000, 1, 1, nil))
 	first := b.PreviewFile(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 100000, 1, 31, []ledgertest.BankEntry{{Day: 2, Cents: -500, Ref: "A", Info: "shop"}}))
 	second := b.PreviewFile(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 100000, 1, 31, []ledgertest.BankEntry{{Day: 2, Cents: -999900, Ref: "A", Info: "shop"}}))
-	_, err := b.Imports.CommitImport(ctx, b.Alice, first.Digest)
+	_, err := b.Imports.CommitImport(ctx, b.Alice, first.Digest, false)
 	ledgertest.Code(t, err, "preview_changed")
 	// The same file read again is another preview: what was shown is not what is there.
 	third := b.PreviewFile(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 100000, 1, 31, []ledgertest.BankEntry{{Day: 2, Cents: -999900, Ref: "A", Info: "shop"}}))

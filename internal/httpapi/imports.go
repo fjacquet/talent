@@ -141,12 +141,13 @@ func (a *api) chooseImport(w http.ResponseWriter, r *http.Request) {
 
 func (a *api) commitImport(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		Digest string `json:"digest"`
+		Digest   string `json:"digest"`
+		Compared bool   `json:"compared"`
 	}
 	if !decode(w, r, &body) {
 		return
 	}
-	result, err := a.ledger.Imports.CommitImport(r.Context(), membership(r).who, body.Digest)
+	result, err := a.ledger.Imports.CommitImport(r.Context(), membership(r).who, body.Digest, body.Compared)
 	var conflict *terms.ErrConflict
 	if errors.As(err, &conflict) {
 		if preview, ok := conflict.Current.(imports.Preview); ok {

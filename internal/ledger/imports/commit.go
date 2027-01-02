@@ -64,8 +64,9 @@ type bankLine struct {
 	Source           string    `json:"source"`
 }
 
-// CommitImport writes the preview as it was shown, digest, or writes nothing.
-func (s *Service) CommitImport(ctx context.Context, who store.Who, digest string) (out ImportResult, err error) {
+// CommitImport writes the preview as it was shown, digest, or writes nothing. compared says that the
+// person compared an unproven document with its rows.
+func (s *Service) CommitImport(ctx context.Context, who store.Who, digest string, compared bool) (out ImportResult, err error) {
 	var changed *Preview
 	err = s.db.Write(ctx, who, func(tx pgx.Tx, seq int64) error {
 		// next_seq has locked the space: nothing else writes these accounts until the end. Thousands of
@@ -80,6 +81,9 @@ func (s *Service) CommitImport(ctx context.Context, who store.Who, digest string
 		if p := d.preview(); p.Digest != digest {
 			changed = &p
 			return d.save(ctx, tx, nil)
+		}
+		if err := d.confirmed(compared); err != nil {
+			return err
 		}
 		for _, r := range d.rows {
 			if r.open() && !(r.choice != nil && r.choice.Ignore) {
