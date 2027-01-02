@@ -11,8 +11,9 @@ de banque, ou le dernier mouvement de titres importé, a plus de 31 jours.
 
 Talent lit les relevés camt.053, les exports CSV de Revolut et de Viseca, le
 [CSV de camt-csv](#fichiers-de-camt-csv), les
-[fichiers de titres et de crypto](#titres-et-crypto), les autres fichiers CSV et les
-[fichiers Excel de Crédit Agricole et de Lendosphere](#fichiers-excel-de-credit-agricole-et-de-lendosphere).
+[fichiers de titres et de crypto](#titres-et-crypto), les autres fichiers CSV, les
+[fichiers Excel de Crédit Agricole et de Lendosphere](#fichiers-excel-de-credit-agricole-et-de-lendosphere) et les
+[relevés en PDF](#releves-en-pdf).
 Un fichier fait 10 Mo et 5 000 lignes au plus (10 000 pour l'historique d'une autre application). Plusieurs
 fichiers choisis ensemble passent l'un après l'autre, du plus ancien au plus récent. Si vous rechargez la
 page, l'aperçu en cours est gardé sur le serveur ; les fichiers suivants sont à choisir à nouveau. Vous
@@ -22,12 +23,12 @@ gardé, seulement les lignes lues.
 ## Fichiers de camt-csv
 
 Le CSV standard de camt-csv (29 colonnes, séparées par des virgules) est reconnu à ses titres : aucune
-colonne à indiquer. Un relevé en PDF passe par là : convertissez-le avec camt-csv, puis importez le CSV.
+colonne à indiquer.
 
 Demandez le format standard, car camt-csv écrit celui d'iCompta par défaut :
 
 ```bash
-camt-csv convert -f standard -i releve.pdf -o releve.csv
+camt-csv convert -f standard -i releve.xml -o releve.csv
 ```
 
 - Vos règles, la catégorie de votre dernière opération chez ce tiers, puis un nom connu identique, passent avant celle du fichier : vos
@@ -66,6 +67,33 @@ Le fichier de Lendosphere ne nomme pas le compte : si vous en importez un second
 avez choisi. Dans l'aperçu, touchez **Changer**, puis **Créer un nouveau compte** la première fois (donnez-lui un autre
 nom), ou choisissez le bon compte, et vérifiez-le à chaque import. Donnez ces fichiers un à un : choisis ensemble, ils
 peuvent être écrits sur le même compte sans question.
+
+## Relevés en PDF
+
+Choisissez le PDF tel que la banque le donne, depuis un ordinateur ou un téléphone. Talent reconnaît le relevé mensuel
+de carte Viseca et le relevé Reka. Un relevé d'une autre banque est lu de façon **approximative** : les tiers, le sens
+et parfois la devise sont devinés à partir des mots. Signalez-le alors sur
+[go-bankfiles](https://github.com/fjacquet/go-bankfiles/issues), avec le nom de la banque et ce qui a été mal lu, sans
+jamais joindre un vrai relevé.
+
+L'aperçu dit d'abord **ce qui a été lu** : le nombre de lignes, leur somme quand le document n'imprime aucun total,
+sinon chaque total ou solde imprimé à côté de celui que donnent les lignes, dans le sens du document, avec l'écart.
+Viennent ensuite les lignes rejetées. **Saisir cette ligne** ouvre la saisie avec la date, le montant et la devise qui
+ont été lus ; complétez le reste. Les fichiers suivants d'un lot sont gardés.
+
+Quand un écart existe, quand le document ne prouve rien, ou quand la banque n'est pas connue, comparez les lignes avec
+le document et cochez **J'ai comparé les lignes avec le document** : sans cela, rien n'est écrit, et un lot s'arrête à
+ce fichier.
+
+Un PDF protégé par un mot de passe, ou dont le texte ne se lit pas de façon sûre (un relevé scanné), est refusé. Un
+PDF fait 10 Mo, 50 pages et 5 000 lignes au plus.
+
+### Le même mois en CSV et en PDF
+
+Viseca ne nomme pas la carte de la même façon dans les deux fichiers : Talent propose le compte que vous avez choisi
+pour l'autre format, et le demande si vous en avez choisi plusieurs. Rien ne dit avec certitude qu'un paiement est le
+même : il est **demandé**. Un paiement des comptes ne répond qu'à une ligne : de trois paiements égaux dont deux sont
+déjà là, deux sont demandés et le troisième est nouveau.
 
 ## Un CSV inconnu
 

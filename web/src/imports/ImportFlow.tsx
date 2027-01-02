@@ -15,6 +15,7 @@ import { Choose } from './Choose'
 import { Done } from './Done'
 import { MappingStep } from './MappingStep'
 import { History } from './History'
+import { keptQueue, leaveQueue } from './kept'
 import { byPeriod, inOrder, maxBytes, needsLooking, together, type Mapping, type Outcome, type Preview } from './model'
 import { commitImport, previewQuery } from './queries'
 import { Review } from './Review'
@@ -34,7 +35,11 @@ export function ImportFlow() {
   // Kept from the first screen: the next ones are told nothing.
   const came = useCameFrom()
   const [from] = useState(came)
-  const [queue, setQueue] = useState<Queue>({ files: [], index: 0 })
+  const [queue, setQueue] = useState<Queue>(() => keptQueue(space.id))
+  // Gone to enter a rejected row by hand, and back: the files that follow are still there.
+  const held = useRef(queue)
+  held.current = queue
+  useEffect(() => () => leaveQueue(space.id, held.current), [space.id])
   const [unknown, setUnknown] = useState<Unknown>()
   const [sending, setSending] = useState<Sending>()
   const [failed, setFailed] = useState<{ name: string; error: unknown }>()

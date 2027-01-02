@@ -1009,25 +1009,95 @@ func (d *importDraft) near(r *importRow, c *candidate) bool {
 	return base.Apart(c.day, r.day) <= entries.NearDays && !(c.trade && securitiesFormats[d.format] != "")
 }
 
-// otherSource reports that the books hold a line for the amount and day of r, from another kind of
-// file, that this one does not name: it may be the same movement, which no fingerprint can tell. same
-// are the operations of its amount, held the fingerprints of this file that the books hold.
-func (d *importDraft) otherSource(r *importRow, same []*candidate, held map[string]bool) bool {
+// otherSource gives the rows, all of one account and amount, that the books may hold already: they have
+// a line for the amount and a near day, from another kind of file, that this one does not name, and no
+// fingerprint can tell it is the same movement. One line takes one operation at most: a row beyond the
+// operations there are is new. same are the operations of the amount, held the fingerprints of this file
+// that the books hold.
+func (d *importDraft) otherSource(rows []*importRow, same []*candidate, held map[string]bool) map[*importRow]bool {
+	var lines []int
 	for _, c := range same {
-		if !d.near(r, c) {
-			continue
-		}
 		for i, f := range c.fingerprints {
-			if !held[f] && c.sources[i] != d.source {
-				return true
+			// The money of a movement is not a deposit or a fee.
+			if !held[f] && c.sources[i] != d.source && !(c.trade && securitiesFormats[d.format] != "") {
+				lines = append(lines, c.day)
+				break
 			}
 		}
 	}
 	// A line that was detached is the same question: its operation is free again.
-	return slices.ContainsFunc(d.loose, func(l looseLine) bool {
-		return l.account == r.account && l.amount == r.amount.String() && base.Apart(l.day, r.day) <= entries.NearDays &&
-			!held[l.fingerprint] && l.source != d.source
-	})
+	for _, l := range d.loose {
+		if l.account == rows[0].account && l.amount == rows[0].amount.String() && !held[l.fingerprint] && l.source != d.source {
+			lines = append(lines, l.day)
+		}
+	}
+	days := make([]int, len(rows))
+	for i, r := range rows {
+		days[i] = r.day
+	}
+	out := map[*importRow]bool{}
+	for i, asked := range claim(days, lines) {
+		if asked {
+			out[rows[i]] = true
+		}
+	}
+	return out
+}
+
+// claim says which rows, by their day, take one of the lines, each line once and entries.NearDays apart
+// at most. As many rows as can be take one, those of the very day of a line first when that costs none.
+func claim(rows, lines []int) []bool {
+	order := make([]int, len(rows))
+	for i := range order {
+		order[i] = i
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return rows[a] - rows[b] })
+	lines = slices.Sorted(slices.Values(lines))
+	match := func(exact bool) (took []bool, n int) {
+		took = make([]bool, len(rows))
+		used := make([]bool, len(lines))
+		near := []int{0, entries.NearDays}
+		if !exact {
+			near = near[1:]
+		}
+		for _, apart := range near {
+			// The earliest line in reach, rows in the order of their days: no other choice takes more.
+			for _, i := range order {
+				if took[i] {
+					continue
+				}
+				from, _ := slices.BinarySearch(lines, rows[i]-apart)
+				for j := from; j < len(lines) && lines[j] <= rows[i]+apart; j++ {
+					if !used[j] {
+						took[i], used[j], n = true, true, n+1
+						break
+					}
+				}
+			}
+		}
+		return took, n
+	}
+	near, most := match(false)
+	if exact, n := match(true); n == most {
+		return exact
+	}
+	return near
+}
+
+// elsewhere is otherSource for every new row, by account and amount.
+func (d *importDraft) elsewhere(same map[amountKey][]*candidate, held map[uuid.UUID]map[string]bool) map[*importRow]bool {
+	rows := map[amountKey][]*importRow{}
+	for _, r := range d.rows {
+		if r.decision == "new" && r.account != uuid.Nil() && r.movement() == nil {
+			k := amountKey{account: r.account, amount: r.amount.String()}
+			rows[k] = append(rows[k], r)
+		}
+	}
+	out := map[*importRow]bool{}
+	for k, of := range rows {
+		maps.Copy(out, d.otherSource(of, same[k], held[k.account]))
+	}
+	return out
 }
 
 // link is step 4: an operation of the same account and amount, not linked, three days apart at most.
@@ -1040,7 +1110,7 @@ func link(d *importDraft, list []*candidate, held map[uuid.UUID]map[string]bool)
 	claimed = map[uuid.UUID]bool{}
 	free, rows := inLots(same), map[amountKey][]*importRow{}
 	var keys []amountKey
-	elsewhere := map[*importRow]bool{}
+	elsewhere := d.elsewhere(same, held)
 	for _, r := range d.rows {
 		if r.decision != "new" || r.account == uuid.Nil() || r.movement() != nil {
 			continue
@@ -1056,13 +1126,12 @@ func link(d *importDraft, list []*candidate, held map[uuid.UUID]map[string]bool)
 				}
 			}
 		}
-		other := d.otherSource(r, same[k], held[r.account])
-		switch {
+		switch other := elsewhere[r]; {
 		case lot:
 			if rows[k] == nil {
 				keys = append(keys, k)
 			}
-			rows[k], elsewhere[r] = append(rows[k], r), other
+			rows[k] = append(rows[k], r)
 		case other:
 			r.decision, r.reason = "check", "other_source"
 		case len(r.targets) == 1:

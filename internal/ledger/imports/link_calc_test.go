@@ -18,15 +18,18 @@ func TestOtherSource(t *testing.T) {
 	line := func(source string, day int) []*candidate {
 		return []*candidate{{day: day, fingerprints: []string{"f"}, sources: []string{source}}}
 	}
-	if !d.otherSource(r, line("csv", 103), nil) {
+	asked := func(same []*candidate, held map[string]bool) bool {
+		return d.otherSource([]*importRow{r}, same, held)[r]
+	}
+	if !asked(line("csv", 103), nil) {
 		t.Error("a line of another kind of file")
 	}
-	if d.otherSource(r, line("camt053", 100), nil) || d.otherSource(r, line("csv", 104), nil) ||
-		d.otherSource(r, line("csv", 100), map[string]bool{"f": true}) {
+	if asked(line("camt053", 100), nil) || asked(line("csv", 104), nil) ||
+		asked(line("csv", 100), map[string]bool{"f": true}) {
 		t.Error("its own kind, another day, or a line that the file names")
 	}
 	d.loose = []looseLine{{account, amount.String(), 101, "csv", "g"}}
-	if !d.otherSource(r, nil, nil) || d.otherSource(r, nil, map[string]bool{"g": true}) {
+	if !asked(nil, nil) || asked(nil, map[string]bool{"g": true}) {
 		t.Error("a detached line")
 	}
 }

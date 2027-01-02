@@ -57,6 +57,17 @@ func visecaPDF(total string, n int) []byte {
 	return pdfOf(append(lines, "Total en faveur de Viseca "+total)...)
 }
 
+// visecaCSV is the same month as the bank exports it: n equal payments of 10 of each card.
+func visecaCSV(n int, cards ...string) []byte {
+	out := "TransactionId,CardId,Date,ValutaDate,Amount,Currency,OriginalAmount,OriginalCurrency,MerchantName,MerchantPlace,MerchantCountry,StateType,Details,Type,Exchange Rate\n"
+	for _, card := range cards {
+		for i := range n {
+			out += fmt.Sprintf("%s-%d,%s,2026-03-03 10:30:00,2026-03-04 00:00:00,10.00,CHF,,,Example Shop,Bern,CH,BOOKED,Example Shop,merchant,\n", card, i, card)
+		}
+	}
+	return []byte(out)
+}
+
 func TestAPDFStatementFromPreviewToASecondImport(t *testing.T) {
 	b := ledgertest.New(t)
 	// The printed total is not that of the rows: nothing is written without the comparison.
@@ -82,5 +93,33 @@ func TestARejectedRowOfAPDFKeepsItsDay(t *testing.T) {
 	ledgertest.Want(t, ledgertest.Decisions(p), "new", "rejected:row")
 	if r := p.Rows[1]; r.BookedOn != "2026-03-06" || r.Amount == nil || r.Amount.String() != "-10.00" {
 		t.Fatalf("rejected row: %+v", r)
+	}
+}
+
+func TestTheSameMonthByCSVAndByPDF(t *testing.T) {
+	csv := func(n int) []byte { return visecaCSV(n, "CARD-A") }
+	pdf := func(n int) []byte { return visecaPDF(fmt.Sprintf("%d0.00", n), n) }
+	for name, files := range map[string][2]func(int) []byte{"CSV first": {csv, pdf}, "PDF first": {pdf, csv}} {
+		t.Run(name, func(t *testing.T) {
+			b := ledgertest.New(t)
+			_, r := b.Load(b.Alice, files[0](2))
+			account := r.Accounts
+			p := b.PreviewFile(b.Alice, files[1](3))
+			// The account chosen for the other format is proposed.
+			if a := p.Accounts[0].Account; a == nil || len(account) > 0 && *a != account[0].Account {
+				t.Fatalf("account proposed: %+v", p.Accounts[0])
+			}
+			// Two lines match the two operations, and are asked; the third is new.
+			ledgertest.Want(t, ledgertest.Decisions(p), "check:other_source", "check:other_source", "new")
+		})
+	}
+}
+
+func TestSeveralCardsOfTheOtherFormatAreAsked(t *testing.T) {
+	b := ledgertest.New(t)
+	b.Load(b.Alice, visecaCSV(1, "CARD-A", "CARD-B"))
+	p := b.PreviewFile(b.Alice, visecaPDF("10.00", 1))
+	if p.Accounts[0].Account != nil {
+		t.Fatalf("account proposed: %+v", p.Accounts[0])
 	}
 }

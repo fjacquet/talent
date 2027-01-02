@@ -9,6 +9,7 @@ import { Button } from '../ui/Button'
 import { Card } from '../ui/Card'
 import { Pending } from '../ui/Pending'
 import { entryStart, reasonKeys, type Preview } from './model'
+import { keepQueue } from './kept'
 import { useRows } from './queries'
 import type { Books } from './Rows'
 
@@ -75,7 +76,7 @@ function Rejected({ preview, books }: { preview: Preview; books: Books }) {
                   <span>
                     {[row.reason && t(reasonKeys[row.reason]), day && dateText(day, i18n.language, { day: 'numeric', month: 'long', year: 'numeric' }), row.amount && formatMoney(row.amount, i18n.language)].filter(Boolean).join(' · ')}
                   </span>
-                  <Link to="/operations/new" state={{ bill: entryStart(row, preview, accounts) }} className="button plain" aria-describedby={`${id}-${row.position}`}>
+                  <Link to="/operations/new" state={{ bill: entryStart(row, preview, accounts) }} className="button plain" aria-describedby={`${id}-${row.position}`} onClick={keepQueue}>
                     {t('importEnterRow')}
                   </Link>
                 </li>

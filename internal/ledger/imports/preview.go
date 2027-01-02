@@ -2,6 +2,7 @@ package imports
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -821,8 +822,12 @@ func (s *Service) addPreviewAccounts(ctx context.Context, tx pgx.Tx, id uuid.UUI
 	if err != nil {
 		return err
 	}
+	other, err := otherViseca(ctx, tx, format, editable)
+	if err != nil {
+		return err
+	}
 	for _, a := range accounts {
-		account := matchAccount(editable, format, a.key, a.currency, chosen[[2]string{a.key, a.currency}])
+		account := matchAccount(editable, format, a.key, a.currency, cmp.Or(chosen[[2]string{a.key, a.currency}], other[a.currency]))
 		if _, err := tx.Exec(ctx, `INSERT INTO import_account
 			(space_id, import_id, key, account_id, currency, opening, closing, from_on, to_on)
 			SELECT `+base.CurSpace+`, $1, $2, $3, code, $5::text::numeric, $6::text::numeric,
@@ -832,6 +837,40 @@ func (s *Service) addPreviewAccounts(ctx context.Context, tx pgx.Tx, id uuid.UUI
 		}
 	}
 	return nil
+}
+
+// otherViseca gives, per currency, the account that the caller chose for the other Viseca format: its
+// CSV and its PDF do not name a card alike. With several, there is none and the person is asked.
+func otherViseca(ctx context.Context, tx pgx.Tx, format string, editable map[uuid.UUID]editableAccount) (map[string]uuid.UUID, error) {
+	other, ok := map[string]string{"viseca": "viseca-pdf", "viseca-pdf": "viseca"}[format]
+	if !ok {
+		return nil, nil
+	}
+	rows, err := tx.Query(ctx, `SELECT DISTINCT a.currency, a.account_id
+		FROM import_account a JOIN import i ON i.space_id = a.space_id AND i.id = a.import_id
+		WHERE a.space_id = `+base.CurSpace+` AND i.author = `+base.CurUser+` AND i.state = 'done' AND i.format = $1
+		  AND a.account_id IS NOT NULL`, other)
+	if err != nil {
+		return nil, err
+	}
+	found := map[string][]uuid.UUID{}
+	var currency string
+	var id uuid.UUID
+	if _, err := pgx.ForEachRow(rows, []any{&currency, &id}, func() error {
+		if _, ok := editable[id]; ok {
+			found[currency] = append(found[currency], id)
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	out := map[string]uuid.UUID{}
+	for currency, ids := range found {
+		if len(ids) == 1 {
+			out[currency] = ids[0]
+		}
+	}
+	return out, nil
 }
 
 // CurrentPreview is the preview of the caller, decided anew.
