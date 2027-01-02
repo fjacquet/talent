@@ -2,7 +2,8 @@
 
 ## Statut
 
-Acceptée.
+Remplacée par l'[ADR-037](ADR-037-lecture-partagee.md) : les lecteurs sont dans une bibliothèque partagée avec camt-csv. La règle, ne
+jamais deviner une valeur, vaut toujours.
 
 ## Contexte
 
