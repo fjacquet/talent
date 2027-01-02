@@ -652,6 +652,30 @@ func (d *importDraft) reconcile(amount func(uuid.UUID, string) money.Money, held
 		used[print{account, f}] = true
 		return f
 	}
+	found, err := d.compareKnown(amount, take)
+	if err != nil {
+		return err
+	}
+	return d.decideRows(found, take, next)
+}
+
+// dayOf is a day of an account, for one security.
+type dayOf struct {
+	account   uuid.UUID
+	day, isin string
+}
+
+// booksGaps is how the books differ from what a file says of the movements they hold already.
+type booksGaps struct {
+	gaps    map[*importRow]money.Money        // what a row says more than the books: negative for what they lack
+	lacking map[*importRow][]statement.Charge // its charges that the books hold nowhere by themselves
+	beyond  map[dayOf]money.Money             // what the books hold of a day that the file does not explain
+}
+
+// compareKnown finds the gaps and the surplus of the known movements. take counts a charge that the
+// books hold by itself.
+func (d *importDraft) compareKnown(amount func(uuid.UUID, string) money.Money,
+	take func(uuid.UUID, statement.Charge) bool) (booksGaps, error) {
 	// The known movements first: gap is what each says more than the books, negative for charges they
 	// lack, once those that the books hold by themselves are counted.
 	var known []*importRow
@@ -667,11 +691,13 @@ func (d *importDraft) reconcile(amount func(uuid.UUID, string) money.Money, held
 		}
 		gap, err := entries.Minus(*r.amount, amount(r.account, r.fingerprint))
 		if err != nil {
-			return err
+			return booksGaps{}, err
 		}
 		known, gaps[r], lacking[r] = append(known, r), gap, m.Attached
 	}
-	// Those that lack money are served before the others, which may hold their charge already.
+	// Those that lack money are served before the others, which may hold their charge already. The two
+	// turns only save refusals: in one turn, a charge taken by a movement that does not lack it leaves
+	// the one that does with a difference, which is said.
 	for _, short := range []bool{true, false} {
 		for _, r := range known {
 			var rest []statement.Charge
@@ -683,7 +709,7 @@ func (d *importDraft) reconcile(amount func(uuid.UUID, string) money.Money, held
 				}
 				left, err := entries.Minus(gap, *amountOf(c.Amount, gap.Currency))
 				if err != nil {
-					return err
+					return booksGaps{}, err
 				}
 				gaps[r] = left
 			}
@@ -692,10 +718,6 @@ func (d *importDraft) reconcile(amount func(uuid.UUID, string) money.Money, held
 	}
 	// What the books hold of a day and security beyond what this file says of its movements: another
 	// export, or another part of the day, joined charges there.
-	type dayOf struct {
-		account   uuid.UUID
-		day, isin string
-	}
 	beyond := map[dayOf]money.Money{}
 	for _, r := range known {
 		gap := gaps[r]
@@ -706,11 +728,19 @@ func (d *importDraft) reconcile(amount func(uuid.UUID, string) money.Money, held
 		if sum, ok := beyond[k]; ok {
 			var err error
 			if gap, err = gap.Add(sum); err != nil {
-				return err
+				return booksGaps{}, err
 			}
 		}
 		beyond[k] = gap
 	}
+	return booksGaps{gaps, lacking, beyond}, nil
+}
+
+// decideRows says what becomes of each movement, and of each charge that stands alone. It takes from
+// found.beyond what a charge alone explains. next identifies a charge to write by itself.
+func (d *importDraft) decideRows(found booksGaps, take func(uuid.UUID, statement.Charge) bool,
+	next func(uuid.UUID, string) string) error {
+	gaps, lacking, beyond := found.gaps, found.lacking, found.beyond
 	// refuse says what is missing of a row that is not written.
 	refuse := func(r *importRow, short money.Money) {
 		r.decision, r.reason, r.spare, r.short = "rejected", "other_amount", "", &short
