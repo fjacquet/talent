@@ -57,7 +57,7 @@ export function Choose({ start, forget, from }: { start: (files: File[]) => void
               <ErrorMessage error={error} />
             </Card>
           )}
-          <Drop icon={Upload} title={t('importChoose')} hint={t('importChooseHint')} accept=".xml,.csv,.txt" multiple onFiles={start} />
+          <Drop icon={Upload} title={t('importChoose')} hint={t('importChooseHint')} accept=".xml,.csv,.txt,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" multiple onFiles={start} />
           <p className="hint">{t('importFormats')}</p>
         </div>
         <div className="stack">

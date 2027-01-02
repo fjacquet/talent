@@ -19,5 +19,5 @@ linters:
       - linters: [gocyclo]
         text: "of func .(\\(.*\\)\\.)?(ListOperations|Match|RecordInstalment|\
           Tax|UpdateOperation|UpdateTransfer|Year|apartFromTrades|build|CheckTradeTx|decide|describe|\
-          load|openings|plan|projection|reconcile|taxHoldings|\
+          load|openings|plan|projection|taxHoldings|\
           transition). is high"

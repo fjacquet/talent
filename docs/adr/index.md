@@ -42,3 +42,4 @@ Une page par choix : le contexte, la décision, ses effets et ce qui a été éc
 | [036](ADR-036-demonstration.md) | La démonstration vit à côté des vraies familles, et repart de zéro chaque nuit |
 | [037](ADR-037-lecture-partagee.md) | La lecture des fichiers bancaires est une bibliothèque partagée avec camt-csv |
 | [038](ADR-038-classement-partage.md) | Le classement par les noms vient de la bibliothèque partagée avec camt-csv |
+| [039](ADR-039-classeurs-excel.md) | Les classeurs Excel de deux banques : le format vient de la lecture |

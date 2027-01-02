@@ -6763,7 +6763,7 @@ export interface paths {
         put?: never;
         /**
          * Read a bank file into one's own preview, which takes the place of the one there was
-         * @description The file in base64, 10 MB and 5,000 rows at most, 10,000 for a CSV mapped as a history (422 `too_large`), in a body of 14 MiB at most (413 `too_large`). One person sends 300 files an hour, a peek included, and the server reads two at a time (429). The formats are camt.053, the exports of Revolut and Viseca, the standard CSV of camt-csv, and any other CSV; anything else, a PDF too, is 422 `import_format`, and a file that cannot be read 422 `unreadable_file`. For a CSV whose columns are not known yet, nothing is stored and the answer holds needs_mapping alone: send the file again with the mapping.
+         * @description The file in base64, 10 MB and 5,000 rows at most, 10,000 for a CSV mapped as a history (422 `too_large`), in a body of 14 MiB at most (413 `too_large`). One person sends 300 files an hour, a peek included, and the server reads two at a time (429). The formats are camt.053, the exports of Revolut and Viseca, the standard CSV of camt-csv, any other CSV, and the XLSX of Crédit Agricole and Lendosphere; anything else, a PDF or another workbook too, is 422 `import_format`, and a file that cannot be read 422 `unreadable_file`. For a CSV whose columns are not known yet, nothing is stored and the answer holds needs_mapping alone: send the file again with the mapping.
          */
         post: {
             parameters: {
@@ -10073,7 +10073,7 @@ export interface components {
         /** @enum {string} */
         Decision: "new" | "link" | "check" | "known" | "ignored" | "rejected";
         /** @enum {string} */
-        ImportReason: "about_amount" | "in_books" | "above_header" | "unlinked" | "edge_day" | "match" | "several" | "shared_target" | "other_source" | "same_amount" | "several_halves" | "maybe_half" | "other_half" | "amount" | "date" | "currency" | "row" | "before_opening" | "account_closed" | "period_locked" | "pending" | "reverted" | "declined" | "zero" | "user" | "other" | "oversold" | "quantity" | "kind" | "other_amount" | "investment" | "no_bank_line" | "bank_amount";
+        ImportReason: "about_amount" | "in_books" | "above_header" | "unlinked" | "edge_day" | "match" | "several" | "shared_target" | "other_source" | "same_amount" | "several_halves" | "maybe_half" | "other_half" | "amount" | "date" | "currency" | "row" | "before_opening" | "account_closed" | "period_locked" | "pending" | "reverted" | "declined" | "zero" | "user" | "other" | "oversold" | "quantity" | "kind" | "other_amount" | "duty_held" | "investment" | "no_bank_line" | "bank_amount";
         /** @description The columns of a CSV, from 1; 0 for none */
         Mapping: {
             /** @enum {string} */
@@ -10106,7 +10106,7 @@ export interface components {
             id?: string;
             file_name?: string;
             /** @enum {string} */
-            format?: "camt053" | "camt-csv" | "revolut" | "viseca" | "csv" | "selma" | "revolut-invest" | "revolut-crypto";
+            format?: "camt053" | "camt-csv" | "revolut" | "viseca" | "csv" | "selma" | "revolut-invest" | "revolut-crypto" | "credit-agricole" | "lendosphere";
             /** @description Names what was shown; a commit sends it back */
             digest?: string;
             accounts?: components["schemas"]["PreviewAccount"][];

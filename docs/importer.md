@@ -11,7 +11,8 @@ de banque, ou le dernier mouvement de titres importé, a plus de 31 jours.
 
 Talent lit les relevés camt.053, les exports CSV de Revolut et de Viseca, le
 [CSV de camt-csv](#fichiers-de-camt-csv), les
-[fichiers de titres et de crypto](#titres-et-crypto) et les autres fichiers CSV.
+[fichiers de titres et de crypto](#titres-et-crypto), les autres fichiers CSV et les
+[fichiers Excel de Crédit Agricole et de Lendosphere](#fichiers-excel-de-credit-agricole-et-de-lendosphere).
 Un fichier fait 10 Mo et 5 000 lignes au plus (10 000 pour l'historique d'une autre application). Plusieurs
 fichiers choisis ensemble passent l'un après l'autre, du plus ancien au plus récent. Si vous rechargez la
 page, l'aperçu en cours est gardé sur le serveur ; les fichiers suivants sont à choisir à nouveau. Vous
@@ -39,6 +40,32 @@ camt-csv convert -f standard -i releve.pdf -o releve.csv
 - Les lignes de titres et de crypto sont refusées, car ce format n'en dit pas assez : importez le
   [fichier du courtier](#titres-et-crypto).
 - Le taux de change, arrondi dans ce format, n'est pas repris.
+
+## Fichiers Excel de Crédit Agricole et de Lendosphere
+
+Le téléchargement `.xlsx` de ces deux établissements est reconnu à son contenu, sans colonne à indiquer. Tout autre
+classeur Excel, et tout autre document, est refusé. Seule la première feuille est lue, telle qu'elle est écrite : aucune
+formule n'est calculée. Un fichier fait 10 Mo et 5 000 lignes au plus, 256 colonnes, et 50 Mo une fois décompressé.
+
+**Crédit Agricole** met tous vos comptes dans un seul fichier : Talent en propose un par numéro, au nom du titulaire.
+Deux comptes du même titulaire sont proposés sous le même nom : changez-en un. Le solde du fichier est celui du jour du
+téléchargement, et le solde de départ proposé s'en déduit. Quand la période du fichier se termine avant ce jour, le
+solde imprimé n'est pas celui de la période : Talent ne propose pas de solde de départ, saisissez-le. Quand une ligne d'un compte est illisible, elle est montrée
+avec son texte, les autres sont écrites, et aucun solde de départ n'est déduit : saisissez-le.
+
+Le fichier nomme un compte par son numéro de 11 chiffres : un compte créé à la main avec son IBAN complet n'est pas
+reconnu. La première fois, touchez **Ce compte existe déjà : le choisir** au lieu d'en créer un second ; Talent retient
+ce choix.
+
+**Lendosphere** est un seul compte, qui vaut l'argent disponible plus le capital prêté. Seuls les versements (des
+virements, qui attendent leur autre côté) et les intérêts sont repris. Un prêt à un projet et le capital remboursé
+restent dans le compte : ils ne sont ni montrés ni comptés. Le fichier ne dit aucun solde : donnez le solde de départ,
+et Talent n'a rien à quoi comparer le sien.
+
+Le fichier de Lendosphere ne nomme pas le compte : si vous en importez un second, Talent propose le dernier que vous
+avez choisi. Dans l'aperçu, touchez **Changer**, puis **Créer un nouveau compte** la première fois (donnez-lui un autre
+nom), ou choisissez le bon compte, et vérifiez-le à chaque import. Donnez ces fichiers un à un : choisis ensemble, ils
+peuvent être écrits sur le même compte sans question.
 
 ## Un CSV inconnu
 
@@ -115,14 +142,17 @@ devise, et suivent les mêmes étapes : aperçu, validation, annulation.
 - Un achat, une vente ou un dividende devient un [mouvement](titres.md) et son opération ; une récompense
   de crypto, un mouvement sans argent. Les versements, retraits et frais sont des opérations ordinaires ;
   un versement ou un retrait est un virement qui attend son autre côté.
-- Un droit de timbre s'ajoute aux frais de l'achat ou de la vente quand il n'y a qu'un mouvement de ce
-  titre ce jour-là et qu'il ne nomme pas une autre quantité ; avec plusieurs mouvements, seulement si une
-  seule quantité correspond. Il entre ainsi dans le coût
-  moyen. Un impôt retenu s'ajoute à son dividende quand il y en a un de chaque ce jour-là. Sinon c'est une
-  opération à part.
+- Un droit de timbre s'ajoute aux frais de l'achat ou de la vente, et entre ainsi dans le coût moyen. Il s'ajoute
+  d'abord quand il n'y a qu'un mouvement de ce titre ce jour-là et qu'il ne nomme pas une autre quantité ; avec
+  plusieurs mouvements, quand une seule quantité correspond. Quand cela le laisse seul, son taux légal, 0,15 % ou
+  0,075 % du montant au centime près, le donne au mouvement qui seul convient et qu'aucun autre droit ne concerne. Un
+  impôt retenu s'ajoute à son dividende quand il y en a un de chaque ce jour-là. Sinon c'est une opération à part.
 - Un droit de timbre ou un impôt qui manquait à un mouvement déjà importé, qu'un fichier plus complet
-  apporte, est ajouté comme une opération à part. Une ligne dont le montant diffère pour une autre raison
-  est refusée, et la différence est dite.
+  apporte, est ajouté comme une opération à part. Mais tant que les comptes portent, sur les mouvements de ce titre et
+  de ce jour, de l'argent que le fichier n'explique pas, aucun droit de ce jour n'est écrit : ce peut être cet argent.
+  La ligne est alors refusée (un mouvement encore nouveau n'est pas écrit non plus), comme « droit de timbre ou
+  impôt peut-être déjà compté ce jour-là ». Une ligne dont le montant diffère
+  pour une autre raison est refusée, et la différence est dite.
 - Les titres sont retrouvés par leur ISIN, sinon leur symbole, dans le même compte. Ceux que l'import va
   créer sont annoncés avant la validation. Un export Selma en anglais ne donne pas de nom : le titre porte
   son ISIN jusqu'à un export en français, ou jusqu'à ce que vous le nommiez. Un nom que vous avez saisi
@@ -138,7 +168,8 @@ devise, et suivent les mêmes étapes : aperçu, validation, annulation.
 - Si la banque est déjà importée, chaque versement demande s'il est le même virement : **Accepter les
   virements** répond d'un coup à ceux qui n'ont qu'une opération possible. Pour plusieurs années, importer
   d'abord les titres est le plus court : les lignes de la banque les rejoignent ensuite.
-- Une ligne d'un type que Talent ne connaît pas, ou un achat sans quantité, est montré et n'est pas écrit.
+- Une ligne d'un type que Talent ne connaît pas, un achat sans quantité, une mise ou un retrait de staking, ou une
+  récompense dont rien ne dit la devise est montré et n'est pas écrit.
 
 Annuler l'import retire les mouvements, les opérations et les titres qu'il a créés. Un titre qui a reçu
 depuis un mouvement ou un cours reste. Si une vente saisie depuis repose sur cet import, Talent refuse.

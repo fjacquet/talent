@@ -196,6 +196,7 @@ export const reasonKeys: Record<components['schemas']['ImportReason'], string> =
   user: 'importIgnored_user',
   other: 'importIgnored_other',
   other_amount: 'importRejected_other_amount',
+  duty_held: 'importRejected_duty_held',
   oversold: 'importRejected_oversold',
   quantity: 'importRejected_quantity',
   kind: 'importRejected_kind',

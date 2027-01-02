@@ -194,6 +194,82 @@ func TestImportCrypto(t *testing.T) {
 	}
 }
 
+// A duty that the books hold on one trade, and that a later file joins to another, is not written twice;
+// nor is anything by the same file again.
+func TestImportDutyJoinedToAnotherTrade(t *testing.T) {
+	b := ledgertest.New(t).At("2026-04-15T10:00:00Z")
+	var (
+		first  = "2026-01-06,trade,1," + fundA + ",-1000,CHF,10"
+		second = "2026-01-06,trade,2," + fundA + ",-2000,CHF,20"
+		duty   = "2026-01-06,stamp_duty,3," + fundA + ",-3.00,CHF,"
+	)
+	p, _ := b.Load(b.Alice, selma(first, duty))
+	account := *p.Accounts[0].Account
+	p = b.Onto(b.Alice, b.PreviewFile(b.Alice, selma(second)), account)
+	b.Commit(b.Alice, p)
+	for range 2 {
+		p = b.Onto(b.Alice, b.PreviewFile(b.Alice, selma(first, second, duty+"20")), account)
+		ledgertest.Want(t, ledgertest.Decisions(p), "known", "rejected:duty_held")
+		b.Commit(b.Alice, p)
+		if got := b.Balance(b.Alice, account); got != "-3003.00" {
+			t.Fatalf("balance = %s", got)
+		}
+		wantHeld(t, held(b, account), fundA, "30")
+	}
+}
+
+// A day cut in two gives the same books as the whole day, and the whole day again writes nothing.
+func TestImportDayCutInTwo(t *testing.T) {
+	b := ledgertest.New(t).At("2026-04-15T10:00:00Z")
+	day := []string{
+		"2026-01-06,stamp_duty,1," + fundA + ",-1.50,CHF,10",
+		"2026-01-06,trade,2," + fundA + ",-1000,CHF,10",
+		"2026-01-06,trade,3," + fundA + ",-2000,CHF,20",
+		"2026-01-06,stamp_duty,4," + fundA + ",-3.00,CHF,20",
+	}
+	p, _ := b.Load(b.Alice, selma(day[:2]...))
+	account := *p.Accounts[0].Account
+	for _, rows := range [][]string{day[2:], day, day} {
+		p = b.Onto(b.Alice, b.PreviewFile(b.Alice, selma(rows...)), account)
+		b.Commit(b.Alice, p)
+		if got := b.Balance(b.Alice, account); got != "-3004.50" {
+			t.Fatalf("balance = %s", got)
+		}
+	}
+	ledgertest.Want(t, ledgertest.Decisions(p), "known", "known")
+	wantHeld(t, held(b, account), fundA, "30")
+}
+
+// A file of rewards alone says no currency: refused line by line, and no account for it.
+func TestImportCryptoRewardsOnly(t *testing.T) {
+	b := ledgertest.New(t).At("2026-04-15T10:00:00Z")
+	p := b.PreviewFile(b.Alice, []byte(ledgertest.CoinHead+
+		`BTC,Récompense de staking,"0,5",,,,"6 janv. 2026, 10:00:00"`+"\n"+
+		`ETH,Récompense de staking,"2",,,,"7 janv. 2026, 10:00:00"`+"\n"))
+	ledgertest.Want(t, ledgertest.Decisions(p), "rejected:currency", "rejected:currency")
+	if len(p.Accounts) != 0 || len(p.Positions) != 0 {
+		t.Fatalf("accounts = %+v, positions = %+v", p.Accounts, p.Positions)
+	}
+}
+
+// Coins put at stake and taken back are refused, and the trades around them go as without them.
+func TestImportCryptoStaking(t *testing.T) {
+	b := ledgertest.New(t).At("2026-04-15T10:00:00Z")
+	file := []byte(ledgertest.CoinHead +
+		`BTC,Achat,"2","10,00 CHF","20,00 CHF","0,00 CHF","5 janv. 2026, 10:00:00"` + "\n" +
+		`BTC,Mise en staking,"2","10,00 CHF","20,00 CHF","0,00 CHF","6 janv. 2026, 10:00:00"` + "\n" +
+		`BTC,Retrait du staking,"1","10,00 CHF","10,00 CHF","0,00 CHF","7 janv. 2026, 10:00:00"` + "\n" +
+		`BTC,Vente,"1","10,00 CHF","10,00 CHF","0,00 CHF","8 janv. 2026, 10:00:00"` + "\n")
+	b.Load(b.Alice, ledgertest.CoinMoney([2]string{"2026-01-05 10:00:00", "-20.00"}, [2]string{"2026-01-08 10:00:00", "10.00"}))
+	p, r := b.Load(b.Alice, file)
+	account := *p.Accounts[0].Account
+	ledgertest.Want(t, ledgertest.Decisions(p), "new:other_half", "rejected:kind", "rejected:kind", "new:other_half")
+	if r.Added != 2 || len(p.Positions) != 1 {
+		t.Fatalf("result = %+v, positions = %+v", r, p.Positions)
+	}
+	wantHeld(t, held(b, account), "BTC", "1")
+}
+
 func TestImportSecuritiesUndone(t *testing.T) {
 	b := ledgertest.New(t).At("2026-04-15T10:00:00Z")
 	p, r := b.Load(b.Alice, selma(quarter...))
