@@ -45,8 +45,8 @@ github.com/ebitengine/purego v0.11.3 h1:OB+JLpdm7ioymhyA+6s5kbb/uOuYycAgL8NNTFc5
 github.com/ebitengine/purego v0.11.3/go.mod h1:DCHPP08djqhNSoTfImcnHYQRZmd0qhakvrozqaEYhGQ=
 github.com/felixge/httpsnoop v1.1.0 h1:3YtUj32ZZkqZtt3sZZsClsymw/QDuVfpNhoA31zeORc=
 github.com/felixge/httpsnoop v1.1.0/go.mod h1:Zqxgdd+1Rkcz8euOqdr7lqgCRJztwr5hp9vDSi5UZCE=
-github.com/fjacquet/go-bankfiles v0.2.1-0.20270102131517-6a1d6adee8b1 h1:IUfPds8fycIwYS72PIYrphEHcgaSgWOo/UvNa07mwvc=
-github.com/fjacquet/go-bankfiles v0.2.1-0.20270102131517-6a1d6adee8b1/go.mod h1:xQxuYNkTP3lNv1eZH7PvryCV0sML2H/aehR2BqGdp8U=
+github.com/fjacquet/go-bankfiles v0.3.0 h1:F6aMlv7EGy2BBjPnMcym8+Bi+n8CFsLhOOBud8b2eos=
+github.com/fjacquet/go-bankfiles v0.3.0/go.mod h1:xQxuYNkTP3lNv1eZH7PvryCV0sML2H/aehR2BqGdp8U=
 github.com/fxamacker/cbor/v2 v2.10.0 h1:HVF3T5vYwLqO81ebPirWEPNv2SMrUMD3HLnKgEr6uWE=
 github.com/fxamacker/cbor/v2 v2.10.0/go.mod h1:uSwlToFuT9BZAKRxxVm3qQC8DR4tlWl7D6pf20iRYH4=
 github.com/getkin/kin-openapi v0.154.0 h1:hO4Dp5xrMktSYxqHuXNcG0DDiRvYD/yjDa7v4vtxviE=
