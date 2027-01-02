@@ -115,15 +115,16 @@ devise, et suivent les mêmes étapes : aperçu, validation, annulation.
 - Un achat, une vente ou un dividende devient un [mouvement](titres.md) et son opération ; une récompense
   de crypto, un mouvement sans argent. Les versements, retraits et frais sont des opérations ordinaires ;
   un versement ou un retrait est un virement qui attend son autre côté.
-- Un droit de timbre s'ajoute aux frais de l'achat ou de la vente, et entre ainsi dans le coût moyen. Il est cherché
-  d'abord par son taux légal, 0,15 % ou 0,075 % du montant du mouvement au centime près : il va à ce mouvement
-  quand un seul convient ce jour-là et qu'aucun autre droit ne lui convient. Sinon, il s'ajoute quand il n'y a qu'un
-  mouvement de ce titre ce jour-là et qu'il ne nomme pas une autre quantité ; avec plusieurs mouvements, seulement si
-  une seule quantité correspond. Un impôt retenu s'ajoute à son dividende quand il y en a un de chaque ce jour-là.
-  Sinon c'est une opération à part.
+- Un droit de timbre s'ajoute aux frais de l'achat ou de la vente, et entre ainsi dans le coût moyen. Il s'ajoute
+  d'abord quand il n'y a qu'un mouvement de ce titre ce jour-là et qu'il ne nomme pas une autre quantité ; avec
+  plusieurs mouvements, quand une seule quantité correspond. Quand cela le laisse seul, son taux légal, 0,15 % ou
+  0,075 % du montant au centime près, le donne au mouvement qui seul convient et qu'aucun autre droit ne concerne. Un
+  impôt retenu s'ajoute à son dividende quand il y en a un de chaque ce jour-là. Sinon c'est une opération à part.
 - Un droit de timbre ou un impôt qui manquait à un mouvement déjà importé, qu'un fichier plus complet
-  apporte, est ajouté comme une opération à part. Une ligne dont le montant diffère pour une autre raison
-  est refusée, et la différence est dite.
+  apporte, est ajouté comme une opération à part. Si un autre mouvement du même titre, ce jour-là, porte dans les
+  comptes des frais que le fichier ne lui donne pas, ce peut être le même droit : il n'est pas écrit, et la ligne est
+  refusée (un mouvement encore nouveau n'est alors pas écrit non plus). Une ligne dont le montant diffère pour une
+  autre raison est refusée, et la différence est dite.
 - Les titres sont retrouvés par leur ISIN, sinon leur symbole, dans le même compte. Ceux que l'import va
   créer sont annoncés avant la validation. Un export Selma en anglais ne donne pas de nom : le titre porte
   son ISIN jusqu'à un export en français, ou jusqu'à ce que vous le nommiez. Un nom que vous avez saisi
