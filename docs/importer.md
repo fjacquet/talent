@@ -11,7 +11,8 @@ de banque, ou le dernier mouvement de titres importé, a plus de 31 jours.
 
 Talent lit les relevés camt.053, les exports CSV de Revolut et de Viseca, le
 [CSV de camt-csv](#fichiers-de-camt-csv), les
-[fichiers de titres et de crypto](#titres-et-crypto) et les autres fichiers CSV.
+[fichiers de titres et de crypto](#titres-et-crypto), les autres fichiers CSV et les
+[fichiers Excel de Crédit Agricole et de Lendosphere](#fichiers-excel-de-credit-agricole-et-de-lendosphere).
 Un fichier fait 10 Mo et 5 000 lignes au plus (10 000 pour l'historique d'une autre application). Plusieurs
 fichiers choisis ensemble passent l'un après l'autre, du plus ancien au plus récent. Si vous rechargez la
 page, l'aperçu en cours est gardé sur le serveur ; les fichiers suivants sont à choisir à nouveau. Vous
@@ -39,6 +40,22 @@ camt-csv convert -f standard -i releve.pdf -o releve.csv
 - Les lignes de titres et de crypto sont refusées, car ce format n'en dit pas assez : importez le
   [fichier du courtier](#titres-et-crypto).
 - Le taux de change, arrondi dans ce format, n'est pas repris.
+
+## Fichiers Excel de Crédit Agricole et de Lendosphere
+
+Le téléchargement `.xlsx` de ces deux établissements est reconnu à son contenu, sans colonne à indiquer. Tout autre
+classeur Excel, et tout autre document, est refusé. Seule la première feuille est lue, telle qu'elle est écrite : aucune
+formule n'est calculée. Un fichier fait 10 Mo et 5 000 lignes au plus, 256 colonnes, et 50 Mo une fois décompressé.
+
+**Crédit Agricole** met tous vos comptes dans un seul fichier : Talent en propose un par numéro, au nom du titulaire.
+Deux comptes du même titulaire sont proposés sous le même nom : changez-en un. Le solde du fichier est celui du jour du
+téléchargement, et le solde de départ proposé s'en déduit. Quand une ligne d'un compte est illisible, elle est montrée
+avec son texte, les autres sont écrites, et aucun solde de départ n'est déduit : saisissez-le.
+
+**Lendosphere** est un seul compte, qui vaut l'argent disponible plus le capital prêté. Seuls les versements (des
+virements, qui attendent leur autre côté) et les intérêts sont repris. Un prêt à un projet et le capital remboursé
+restent dans le compte : ils ne sont ni montrés ni comptés. Le fichier ne dit aucun solde : donnez le solde de départ,
+et Talent n'a rien à quoi comparer le sien.
 
 ## Un CSV inconnu
 
@@ -123,7 +140,8 @@ devise, et suivent les mêmes étapes : aperçu, validation, annulation.
 - Un droit de timbre ou un impôt qui manquait à un mouvement déjà importé, qu'un fichier plus complet
   apporte, est ajouté comme une opération à part. Mais tant que les comptes portent, sur les mouvements de ce titre et
   de ce jour, de l'argent que le fichier n'explique pas, aucun droit de ce jour n'est écrit : ce peut être cet argent.
-  La ligne est alors refusée (un mouvement encore nouveau n'est pas écrit non plus). Une ligne dont le montant diffère
+  La ligne est alors refusée (un mouvement encore nouveau n'est pas écrit non plus), comme « droit de timbre ou
+  impôt peut-être déjà compté ce jour-là ». Une ligne dont le montant diffère
   pour une autre raison est refusée, et la différence est dite.
 - Les titres sont retrouvés par leur ISIN, sinon leur symbole, dans le même compte. Ceux que l'import va
   créer sont annoncés avant la validation. Un export Selma en anglais ne donne pas de nom : le titre porte
