@@ -34,3 +34,35 @@ func TestOtherSource(t *testing.T) {
 		t.Error("a detached line")
 	}
 }
+
+// Two rows of a day, one line in the books: the second is new without a question only when nothing tells it
+// from the first.
+func TestOtherSourceTwins(t *testing.T) {
+	account := uuid.NewV7()
+	amount, err := money.Parse("-10", "CHF")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := &importDraft{format: "camt053", source: "camt053"}
+	same := []*candidate{{day: 100, fingerprints: []string{"f"}, sources: []string{"csv"}}}
+	first := statement.Row{OperatedOn: "2026-03-03", BookedOn: "2026-03-04", Text: "TWINT", Payee: "Alice"}
+	for name, c := range map[string]struct {
+		change func(*statement.Row)
+		asked  int
+	}{
+		"twin":              {func(*statement.Row) {}, 1},
+		"another payee":     {func(r *statement.Row) { r.Payee = "Bob" }, 2},
+		"another text":      {func(r *statement.Row) { r.Text = "Loyer" }, 2},
+		"booked on another": {func(r *statement.Row) { r.BookedOn = "2026-03-05" }, 2},
+	} {
+		second := first
+		c.change(&second)
+		rows := []*importRow{
+			{account: account, amount: &amount, day: 100, data: storedRow{Row: &first}},
+			{account: account, amount: &amount, day: 100, data: storedRow{Row: &second}},
+		}
+		if got := len(d.otherSource(rows, same, nil)); got != c.asked {
+			t.Errorf("%s: %d asked, want %d", name, got, c.asked)
+		}
+	}
+}

@@ -19,7 +19,7 @@ Certaines banques ne donnent qu'un PDF, souvent reçu sur un téléphone. Un PDF
   serveur le refuse sans lui (`unproven_unconfirmed`), et un lot s'arrête.
 - **Le même mois en CSV et en PDF** : Viseca ne donne pas de référence commune. Un paiement probable est demandé, jamais
   écrit en silence. Une ligne d'un autre genre de fichier ne répond qu'à une ligne : un paiement en plus n'est
-  nouveau sans question que s'il a le même jour et le même texte qu'un paiement demandé ; toute autre ligne proche est
+  nouveau sans question que s'il a les mêmes jours, le même texte et le même bénéficiaire qu'un paiement demandé ; toute autre ligne proche est
   demandée aussi. La règle vaut aussi entre les autres genres de fichiers (camt.053 et camt-csv, Revolut).
 - D'une banque inconnue, seule la première ligne d'un paiement l'identifie : un paiement du premier ou du dernier jour
   tenu pour déjà là est signalé (`edge_day`), comme dans un CSV.

@@ -1016,7 +1016,7 @@ func (d *importDraft) near(r *importRow, c *candidate) bool {
 // otherSource gives the rows, all of one account and amount, that the books may hold already: they have
 // a line for the amount and a near day, from another kind of file, that this one does not name, and no
 // fingerprint can tell it is the same movement. One line takes one operation at most: a row beyond the
-// operations there are is new without a question only when an asked row of the same day says the same;
+// operations there are is new without a question only when an asked row has its days, text and payee;
 // any other near a line may be the one that the books hold. same are the operations of the amount, held the
 // fingerprints of this file that the books hold.
 func (d *importDraft) otherSource(rows []*importRow, same []*candidate, held map[string]bool) map[*importRow]bool {
@@ -1041,7 +1041,10 @@ func (d *importDraft) otherSource(rows []*importRow, same []*candidate, held map
 		days[i] = r.day
 	}
 	out, said := map[*importRow]bool{}, map[string]bool{}
-	what := func(r *importRow) string { return rowDate(r.data.Row) + "\x1f" + payee.Key(r.data.Row.Text) }
+	what := func(r *importRow) string {
+		row := r.data.Row
+		return strings.Join([]string{rowDate(row), bookDate(row), payee.Key(row.Text), payee.Key(row.Payee)}, "\x1f")
+	}
 	claimed := claim(days, lines)
 	for i, r := range rows {
 		if claimed[i] {
