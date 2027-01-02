@@ -257,6 +257,8 @@ func importError(err error) error {
 	switch {
 	case errors.Is(err, statement.ErrTooLarge):
 		return &terms.ErrRule{Code: "too_large", Field: "file"}
+	case errors.Is(err, statement.ErrUnknownDocument):
+		return &terms.ErrRule{Code: "import_format", Field: "file"}
 	case errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded):
 		return err
 	}
@@ -635,7 +637,7 @@ func (s *Service) csvColumns(ctx context.Context, who store.Who, file ImportFile
 
 // refusedFile is the error of a file that does not read: of the columns, when the caller gave them.
 func refusedFile(file ImportFile, err error) error {
-	if file.Mapping != nil && !errors.Is(err, statement.ErrTooLarge) {
+	if file.Mapping != nil && !errors.Is(err, statement.ErrTooLarge) && !errors.Is(err, statement.ErrUnknownDocument) {
 		return &terms.ErrRule{Code: "unreadable_file", Field: "mapping"}
 	}
 	return importError(err)
@@ -710,6 +712,8 @@ func (s *Service) PreviewImport(ctx context.Context, who store.Who, file ImportF
 	if err != nil {
 		return out, err
 	}
+	// A workbook is "xlsx" until it is read: what is stored, shown and looked up is its bank.
+	format = res.Format
 	accounts, rows := readImport(res)
 	name := plainText(file.Name, 255)
 	if name == "" {
@@ -1079,10 +1083,11 @@ func (s *Service) Imports(ctx context.Context, who store.Who) (list []ImportSumm
 	return list, err
 }
 
-// maskKey shows the last four characters of what names an account; a Revolut pocket is no secret.
+// maskKey shows the last four characters of what names an account; a Revolut pocket is no secret, nor
+// the one account of Lendosphere, named after its platform.
 func maskKey(format, key string, used map[string]bool, currency string) string {
 	shown := key
-	if format != "revolut" && !strings.HasPrefix(key, "revolut:") && len([]rune(key)) > 4 {
+	if format != "revolut" && format != "lendosphere" && !strings.HasPrefix(key, "revolut:") && len([]rune(key)) > 4 {
 		shown = "•••• " + accounts.Last4(key)
 	}
 	out := shown

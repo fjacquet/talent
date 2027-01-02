@@ -36,8 +36,8 @@ func dutyImport(t *testing.T, account uuid.UUID, res statement.Result, lines []h
 	if err != nil {
 		t.Fatal(err)
 	}
-	acct := &importAccount{currency: "CHF", account: &account}
-	d := &importDraft{format: "selma", source: "selma"}
+	acct := &importAccount{currency: res.Statements[0].Currency, account: &account}
+	d := &importDraft{format: res.Format, source: res.Format}
 	for _, s := range data {
 		r := &importRow{acct: acct, account: account}
 		if err := json.Unmarshal([]byte(s), &r.data); err != nil {
@@ -57,7 +57,7 @@ func dutyImport(t *testing.T, account uuid.UUID, res statement.Result, lines []h
 		}
 		add := func(f string, c owedCharge) {
 			lines = append(lines, heldLine{account: account, fingerprint: f, amount: c.amount, date: r.data.Row.OperatedOn,
-				linked: true, source: "selma"})
+				linked: true, source: res.Format})
 		}
 		for _, c := range r.owed {
 			add(c.print, c)
