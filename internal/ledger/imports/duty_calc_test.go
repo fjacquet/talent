@@ -18,13 +18,19 @@ import (
 
 const dutyHead = "Date,Description,Bookkeeping No.,Fund,Amount,Currency,Number of Shares\n"
 
-// dutyImport is an import without the database: what is new is added to lines.
-func dutyImport(t *testing.T, account uuid.UUID, rows []string, lines []heldLine) ([]heldLine, []string) {
+// dutyFile is the rows of a file as the library reads them.
+func dutyFile(t *testing.T, rows ...string) statement.Result {
 	t.Helper()
 	res, err := statement.Parse(context.Background(), "selma", strings.NewReader(dutyHead+strings.Join(rows, "\n")+"\n"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return res
+}
+
+// dutyImport is an import without the database: what is new is added to lines.
+func dutyImport(t *testing.T, account uuid.UUID, res statement.Result, lines []heldLine) ([]heldLine, []string, decimal.Decimal) {
+	t.Helper()
 	_, stored := readImport(res)
 	data, err := rowData(stored)
 	if err != nil {
@@ -60,7 +66,15 @@ func dutyImport(t *testing.T, account uuid.UUID, rows []string, lines []heldLine
 			add(r.fingerprint, owedCharge{amount: *r.amount})
 		}
 	}
-	return lines, said
+	// The money of the movements that are refused whole, without their duties.
+	var left decimal.Decimal
+	for _, r := range d.rows {
+		if r.decision == "rejected" && r.movement() != nil &&
+			!slices.ContainsFunc(lines, func(l heldLine) bool { return l.fingerprint == r.fingerprint }) {
+			left = left.Add(decimal.RequireFromString(r.moved.String()))
+		}
+	}
+	return lines, said, left
 }
 
 func dutySum(lines []heldLine) (sum decimal.Decimal) {
@@ -78,11 +92,11 @@ func TestDutyJoinedToAnotherTrade(t *testing.T) {
 		duty = "2026-01-06,stamp_duty,3,XX0000000001,-3.00,CHF,"
 	)
 	account := uuid.NewV7()
-	lines, _ := dutyImport(t, account, []string{a, duty}, nil) // joined to A, alone in its file
-	lines, _ = dutyImport(t, account, []string{b}, lines)
+	lines, _, _ := dutyImport(t, account, dutyFile(t, a, duty), nil) // joined to A, alone in its file
+	lines, _, _ = dutyImport(t, account, dutyFile(t, b), lines)
 	for range 2 {
 		var said []string
-		lines, said = dutyImport(t, account, []string{a, b, duty + "20"}, lines)
+		lines, said, _ = dutyImport(t, account, dutyFile(t, a, b, duty+"20"), lines)
 		if want := []string{"known ", "rejected other_amount"}; !slices.Equal(said, want) || dutySum(lines).String() != "-3003" {
 			t.Fatalf("said %q, books %s", said, dutySum(lines))
 		}
@@ -90,28 +104,86 @@ func TestDutyJoinedToAnotherTrade(t *testing.T) {
 
 	// A movement that is new keeps out of the books with the duty they hold already.
 	account = uuid.NewV7()
-	lines, _ = dutyImport(t, account, []string{a, duty}, nil)
-	lines, said := dutyImport(t, account, []string{a, b, duty + "20"}, lines)
+	lines, _, _ = dutyImport(t, account, dutyFile(t, a, duty), nil)
+	lines, said, _ := dutyImport(t, account, dutyFile(t, a, b, duty+"20"), lines)
 	if want := []string{"known ", "rejected other_amount"}; !slices.Equal(said, want) || dutySum(lines).String() != "-1003" {
 		t.Fatalf("said %q, books %s", said, dutySum(lines))
 	}
 }
 
-// Made-up days, cut in two in any order, then the whole file again: the books hold what the file says,
-// or a line is refused. No duty is ever written twice.
+// joinedByHand reads rows as if the library joined their duties anyhow: each alone, or on any movement.
+func joinedByHand(t *testing.T, rng *rand.Rand, rows []string) statement.Result {
+	t.Helper()
+	var trades, duties []string
+	for _, r := range rows {
+		if strings.Contains(r, ",trade,") {
+			trades = append(trades, r)
+		} else {
+			duties = append(duties, r)
+		}
+	}
+	res := statement.Result{Format: "selma", Statements: []statement.Statement{{Currency: "CHF"}}}
+	st := &res.Statements[0]
+	for _, r := range trades {
+		st.Rows = append(st.Rows, dutyFile(t, r).Statements[0].Rows[0])
+	}
+	for _, duty := range duties {
+		i := rng.IntN(len(trades) + 1)
+		if i == len(trades) {
+			row := dutyFile(t, duty).Statements[0].Rows[0]
+			row.Line = 100 + len(st.Rows)
+			st.Rows = append(st.Rows, row)
+			continue
+		}
+		// A movement alone in its file takes the duty that names no shares: its charge is that of the library.
+		alone := strings.Split(duty, ",")
+		alone[len(alone)-1] = ""
+		charge := dutyFile(t, trades[i], strings.Join(alone, ",")).Statements[0].Rows[0].Security.Attached
+		if len(charge) != 1 {
+			t.Fatalf("%q does not join %q", duty, trades[i])
+		}
+		row, sec := &st.Rows[i], *st.Rows[i].Security
+		sec.Attached = append(slices.Clone(sec.Attached), charge[0])
+		row.Security = &sec
+		row.Amount, row.Fee = row.Amount.Add(charge[0].Amount), row.Fee.Sub(charge[0].Amount)
+	}
+	return res
+}
+
+// Made-up days, cut in two in any order, then the whole file twice: the books hold what the file says,
+// or a line is refused. No duty is ever written twice. The duties are joined by the library, then by
+// hand, anyhow and otherwise in each file.
 func TestDutyOfADayCutInTwo(t *testing.T) {
-	rng := rand.New(rand.NewPCG(1, 2))
-	twice, silent, refused := 0, 0, 0
-	const days = 3000
+	for _, hand := range []bool{false, true} {
+		for seed := range uint64(5) {
+			cutDays(t, seed, hand, 300)
+		}
+	}
+}
+
+func cutDays(t *testing.T, seed uint64, hand bool, days int) {
+	t.Helper()
+	rng := rand.New(rand.NewPCG(seed, 2))
+	read := func(rows []string) statement.Result {
+		if hand {
+			return joinedByHand(t, rng, rows)
+		}
+		return dutyFile(t, rows...)
+	}
+	silent, twice, spare, short := 0, 0, 0, 0
 	for range days {
 		var rows []string
-		var total, duties decimal.Decimal
+		var total decimal.Decimal
 		quantities := make([]int, 1+rng.IntN(3))
 		for i := range quantities {
 			quantities[i] = 1 + rng.IntN(4)
 		}
+		// Few sizes: duties of one amount are common.
 		for _, q := range quantities {
 			amount := decimal.NewFromInt(int64(100 * (1 + rng.IntN(20))))
+			if seed%2 == 1 {
+				amount = decimal.NewFromInt(int64(1000 * (1 + rng.IntN(2))))
+			}
 			if rng.IntN(3) > 0 {
 				amount = amount.Neg()
 			}
@@ -129,38 +201,40 @@ func TestDutyOfADayCutInTwo(t *testing.T) {
 			}
 			duty := amount.Abs().Mul(decimal.New(15, -4)).Round(2).Neg()
 			rows = append(rows, fmt.Sprintf("2026-01-06,stamp_duty,1,XX0000000001,%s,CHF,%d", duty, q))
-			total, duties = total.Add(duty), duties.Add(duty)
+			total = total.Add(duty)
 		}
 		rng.Shuffle(len(rows), func(a, b int) { rows[a], rows[b] = rows[b], rows[a] })
+		// A file joined by hand needs a movement to join to, or none at all.
 		cut := rng.IntN(len(rows) + 1)
 		account := uuid.NewV7()
 		var lines []heldLine
-		for _, part := range [][]string{rows[:cut], rows[cut:]} {
+		var said []string
+		var left decimal.Decimal
+		for _, part := range [][]string{rows[:cut], rows[cut:], rows, rows} {
 			if len(part) > 0 {
-				lines, _ = dutyImport(t, account, part, lines)
+				lines, said, left = dutyImport(t, account, read(part), lines)
 			}
 		}
-		lines, said := dutyImport(t, account, rows, lines)
-		got, says := dutySum(lines), slices.Contains(said, "rejected other_amount")
+		got, refused := dutySum(lines), slices.Contains(said, "rejected other_amount")
 		switch {
-		case says:
-			refused++
+		// Below the whole day even with the trades that are left out: a duty was paid twice.
+		case refused && got.Add(left).LessThan(total):
+			if twice++; twice == 1 {
+				t.Logf("paid twice, a line refused: %q cut at %d: want %s, got %s", rows, cut, total, got)
+			}
+		case refused && got.Equal(total):
+			spare++
+		case refused:
+			short++
 		case !got.Equal(total):
-			silent++
-			// More paid than every duty of the day once.
-			if got.LessThan(total) {
-				twice++
-				if twice == 1 {
-					t.Logf("%q cut at %d: want %s, got %s", rows, cut, total, got)
-				}
+			if silent++; silent == 1 {
+				t.Logf("%q cut at %d: want %s, got %s", rows, cut, total, got)
 			}
 		}
 	}
-	t.Logf("of %d days: %d with a refused line, %d silently wrong, %d of them charged twice", days, refused, silent, twice)
-	if twice > 0 {
-		t.Errorf("%d days charged twice without a word", twice)
-	}
-	if silent > 0 {
-		t.Errorf("%d days silently wrong", silent)
+	t.Logf("hand=%t seed %d, %d days: %d silently wrong; refused: %d with the books right, %d lacking a duty, %d with one paid twice",
+		hand, seed, days, silent, spare, short, twice)
+	if silent+twice > 0 {
+		t.Errorf("hand=%t seed %d: %d days silently wrong, %d paid twice", hand, seed, silent, twice)
 	}
 }

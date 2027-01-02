@@ -612,8 +612,8 @@ func pairByAmount(list []*importRow, have []string, amount func(string) money.Mo
 //   - a charge that a movement of the books holds is not written again by itself;
 //   - a charge that the books do not have at all is written by itself, under what identifies it, so that
 //     a later file finds it;
-//   - a charge that another movement of the day holds beyond what this file says may be that one: it is
-//     not written, and the line says so;
+//   - while the movements of a day hold money that this file does not explain, no charge of that day is
+//     written: it may be that money. The line says so;
 //   - any other difference is said, never taken as known.
 func (d *importDraft) reconcile(amount func(uuid.UUID, string) money.Money, held func(uuid.UUID, string) []string) error {
 	type print struct {
@@ -652,77 +652,111 @@ func (d *importDraft) reconcile(amount func(uuid.UUID, string) money.Money, held
 		used[print{account, f}] = true
 		return f
 	}
-	// What the known movements of a day and security hold in charges beyond what this file says of them:
-	// another export, or another part of the day, joined them there.
-	type dayOf struct {
-		account   uuid.UUID
-		day, isin string
-	}
-	beyond := map[dayOf]money.Money{}
+	// The known movements first: gap is what each says more than the books, negative for charges they
+	// lack, once those that the books hold by themselves are counted.
+	var known []*importRow
+	gaps, lacking := map[*importRow]money.Money{}, map[*importRow][]statement.Charge{}
 	for _, r := range d.rows {
 		m := r.movement()
 		if m == nil || r.account == uuid.Nil() || r.decision != "known" {
+			continue
+		}
+		// The bank took the value alone, its fee within: written so by paidByBank.
+		if held := amount(r.account, r.fingerprint); m.Crypto && r.fee != nil && base.SameMoney(&held, r.moved) {
 			continue
 		}
 		gap, err := entries.Minus(*r.amount, amount(r.account, r.fingerprint))
 		if err != nil {
 			return err
 		}
-		// The bank took the value alone, its fee within: below zero, so passed over here.
+		known, gaps[r], lacking[r] = append(known, r), gap, m.Attached
+	}
+	// Those that lack money are served before the others, which may hold their charge already.
+	for _, short := range []bool{true, false} {
+		for _, r := range known {
+			var rest []statement.Charge
+			for _, c := range lacking[r] {
+				gap := gaps[r]
+				if short && gap.Amount.Sign() >= 0 || !take(r.account, c) {
+					rest = append(rest, c)
+					continue
+				}
+				left, err := entries.Minus(gap, *amountOf(c.Amount, gap.Currency))
+				if err != nil {
+					return err
+				}
+				gaps[r] = left
+			}
+			lacking[r] = rest
+		}
+	}
+	// What the books hold of a day and security beyond what this file says of its movements: another
+	// export, or another part of the day, joined charges there.
+	type dayOf struct {
+		account   uuid.UUID
+		day, isin string
+	}
+	beyond := map[dayOf]money.Money{}
+	for _, r := range known {
+		gap := gaps[r]
 		if gap.Amount.Sign() <= 0 {
 			continue
 		}
-		// The books hold in the movement a charge that stands alone here.
-		for _, x := range d.rows {
-			if gap.Amount.Sign() <= 0 {
-				break
-			}
-			if x.movement() != nil || x.owed != nil || x.decision != "new" || x.account != r.account || x.data.Row.Security == nil ||
-				x.data.Row.Security.Charge != "tax" || x.data.Row.Security.ISIN != m.ISIN ||
-				x.data.Row.OperatedOn != r.data.Row.OperatedOn || x.amount.Amount.Sign() >= 0 {
-				continue
-			}
-			left, err := gap.Add(*x.amount)
-			if err != nil {
-				return err
-			}
-			if left.Amount.Sign() >= 0 {
-				x.decision, x.reason, gap = "known", "", left
-			}
-		}
-		k := dayOf{r.account, r.data.Row.OperatedOn, m.ISIN}
+		k := dayOf{r.account, r.data.Row.OperatedOn, r.movement().ISIN}
 		if sum, ok := beyond[k]; ok {
+			var err error
 			if gap, err = gap.Add(sum); err != nil {
 				return err
 			}
 		}
 		beyond[k] = gap
 	}
-	// covered reports that one of list may be in the books already, on another movement of the day.
-	covered := func(r *importRow, list []statement.Charge) (money.Money, bool) {
-		held, ok := beyond[dayOf{r.account, r.data.Row.OperatedOn, r.movement().ISIN}]
-		for _, c := range list {
-			if !ok {
-				break
-			}
-			if left, err := held.Add(*amountOf(c.Amount, held.Currency)); err == nil && left.Amount.Sign() >= 0 {
-				return *amountOf(c.Amount, held.Currency), true
-			}
-		}
-		return money.Money{}, false
-	}
 	// refuse says what is missing of a row that is not written.
 	refuse := func(r *importRow, short money.Money) {
 		r.decision, r.reason, r.spare, r.short = "rejected", "other_amount", "", &short
 	}
+	// A charge that stands alone here and that this surplus covers is in the books already.
+	var alone []*importRow
+	for _, x := range d.rows {
+		if row := x.data.Row; x.movement() == nil && x.decision == "new" && row != nil && row.Security != nil &&
+			row.Security.Charge == "tax" && x.amount.Amount.Sign() < 0 {
+			alone = append(alone, x)
+		}
+	}
+	of := func(r *importRow, isin string) dayOf { return dayOf{r.account, r.data.Row.OperatedOn, isin} }
+	var over []*importRow
+	for _, x := range alone {
+		k := of(x, x.data.Row.Security.ISIN)
+		held, ok := beyond[k]
+		if !ok {
+			continue
+		}
+		left, err := held.Add(*x.amount)
+		if err != nil {
+			return err
+		}
+		if left.Amount.Sign() >= 0 {
+			x.decision, x.reason, beyond[k] = "known", "", left
+		} else {
+			over = append(over, x)
+		}
+	}
+	// doubt refuses a row that the books may hold already: nothing is said to be missing from them.
+	doubt := func(r *importRow) { refuse(r, money.Money{Currency: r.amount.Currency}) }
+	// unsure reports money of the day that the books hold and nothing here explains: any charge of it
+	// may be that money, whatever its size.
+	unsure := func(r *importRow, isin string) bool {
+		held, ok := beyond[of(r, isin)]
+		return ok && held.Amount.Sign() > 0
+	}
+	for _, x := range over {
+		if unsure(x, x.data.Row.Security.ISIN) {
+			doubt(x)
+		}
+	}
 	for _, r := range d.rows {
 		m := r.movement()
 		if m == nil || r.account == uuid.Nil() || r.decision != "new" && r.decision != "known" {
-			continue
-		}
-		var lacking []statement.Charge
-		// The bank took the value alone, its fee within: written so by paidByBank.
-		if held := amount(r.account, r.fingerprint); m.Crypto && r.decision == "known" && r.fee != nil && base.SameMoney(&held, r.moved) {
 			continue
 		}
 		if r.decision == "new" {
@@ -743,35 +777,32 @@ func (d *importDraft) reconcile(amount func(uuid.UUID, string) money.Money, held
 				}
 				r.amount, r.fee = &rest, &fee
 			}
-			if charge, ok := covered(r, joined); ok {
-				rest, err := entries.Minus(*r.amount, charge)
-				if err != nil {
-					return err
+			if len(joined) > 0 && unsure(r, m.ISIN) {
+				rest := *r.amount
+				for _, c := range joined {
+					var err error
+					if rest, err = entries.Minus(rest, *amountOf(c.Amount, rest.Currency)); err != nil {
+						return err
+					}
 				}
 				refuse(r, rest)
 			}
 			continue
 		}
-		// gap is what this row says more than the books: negative for a charge they lack.
-		gap, err := entries.Minus(*r.amount, amount(r.account, r.fingerprint))
-		if err != nil {
-			return err
-		}
-		for _, c := range m.Attached {
-			if gap.Amount.Sign() < 0 && take(r.account, c) {
-				if gap, err = entries.Minus(gap, *amountOf(c.Amount, r.amount.Currency)); err != nil {
-					return err
-				}
-			} else {
-				lacking = append(lacking, c)
-			}
+		gap, ok := gaps[r]
+		if !ok {
+			continue
 		}
 		// Above zero, the books hold a charge that this file does not reach: nothing to say.
 		if gap.Amount.Sign() >= 0 {
 			continue
 		}
-		owed := chargesOf(lacking, gap)
-		if _, ok := covered(r, owed); owed != nil && !ok {
+		owed := chargesOf(lacking[r], gap)
+		if owed != nil && unsure(r, m.ISIN) {
+			doubt(r)
+			continue
+		}
+		if owed != nil {
 			for _, c := range owed {
 				r.owed = append(r.owed, owedCharge{next(r.account, c.Key), *amountOf(c.Amount, gap.Currency)})
 			}
