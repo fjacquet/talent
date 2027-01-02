@@ -258,7 +258,7 @@ vos comptes, une opération peut-être déjà venue d'un autre fichier. Le reste
 une ligne nouvelle, vous pouvez changer la catégorie, refuser une liaison ou un virement proposé, ou ne
 pas l'importer. Une ligne illisible est montrée avec sa raison et son texte.
 
-Dans un CSV, une ligne du premier ou du dernier jour peut passer à tort pour déjà importée, quand un
+Dans un CSV, ou le PDF d'une banque inconnue, une ligne du premier ou du dernier jour peut passer à tort pour déjà importée, quand un
 autre fichier a coupé cette journée en deux. Talent l'annonce au-dessus de la liste, et **L'ajouter
 quand même** la reprend.
 

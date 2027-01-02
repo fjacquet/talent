@@ -21,6 +21,8 @@ Certaines banques ne donnent qu'un PDF, souvent reçu sur un téléphone. Un PDF
   écrit en silence. Une ligne d'un autre genre de fichier ne répond qu'à une ligne : un paiement en plus n'est
   nouveau sans question que s'il a le même jour et le même texte qu'un paiement demandé ; toute autre ligne proche est
   demandée aussi. La règle vaut aussi entre les autres genres de fichiers (camt.053 et camt-csv, Revolut).
+- D'une banque inconnue, seule la première ligne d'un paiement l'identifie : un paiement du premier ou du dernier jour
+  tenu pour déjà là est signalé (`edge_day`), comme dans un CSV.
 - Le compte choisi pour l'autre format de Viseca est proposé quand il n'y en a qu'un. C'est une supposition (la carte
   peut être une autre) : l'aperçu le marque `unsure`, un lot s'y arrête, jusqu'à ce que la personne ait choisi ou que ce
   fichier ait été importé.

@@ -188,3 +188,23 @@ func TestARowNearALineIsAskedUnlessItRepeatsAnAskedOne(t *testing.T) {
 		ledgertest.Want(t, ledgertest.Decisions(p), "check:other_source", "check:other_source")
 	})
 }
+
+// The key of a payment of an unknown bank holds its first line alone: one already there is said to be
+// doubted, as in any file without a reference whose days another file may cut.
+func TestAPaymentOfAnUnknownBankTakenForOneThereIsMarked(t *testing.T) {
+	pdf := func(shop string) []byte {
+		return pdfOf("Banque Exemple", "15.01.2026 Achat carte 5.00 CHF", shop)
+	}
+	b := ledgertest.New(t)
+	p := b.MakeAccounts(b.Alice, b.PreviewFile(b.Alice, pdf("MIGROS")))
+	if p.Format != "pdf-generic" {
+		t.Fatalf("format %q", p.Format)
+	}
+	_, err := b.Imports.CommitImport(ctx, b.Alice, p.Digest, true)
+	b.Must(err)
+	p = b.PreviewFile(b.Alice, pdf("COOP"))
+	ledgertest.Want(t, ledgertest.Decisions(p), "known:edge_day")
+	if p.EdgeDay != 1 {
+		t.Fatalf("edge day %d", p.EdgeDay)
+	}
+}

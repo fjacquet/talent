@@ -654,7 +654,8 @@ func (d *importDraft) known(r *importRow, f string, books bookPrints) {
 	case !books.linked[p]:
 		r.reason = "unlinked"
 	// Two files may cut a day in two, and identical rows of each then pass for one.
-		case d.format == "csv" && (day == r.acct.from || day == r.acct.to):
+	// The key of a PDF of an unknown bank holds the first line of a payment alone: the same holds of it.
+	case (d.format == "csv" || d.format == "pdf-generic") && (day == r.acct.from || day == r.acct.to):
 		r.reason = "edge_day"
 	}
 }
