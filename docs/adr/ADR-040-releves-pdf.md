@@ -55,6 +55,8 @@ fichiers sont ceux que nous avons su fabriquer, pas la preuve qu'il n'en existe 
 
 ## Conséquences
 
+- Revenir en arrière : un aperçu de PDF en attente ne doit pas être validé par une version d'avant celle-ci, qui
+  ignore `unproven`. Terminez-le ou abandonnez-le d'abord.
 - Bien : un PDF s'importe depuis un téléphone, et un doute est montré avec ce qui a été lu.
 - Moins bien : une banque inconnue demande une comparaison à la main.
 - Moins bien : un relevé de plus de 1 Mio de texte est refusé ; les vrais en sont loin.
