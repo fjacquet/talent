@@ -48,7 +48,7 @@ export const historyQuery = (space: string) =>
   })
 
 /** Writes the preview as shown. A lost answer says nothing: the list of imports does. */
-export async function commitImport(queries: QueryClient, space: string, preview: Preview): Promise<Outcome> {
+export async function commitImport(queries: QueryClient, space: string, preview: Preview, compared = false): Promise<Outcome> {
   const params = { path: { space } }
   // Said after the import with its reason: what the bank did not book, or had no amount.
   const reasons: Partial<Record<Reason, number>> = {}
@@ -62,7 +62,7 @@ export async function commitImport(queries: QueryClient, space: string, preview:
     } while (cursor)
   }
   try {
-    const { data } = await api.POST('/spaces/{space}/imports/preview/commit', { params, body: { digest: preview.digest! } })
+    const { data } = await api.POST('/spaces/{space}/imports/preview/commit', { params, body: { digest: preview.digest!, compared } })
     return { result: data!, taken: { ...data!, file_name: preview.file_name! }, reasons }
   } catch (failure) {
     if (failure instanceof ApiError && failure.code === 'preview_changed') throw failure

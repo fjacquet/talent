@@ -5552,3 +5552,13 @@ label.position.pick {
 .reconcile .button {
   justify-self: start;
 }
+
+.proof li {
+  margin-block: 0.5rem;
+}
+
+.proof code,
+.proof li > span {
+  display: block;
+  overflow-wrap: anywhere;
+}

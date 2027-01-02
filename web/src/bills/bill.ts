@@ -48,7 +48,11 @@ export function billsIn(texts: string[]): Bill[] {
   return bills
 }
 
-export type BillStart = Pick<Input, 'account_id' | 'payee' | 'note' | 'project_id' | 'splits'> & { amount?: Input['amount'] }
+export type BillStart = Partial<Pick<Input, 'account_id'>> & Pick<Input, 'payee' | 'note' | 'project_id' | 'splits'> & {
+  amount?: Input['amount']
+  /** Of a row of a bank file: a bill does not say when to pay. */
+  operated_on?: string | null
+}
 
 /** The start of an expense from a bill: on the preferred account, else as the form chooses; none in another currency. */
 export function billInput(bill: Bill, accounts: Account[], preferred: string | null): BillStart | undefined {

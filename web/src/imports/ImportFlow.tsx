@@ -120,7 +120,7 @@ export function ImportFlow() {
     try {
       for (let index = queue.index; ; ) {
         setAuto(index)
-        tally.current = together(tally.current, await commitImport(queries, space.id, preview))
+        tally.current = together(tally.current, await commitImport(queries, space.id, preview, preview === first))
         queries.setQueryData(previewQuery(space.id).queryKey, null)
         // Left meanwhile: nothing more is written, and nothing takes the person back.
         if (gone.current) return

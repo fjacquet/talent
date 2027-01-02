@@ -1,8 +1,11 @@
 // The parts of the import screens that need no screen.
 import { readIban } from '../accounts/iban'
+import type { Account } from '../api/queries'
 import type { components } from '../api/schema'
+import type { BillStart } from '../bills/bill'
 import { parseDateInput } from '../lib/dateInput'
 import { D, parseMoney, type Money } from '../money/money'
+import { canEdit } from '../operations/actions'
 
 export type Preview = components['schemas']['Preview']
 export type PreviewAccount = components['schemas']['PreviewAccount']
@@ -16,7 +19,22 @@ export type Reason = components['schemas']['ImportReason']
 
 /** Something to look at before writing: a batch stops there. */
 export const needsLooking = (p: Preview) =>
-  !!(p.accounts?.some((a) => !a.account_id || a.unsure) || p.positions?.length || p.counts?.check || p.counts?.rejected || p.edge_day || p.unlinked || p.waiting)
+  !!(p.unproven || p.accounts?.some((a) => !a.account_id || a.unsure) || p.positions?.length || p.counts?.check || p.counts?.rejected || p.edge_day || p.unlinked || p.waiting)
+
+/** What the entry form starts with, of a row that was not read: nothing that the file did not say. */
+export function entryStart(row: Row, preview: Preview, accounts: Account[]): BillStart {
+  const own = (a: Account) => !!preview.accounts?.some((p) => p.account_id === a.id)
+  // Never an amount on an account of another currency.
+  const usable = accounts.filter((a) => canEdit(a) && (!row.currency || a.currency === row.currency))
+  const account = usable.find(own) ?? (row.currency ? usable[0] : undefined)
+  const day = row.operated_on || row.booked_on
+  return {
+    ...(account && { account_id: account.id }),
+    ...(account && row.amount && { amount: row.amount }),
+    ...(day && { operated_on: day }),
+    splits: [],
+  }
+}
 
 /** Oldest first, by name when two begin the same day. One with no period goes first: it says why at once. */
 export const byPeriod = <T extends { name: string; from?: string }>(files: T[]) =>

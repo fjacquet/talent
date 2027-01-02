@@ -24,6 +24,7 @@ import { AccountStep } from './AccountStep'
 import { Categories } from './Categories'
 import { answered, patched, singleTransfers, toImport, type Choice, type Preview, type PreviewAccount, type Row } from './model'
 import { commitImport, previewQuery, useRows } from './queries'
+import { Proof } from './Proof'
 import { Doubts, Rows, type Books } from './Rows'
 import { Suggestions } from './Suggestions'
 import { useGone } from '../lib/useGone'
@@ -147,12 +148,12 @@ function Content({ preview, books, which, file, hold, remap, all, more }: { prev
   }
 
   const count = preview.counts ?? {}
-  async function commit() {
+  async function commit(compared: boolean) {
     hold(preview)
     setChanged(false)
     let state
     try {
-      state = await commitImport(queries, space.id, preview)
+      state = await commitImport(queries, space.id, preview, compared)
     } catch (failure) {
       hold(undefined)
       if (failure instanceof ApiError && failure.code === 'preview_changed') return renew(failure.current as unknown as Preview)
@@ -187,6 +188,7 @@ function Content({ preview, books, which, file, hold, remap, all, more }: { prev
       )}
       <div className="review">
         <div className="review-side">
+          {preview.read_rows !== undefined || preview.unproven || preview.checks ? <Proof preview={preview} books={books} /> : null}
           {preview.accounts?.map((a) => (
             <AccountCard key={`${a.key} ${a.currency}`} account={a} books={books} rows={preview.accounts!.length === 1 ? Object.entries(count).reduce((sum, [k, n]) => (k === 'left_out' ? sum : sum + n), 0) : undefined} onChange={() => setChanging(true)} />
           ))}
@@ -247,7 +249,7 @@ function Content({ preview, books, which, file, hold, remap, all, more }: { prev
             onChoices={preview.securities ? (rows) => choose.mutate({ rows }) : undefined}
             busy={busy}
             saving={choose.isPending}
-            commit={() => void run(commit)}
+            commit={(compared) => void run(() => commit(compared))}
           >
             <ErrorMessage error={choose.error} />
             <ErrorMessage error={error} />
@@ -354,7 +356,7 @@ function Check({
   onChoices?: (rows: NonNullable<Choices['rows']>) => void
   busy: boolean
   saving: boolean
-  commit: () => void
+  commit: (compared: boolean) => void
   children: ReactNode
 }) {
   const { t, i18n } = useTranslation()
@@ -372,6 +374,10 @@ function Check({
   const transfers = onChoices && complete ? singleTransfers(rows) : []
   const taken = new Set(rows.flatMap((r) => [r.choice?.link, r.choice?.transfer]).filter((id): id is string => !!id))
   const button = useRef<HTMLButtonElement>(null)
+  // An unproven document is written once the person says they compared it: the server asks for it too.
+  const [compared, setCompared] = useState(false)
+  const box = useRef<HTMLInputElement>(null)
+  const uncompared = !!preview.unproven && !compared
 
   const focusDoubt = (position: number) => {
     const field = () => document.querySelector<HTMLElement>(`#doubt-${position} input:not(:disabled)`)
@@ -428,22 +434,29 @@ function Check({
         </section>
       )}
       {children}
+      {preview.unproven && (
+        <label className="check">
+          <input ref={box} type="checkbox" checked={compared} onChange={(event) => setCompared(event.target.checked)} />
+          {t('importCompared')}
+        </label>
+      )}
       <div className="commit">
         {/* Not disabled: pressed while something is left, it goes there. */}
         <button
           ref={button}
           type="button"
           className="button primary"
-          aria-disabled={left > 0 || saving || busy || !complete}
+          aria-disabled={left > 0 || uncompared || saving || busy || !complete}
           onClick={() => {
             if (open.length) focusDoubt(open[0].position)
-            else if (!saving && !busy && complete) commit()
+            else if (uncompared) box.current?.focus()
+            else if (!saving && !busy && complete) commit(compared)
           }}
         >
           {left > 0 ? t('importLeft', { count: left }) : t('importCommit', { count: n, formatted: number })}
         </button>
       </div>
-      {all && left === 0 && !saving && !busy && complete && <Button onPress={all}>{t('importAll', { count: more })}</Button>}
+      {all && left === 0 && !uncompared && !saving && !busy && complete && <Button onPress={all}>{t('importAll', { count: more })}</Button>}
     </>
   )
 }

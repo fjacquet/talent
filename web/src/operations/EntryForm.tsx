@@ -154,7 +154,10 @@ function Form({ initial: given, copy, bill, queued: correcting, onQueued, accoun
   const [kind, setKind] = useState<Direction | 'transfer'>(() => (emptied || sides ? 'transfer' : startWay))
   const direction: Direction = kind === 'income' ? 'income' : 'expense'
   const [amountText, setAmount] = useState(() => startAmount(elsewhere, emptied, sides, source, i18n.language))
-  const [dateText, setDateText] = useState(() => (bill ? '' : writtenDate(initial?.operated_on ?? initial?.booked_on ?? entry?.input.operated_on ?? opened)))
+  const [dateText, setDateText] = useState(() => {
+    if (bill) return copy?.operated_on ? writtenDate(copy.operated_on) : ''
+    return writtenDate(initial?.operated_on ?? initial?.booked_on ?? entry?.input.operated_on ?? opened)
+  })
   const [payee, setPayee] = useState(source?.payee ?? '')
   const [chosenAccount, setAccount] = useState(
     () => initial?.account_id ?? entry?.input.account_id ?? usable.find((a) => a.id === (source?.account_id ?? asGiven))?.id,
