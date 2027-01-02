@@ -415,8 +415,41 @@ func (a *fileAccount) fromRows(format string, rows []statement.Row) {
 	}
 }
 
+// refuseUntaken turns the rows that talent does not take into rejections: a movement of staking, and a
+// reward whose currency nothing in the file tells. A statement left without a row opens no account.
+func refuseUntaken(res *statement.Result) {
+	statements := res.Statements[:0]
+	for _, st := range res.Statements {
+		rows := st.Rows[:0]
+		for _, r := range st.Rows {
+			reason, m := "", r.Security
+			switch {
+			case m != nil && (m.Kind == "stake" || m.Kind == "unstake"):
+				reason = "kind"
+			case m != nil && m.Kind == "reward" && r.Currency == "":
+				reason = "currency"
+			default:
+				rows = append(rows, r)
+				continue
+			}
+			// The library keeps no text of the line: these figures let a person find it.
+			raw := r.OperatedOn + " " + r.Text
+			if m != nil {
+				raw += " " + m.Quantity.String()
+			}
+			res.Rejected = append(res.Rejected, statement.Rejection{Line: r.Line, Raw: raw, Reason: reason})
+		}
+		if len(rows) > 0 || len(st.Rows) == 0 {
+			st.Rows = rows
+			statements = append(statements, st)
+		}
+	}
+	res.Statements = statements
+}
+
 // read turns the parsed file into accounts and rows in file order.
 func readImport(res statement.Result) (accounts []*fileAccount, rows []storedRow) {
+	refuseUntaken(&res)
 	if res.Format == "viseca" {
 		nameCard(res.Statements)
 	}

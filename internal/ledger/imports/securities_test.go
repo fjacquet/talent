@@ -194,6 +194,36 @@ func TestImportCrypto(t *testing.T) {
 	}
 }
 
+// A file of rewards alone says no currency: refused line by line, and no account for it.
+func TestImportCryptoRewardsOnly(t *testing.T) {
+	b := ledgertest.New(t).At("2026-04-15T10:00:00Z")
+	p := b.PreviewFile(b.Alice, []byte(ledgertest.CoinHead+
+		`BTC,Récompense de staking,"0,5",,,,"6 janv. 2026, 10:00:00"`+"\n"+
+		`ETH,Récompense de staking,"2",,,,"7 janv. 2026, 10:00:00"`+"\n"))
+	ledgertest.Want(t, ledgertest.Decisions(p), "rejected:currency", "rejected:currency")
+	if len(p.Accounts) != 0 || len(p.Positions) != 0 {
+		t.Fatalf("accounts = %+v, positions = %+v", p.Accounts, p.Positions)
+	}
+}
+
+// Coins put at stake and taken back are refused, and the trades around them go as without them.
+func TestImportCryptoStaking(t *testing.T) {
+	b := ledgertest.New(t).At("2026-04-15T10:00:00Z")
+	file := []byte(ledgertest.CoinHead +
+		`BTC,Achat,"2","10,00 CHF","20,00 CHF","0,00 CHF","5 janv. 2026, 10:00:00"` + "\n" +
+		`BTC,Mise en staking,"2","10,00 CHF","20,00 CHF","0,00 CHF","6 janv. 2026, 10:00:00"` + "\n" +
+		`BTC,Retrait du staking,"1","10,00 CHF","10,00 CHF","0,00 CHF","7 janv. 2026, 10:00:00"` + "\n" +
+		`BTC,Vente,"1","10,00 CHF","10,00 CHF","0,00 CHF","8 janv. 2026, 10:00:00"` + "\n")
+	b.Load(b.Alice, ledgertest.CoinMoney([2]string{"2026-01-05 10:00:00", "-20.00"}, [2]string{"2026-01-08 10:00:00", "10.00"}))
+	p, r := b.Load(b.Alice, file)
+	account := *p.Accounts[0].Account
+	ledgertest.Want(t, ledgertest.Decisions(p), "new:other_half", "rejected:kind", "rejected:kind", "new:other_half")
+	if r.Added != 2 || len(p.Positions) != 1 {
+		t.Fatalf("result = %+v, positions = %+v", r, p.Positions)
+	}
+	wantHeld(t, held(b, account), "BTC", "1")
+}
+
 func TestImportSecuritiesUndone(t *testing.T) {
 	b := ledgertest.New(t).At("2026-04-15T10:00:00Z")
 	p, r := b.Load(b.Alice, selma(quarter...))
