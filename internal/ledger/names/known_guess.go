@@ -2,9 +2,6 @@ package names
 
 import (
 	"context"
-	"slices"
-	"strings"
-	"unicode/utf8"
 	"uuid"
 
 	"github.com/fjacquet/go-bankfiles/payee"
@@ -22,65 +19,29 @@ type knownRule struct {
 
 type inSense struct{ sense, name string }
 
-// votes counts the known names by category.
-type votes map[uuid.UUID]int
-
-// winner is the category of at least percent of the names, when there are least of them.
-func (v votes) winner(least, percent int) *uuid.UUID {
-	all := 0
-	for _, n := range v {
-		all += n
-	}
-	for id, n := range v {
-		if all >= least && n*100 >= percent*all {
-			return &id
-		}
-	}
-	return nil
-}
-
 // KnownNames is what the family knows to say the category of a text: known names, words and aliases.
 type KnownNames struct {
 	exact    map[inSense]uuid.UUID
-	cleaned  map[inSense]votes
-	families map[inSense]votes // by the words that names begin with
-	words    []knownRule       // the first one found counts
+	families map[string]payee.Families[uuid.UUID] // by sense
+	words    []knownRule                          // the first one found counts
 	aliases  AliasIndex
-}
-
-// beginnings are the first words of a name, then one less each time. One that says nothing, an article or
-// a letter, names no family.
-func beginnings(name string) (list []string) {
-	words := strings.Fields(name)
-	for n := len(words); n > 0; n-- {
-		if slices.ContainsFunc(words[:n], func(w string) bool { return utf8.RuneCountInString(w) > 2 && !Particles[w] }) {
-			list = append(list, strings.Join(words[:n], " "))
-		}
-	}
-	return list
 }
 
 func cleanKey(text string) string { return payee.Key(payee.Alike(text)) }
 
 func newKnownNames(rules []knownRule) *KnownNames {
-	k := &KnownNames{map[inSense]uuid.UUID{}, map[inSense]votes{}, map[inSense]votes{}, nil, nil}
-	vote := func(in map[inSense]votes, key inSense, category uuid.UUID) {
-		if in[key] == nil {
-			in[key] = votes{}
-		}
-		in[key][category]++
-	}
+	k := &KnownNames{exact: map[inSense]uuid.UUID{}, families: map[string]payee.Families[uuid.UUID]{}}
+	named := map[string][]payee.Known[uuid.UUID]{}
 	for _, r := range rules {
 		if r.kind == "word" {
 			k.words = append(k.words, r)
 			continue
 		}
 		k.exact[inSense{r.sense, r.label}] = r.category
-		name := cleanKey(r.written)
-		vote(k.cleaned, inSense{r.sense, name}, r.category)
-		for _, b := range beginnings(name) {
-			vote(k.families, inSense{r.sense, b}, r.category)
-		}
+		named[r.sense] = append(named[r.sense], payee.Known[uuid.UUID]{Name: r.written, Category: r.category})
+	}
+	for sense, known := range named {
+		k.families[sense] = payee.NewFamilies(known)
 	}
 	return k
 }
@@ -107,23 +68,14 @@ func (k *KnownNames) Guess(sense string, texts ...string) *uuid.UUID {
 			return a.Category
 		}
 	}
-	for _, text := range texts {
-		if id := k.cleaned[inSense{sense, cleanKey(text)}].winner(1, 100); id != nil {
-			return id
-		}
+	if id, ok := k.families[sense].Category(texts...); ok {
+		return &id
 	}
 	for _, text := range texts {
-		for _, b := range beginnings(cleanKey(text)) {
-			if id := k.families[inSense{sense, b}].winner(leastForFamily, familyPercent); id != nil {
-				return id
-			}
-		}
-	}
-	for _, text := range texts {
-		// Zurich is an insurance, and a town.
-		spaced := " " + payee.Key(payee.WithoutTown(strings.TrimSpace(text))) + " "
+		// Without the town: Zurich is an insurance too.
+		words := payee.WordsOf(text)
 		for _, w := range k.words {
-			if (w.categorySense == sense || w.categorySense == "both") && strings.Contains(spaced, " "+w.label+" ") {
+			if (w.categorySense == sense || w.categorySense == "both") && words.Has(w.label) {
 				return &w.category
 			}
 		}

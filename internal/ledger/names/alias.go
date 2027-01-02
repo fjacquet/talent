@@ -50,7 +50,6 @@ const (
 	maxProposals   = 30
 	shownProposed  = 5
 	leastForFamily = 3
-	familyPercent  = 90
 )
 
 // MoveAliases gives the aliases of a category $1 that goes the one $2 that replaces it, or none.
@@ -288,11 +287,11 @@ type namedCategory struct {
 // would not take as they are written do not count.
 func proposeAliases(names []namedCategory, have AliasIndex, refused []string, brand func(string) bool) []AliasProposal {
 	type family struct {
-		names []string // cleaned, each once
-		all   []string // as written
-		keys  map[string]bool
-		votes votes
-		start []string // the words that all begin with
+		names      []string // cleaned, each once
+		all        []string // as written
+		keys       map[string]bool
+		categories []uuid.UUID
+		start      []string // the words that all begin with
 	}
 	families := map[string]*family{}
 	for _, n := range names {
@@ -307,7 +306,7 @@ func proposeAliases(names []namedCategory, have AliasIndex, refused []string, br
 		}
 		f := families[words[0]]
 		if f == nil {
-			f = &family{keys: map[string]bool{}, votes: votes{}, start: words}
+			f = &family{keys: map[string]bool{}, start: words}
 			families[words[0]] = f
 		}
 		f.all = append(f.all, written)
@@ -315,7 +314,7 @@ func proposeAliases(names []namedCategory, have AliasIndex, refused []string, br
 			f.keys[key] = true
 			f.names = append(f.names, n.Name)
 			if n.Category != nil {
-				f.votes[*n.Category]++
+				f.categories = append(f.categories, *n.Category)
 			}
 			for i := range f.start {
 				if i >= len(words) || words[i] != f.start[i] {
@@ -338,7 +337,11 @@ func proposeAliases(names []namedCategory, have AliasIndex, refused []string, br
 			continue
 		}
 		slices.Sort(taken)
-		out = append(out, AliasProposal{cases.Title(language.Und).String(start), start, f.votes.winner(leastForFamily, familyPercent),
+		var category *uuid.UUID
+		if id, ok := payee.Agreed(f.categories); ok {
+			category = &id
+		}
+		out = append(out, AliasProposal{cases.Title(language.Und).String(start), start, category,
 			taken[:min(shownProposed, len(taken))], len(taken)})
 	}
 	slices.SortFunc(out, func(a, b AliasProposal) int { return cmp.Or(b.Count-a.Count, cmp.Compare(a.Start, b.Start)) })

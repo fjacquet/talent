@@ -20,6 +20,7 @@ func TestGuessFromKnownNames(t *testing.T) {
 		rules = append(rules, knownRule{"word", "both", label, label, sense, category})
 	}
 	name("expense", food, "coop pronto 3521, montreux ch", "coop-2231 sion", "coop ts bulle", "k kiosk nord", "k kiosk sud", "k kiosk gare", "le grill", "le four", "le bol")
+	name("expense", food, "the grill", "the four", "the bol")
 	name("expense", car, "coop mineraloel ag")
 	name("expense", fun, "modele un", "modele deux", "twice, bern ch")
 	name("expense", food, "modele trois", "twice")
@@ -39,6 +40,7 @@ func TestGuessFromKnownNames(t *testing.T) {
 		{"expense", "k mart", "", ""},                               // a letter is no family
 		{"expense", "k kiosk ouest", "", "food"},                    // with a word, it is
 		{"expense", "le pneu", "", ""},                              // nor is an article
+		{"expense", "the pneu", "", ""},                             // in English too
 		{"expense", "Magasin, 8005 Zurich CH", "", ""},              // the town
 		{"expense", "Zurich Assurances", "", "insurance"},           // the insurance
 		{"income", "Zurich Assurances", "", ""},                     // of the other direction
@@ -55,13 +57,6 @@ func TestGuessFromKnownNames(t *testing.T) {
 		}
 		if got != c.want {
 			t.Errorf("%s %q %q: %q, want %q", c.sense, c.text, c.payee, got, c.want)
-		}
-	}
-
-	// Nine of ten make a family, eight of nine do not.
-	for n, want := range map[int]bool{9: true, 8: false} {
-		if got := (votes{food: n, car: 1}).winner(3, 90) != nil; got != want {
-			t.Errorf("%d of %d: %v", n, n+1, got)
 		}
 	}
 }
