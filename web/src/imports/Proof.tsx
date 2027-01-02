@@ -1,4 +1,5 @@
 // Where a document stands: the rows read, what it prints beside them, and the rows that were not read.
+import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { useSession } from '../auth/session'
@@ -21,7 +22,8 @@ export function Proof({ preview, books }: { preview: Preview; books: Books }) {
     <Card className="proof">
       <h2>{t('importProof')}</h2>
       <p>
-        {[t('importReadRows', { count }), preview.sums?.length && t('importSum', { amounts: preview.sums.map((s) => formatMoney(s, i18n.language)).join(', ') })]
+        {[t('importReadRows', { count }), // A card prints what is owed, the rows say what was paid: beside a printed total, no sum of the other sign.
+          !preview.checks?.length && preview.sums?.length && t('importSum', { amounts: preview.sums.map((s) => formatMoney(s, i18n.language)).join(', ') })]
           .filter(Boolean)
           .join(' · ')}
       </p>
@@ -55,6 +57,7 @@ function Rejected({ preview, books }: { preview: Preview; books: Books }) {
   const { space } = useSession()
   const list = useRows(space.id, preview.id!, 'rejected')
   const accounts = [...books.accounts.values()]
+  const id = useId()
   return (
     <>
       <h3>{t('importShow_rejected')}</h3>
@@ -68,11 +71,11 @@ function Rejected({ preview, books }: { preview: Preview; books: Books }) {
               const day = row.operated_on || row.booked_on
               return (
                 <li key={row.position}>
-                  <code>{row.text}</code>
+                  <code id={`${id}-${row.position}`}>{row.text}</code>
                   <span>
                     {[row.reason && t(reasonKeys[row.reason]), day && dateText(day, i18n.language, { day: 'numeric', month: 'long', year: 'numeric' }), row.amount && formatMoney(row.amount, i18n.language)].filter(Boolean).join(' · ')}
                   </span>
-                  <Link to="/operations/new" state={{ bill: entryStart(row, preview, accounts) }} className="button plain">
+                  <Link to="/operations/new" state={{ bill: entryStart(row, preview, accounts) }} className="button plain" aria-describedby={`${id}-${row.position}`}>
                     {t('importEnterRow')}
                   </Link>
                 </li>

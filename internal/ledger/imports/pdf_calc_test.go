@@ -99,3 +99,27 @@ func TestOtherFilesHaveNoProof(t *testing.T) {
 		t.Fatalf("%+v", p)
 	}
 }
+
+func TestARefusedRowIsNotCountedAsRead(t *testing.T) {
+	row := func(line int, amount string) statement.Row {
+		return statement.Row{Line: line, OperatedOn: "2026-01-02", Amount: decimal.RequireFromString(amount), Currency: "CHF"}
+	}
+	// The books hold no seven decimals of a franc.
+	p := pdfDraft(statement.Result{Format: "reka", Unproven: true,
+		Statements: []statement.Statement{{Account: "1234", Currency: "CHF", Rows: []statement.Row{row(1, "10.50"), row(2, "1.2345678")}}},
+	}).preview()
+	if p.Counts["rejected"] != 1 || p.ReadRows != 1 || len(p.Sums) != 1 || p.Sums[0].String() != "10.50" {
+		t.Fatalf("counts %v, read %d, sums %v", p.Counts, p.ReadRows, p.Sums)
+	}
+}
+
+func TestTheProofKeepsTheColumnsOfTheFile(t *testing.T) {
+	columns := savedMapping{Header: []string{"date", "amount"}}
+	got := withProof(columns, statement.Result{Unproven: true}).(savedMapping)
+	if !got.Unproven || len(got.Header) != 2 {
+		t.Fatalf("%+v", got)
+	}
+	if got := withProof(nil, statement.Result{}); got != nil {
+		t.Fatalf("%+v", got)
+	}
+}

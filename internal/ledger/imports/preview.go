@@ -247,7 +247,10 @@ type storedRow struct {
 	Row      *statement.Row `json:"row,omitempty"`
 	Rejected string         `json:"rejected,omitempty"`
 	Raw      string         `json:"raw,omitempty"`
-	Amount   string         `json:"amount,omitempty"` // of a rejected row of securities
+	// Of a rejected row, what could be read of it: the amount of a file of securities, a workbook or a
+	// PDF, the day of a PDF.
+	Amount   string `json:"amount,omitempty"`
+	BookedOn string `json:"booked_on,omitempty"`
 }
 
 type savedMapping struct {
@@ -493,7 +496,7 @@ func readImport(res statement.Result) (accounts []*fileAccount, rows []storedRow
 		a.fromRows(res.Format, perAccount[a])
 	}
 	for _, r := range res.Rejected {
-		row := storedRow{Rejected: r.Reason, Raw: plainText(r.Raw, 2000)}
+		row := storedRow{Rejected: r.Reason, Raw: plainText(r.Raw, 2000), BookedOn: r.BookedOn}
 		if r.Amount != nil {
 			row.Amount, row.Currency = r.Amount.String(), r.Currency
 		}
@@ -729,9 +732,7 @@ func (s *Service) PreviewImport(ctx context.Context, who store.Who, file ImportF
 	}
 	// A workbook is "xlsx" until it is read: what is stored, shown and looked up is its bank.
 	format = res.Format
-	if proof := savedProof(res); proof.Unproven || len(proof.Checks) > 0 {
-		stored = proof
-	}
+	stored = withProof(stored, res)
 	accounts, rows := readImport(res)
 	name := plainText(file.Name, 255)
 	if name == "" {

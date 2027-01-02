@@ -26,7 +26,9 @@ export function entryStart(row: Row, preview: Preview, accounts: Account[]): Bil
   const own = (a: Account) => !!preview.accounts?.some((p) => p.account_id === a.id)
   // Never an amount on an account of another currency.
   const usable = accounts.filter((a) => canEdit(a) && (!row.currency || a.currency === row.currency))
-  const account = usable.find(own) ?? (row.currency ? usable[0] : undefined)
+  // Else the only one of this currency that is no loan; with several, the person chooses.
+  const others = usable.filter((a) => a.type !== 'loan')
+  const account = usable.find(own) ?? (row.currency && others.length === 1 ? others[0] : undefined)
   const day = row.operated_on || row.booked_on
   return {
     ...(account && { account_id: account.id }),

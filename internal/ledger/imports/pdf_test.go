@@ -1,26 +1,86 @@
 package imports_test
 
 import (
+	"bytes"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 )
 
-// No PDF of a bank can be made here: the preview of another file is made unproven in the database.
-func TestAnUnprovenPreviewIsNotWrittenUncompared(t *testing.T) {
-	b := ledgertest.New(t)
-	b.PreviewFile(b.Alice, ledgertest.Camt(ledgertest.IbanJoint, 100000, 1, 31, []ledgertest.BankEntry{{Day: 2, Cents: -500, Ref: "A", Info: "shop"}}))
-	_, err := b.DB.Super.Exec(ctx, `UPDATE talent.import SET mapping = '{"unproven":true,"checks":[{"line":3,"printed":"30","read":"10.5","currency":"CHF"}]}' WHERE state = 'preview'`)
-	b.Must(err)
-	p, err := b.Imports.CurrentPreview(ctx, b.Alice)
-	b.Must(err)
-	p = b.MakeAccounts(b.Alice, p)
-	if !p.Unproven || len(p.Checks) != 1 || p.Checks[0].Gap != "19.5" || p.ReadRows != 1 {
-		t.Fatalf("preview: unproven %v, checks %+v, read %d", p.Unproven, p.Checks, p.ReadRows)
+// pdfOf is a PDF file of one page, one line of text below the other. Invented data only.
+func pdfOf(lines ...string) []byte {
+	// A character of the fonts of WinAnsi is one byte: the accents of French are those of Latin-1.
+	latin := func(s string) string {
+		out := make([]byte, 0, len(s))
+		for _, r := range s {
+			out = append(out, byte(r))
+		}
+		return strings.NewReplacer(`\`, `\\`, `(`, `\(`, `)`, `\)`).Replace(string(out))
 	}
-	_, err = b.Imports.CommitImport(ctx, b.Alice, p.Digest, false)
+	var content strings.Builder
+	content.WriteString("BT /F1 10 Tf")
+	for i, line := range lines {
+		fmt.Fprintf(&content, " 1 0 0 1 20 %d Tm (%s) Tj", 800-14*i, latin(line))
+	}
+	content.WriteString(" ET")
+	objects := []string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [4 0 R] /Count 1 >>",
+		"<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>",
+		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", content.Len(), content.String()),
+	}
+	var b bytes.Buffer
+	b.WriteString("%PDF-1.4\n")
+	offsets := make([]int, len(objects))
+	for i, o := range objects {
+		offsets[i] = b.Len()
+		fmt.Fprintf(&b, "%d 0 obj\n%s\nendobj\n", i+1, o)
+	}
+	xref := b.Len()
+	fmt.Fprintf(&b, "xref\n0 %d\n0000000000 65535 f \n", len(objects)+1)
+	for _, off := range offsets {
+		fmt.Fprintf(&b, "%010d 00000 n \n", off)
+	}
+	fmt.Fprintf(&b, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(objects)+1, xref)
+	return b.Bytes()
+}
+
+// visecaPDF is a statement of a card of n equal payments of 10, whose total it prints as total.
+func visecaPDF(total string, n int) []byte {
+	lines := []string{"Date valeur Détails Monnaie Montant CHF", "1234 56XX XXXX 7890 Visa Gold, Jeanne Exemple"}
+	for range n {
+		lines = append(lines, "03.03.26 04.03.26 EXAMPLE SHOP, BERN CH 10.00")
+	}
+	return pdfOf(append(lines, "Total en faveur de Viseca "+total)...)
+}
+
+func TestAPDFStatementFromPreviewToASecondImport(t *testing.T) {
+	b := ledgertest.New(t)
+	// The printed total is not that of the rows: nothing is written without the comparison.
+	p := b.MakeAccounts(b.Alice, b.PreviewFile(b.Alice, visecaPDF("30.00", 2)))
+	if p.Format != "viseca-pdf" || !p.Unproven || len(p.Checks) != 1 || p.Checks[0].Gap != "10" || p.ReadRows != 2 {
+		t.Fatalf("format %q, unproven %v, checks %+v, read %d", p.Format, p.Unproven, p.Checks, p.ReadRows)
+	}
+	ledgertest.Want(t, ledgertest.Decisions(p), "new", "new")
+	_, err := b.Imports.CommitImport(ctx, b.Alice, p.Digest, false)
 	ledgertest.Code(t, err, "unproven_unconfirmed")
-	if _, err := b.Imports.CommitImport(ctx, b.Alice, p.Digest, true); err != nil {
-		t.Fatal(err)
+	r, err := b.Imports.CommitImport(ctx, b.Alice, p.Digest, true)
+	b.Must(err)
+	if r.Added != 2 {
+		t.Fatalf("added %d", r.Added)
+	}
+	ledgertest.Want(t, ledgertest.Decisions(b.PreviewFile(b.Alice, visecaPDF("30.00", 2))), "known", "known")
+}
+
+func TestARejectedRowOfAPDFKeepsItsDay(t *testing.T) {
+	b := ledgertest.New(t)
+	p := b.PreviewFile(b.Alice, pdfOf("Date valeur Détails Monnaie Montant CHF",
+		"03.03.26 04.03.26 EXAMPLE SHOP, BERN CH 10.00", "05.03.26 06.03.26 10.00", "Total en faveur de Viseca 20.00"))
+	ledgertest.Want(t, ledgertest.Decisions(p), "new", "rejected:row")
+	if r := p.Rows[1]; r.BookedOn != "2026-03-06" || r.Amount == nil || r.Amount.String() != "-10.00" {
+		t.Fatalf("rejected row: %+v", r)
 	}
 }

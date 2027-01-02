@@ -40,6 +40,17 @@ func savedProof(res statement.Result) savedMapping {
 	return m
 }
 
+// withProof adds where a document stands to what is kept of its import; of another file, nothing.
+func withProof(stored any, res statement.Result) any {
+	proof := savedProof(res)
+	if !proof.Unproven && len(proof.Checks) == 0 {
+		return stored
+	}
+	m, _ := stored.(savedMapping)
+	m.Checks, m.Unproven = proof.Checks, proof.Unproven
+	return m
+}
+
 // confirmed refuses to write an unproven document that was not compared.
 func (d *importDraft) confirmed(compared bool) error {
 	if d.unproven && !compared {
@@ -70,7 +81,8 @@ func (d *importDraft) proof(p *Preview) error {
 	sums, unknown := map[string]*apd.Decimal{}, map[string]bool{}
 	for _, r := range d.rows {
 		row := r.data.Row
-		if row == nil {
+		// A row that the books refuse is among the rejected ones, not among those read.
+		if row == nil || r.decision == "rejected" {
 			continue
 		}
 		p.ReadRows++

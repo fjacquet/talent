@@ -1722,6 +1722,7 @@ func (d *importDraft) preview() Preview {
 		if r.acct != nil {
 			out.Account = r.acct.masked
 		}
+		out.BookedOn = r.data.BookedOn
 		if row := r.data.Row; row != nil {
 			out.OperatedOn, out.BookedOn, out.Text = row.OperatedOn, row.BookedOn, plainText(row.Text, 2000)
 		}

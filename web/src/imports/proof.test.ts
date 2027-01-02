@@ -22,6 +22,13 @@ test('what was not read is not guessed, and no amount goes into another currency
   expect(entryStart(row, preview, [account('two', 'EUR')])).toEqual({ operated_on: '2026-01-03', splits: [] })
 })
 
+test('without an account of the file, neither a loan nor one of several is taken', () => {
+  const loan = { ...account('debt', 'CHF'), type: 'loan' } as Account
+  expect(entryStart(row, preview, [loan, account('one', 'CHF')]).account_id).toBe('one')
+  expect(entryStart(row, preview, [loan]).account_id).toBeUndefined()
+  expect(entryStart(row, preview, [account('one', 'CHF'), account('three', 'CHF')]).account_id).toBeUndefined()
+})
+
 test('a batch stops at an unproven file', () => {
   expect(needsLooking({ unproven: true })).toBe(true)
 })
