@@ -50,7 +50,6 @@ const (
 	maxProposals   = 30
 	shownProposed  = 5
 	leastForFamily = 3
-	familyPercent  = 90
 )
 
 // MoveAliases gives the aliases of a category $1 that goes the one $2 that replaces it, or none.
@@ -62,7 +61,7 @@ type AliasIndex map[string]*PayeeAlias
 
 // Of is the alias that takes a name, the longest start deciding, or nil.
 func (a AliasIndex) Of(name string) *PayeeAlias {
-	words := strings.Fields(base.LabelKey(name))
+	words := strings.Fields(payee.Key(name))
 	for n := len(words); n > 0; n-- {
 		if x := a[strings.Join(words[:n], " ")]; x != nil {
 			return x
@@ -125,7 +124,7 @@ func (in *AliasInput) Check() (err error) {
 	}
 	starts := []string{}
 	for _, s := range in.Starts {
-		key := base.LabelKey(s)
+		key := payee.Key(s)
 		if !base.Searchable(s) || key == "" || utf8.RuneCountInString(key) > base.MaxLabel {
 			return base.Invalid("starts")
 		}
@@ -231,7 +230,7 @@ func (s *Service) DeleteAlias(ctx context.Context, who store.Who, id uuid.UUID) 
 
 // RefuseAlias keeps a start from being proposed to the caller again.
 func (s *Service) RefuseAlias(ctx context.Context, who store.Who, start string) error {
-	key := base.LabelKey(start)
+	key := payee.Key(start)
 	if !base.Searchable(start) || key == "" || utf8.RuneCountInString(key) > base.MaxLabel {
 		return base.Invalid("start")
 	}
@@ -288,11 +287,11 @@ type namedCategory struct {
 // would not take as they are written do not count.
 func proposeAliases(names []namedCategory, have AliasIndex, refused []string, brand func(string) bool) []AliasProposal {
 	type family struct {
-		names []string // cleaned, each once
-		all   []string // as written
-		keys  map[string]bool
-		votes votes
-		start []string // the words that all begin with
+		names      []string // cleaned, each once
+		all        []string // as written
+		keys       map[string]bool
+		categories []uuid.UUID
+		start      []string // the words that all begin with
 	}
 	families := map[string]*family{}
 	for _, n := range names {
@@ -307,15 +306,15 @@ func proposeAliases(names []namedCategory, have AliasIndex, refused []string, br
 		}
 		f := families[words[0]]
 		if f == nil {
-			f = &family{keys: map[string]bool{}, votes: votes{}, start: words}
+			f = &family{keys: map[string]bool{}, start: words}
 			families[words[0]] = f
 		}
 		f.all = append(f.all, written)
-		if key := base.LabelKey(n.Name); !f.keys[key] {
+		if key := payee.Key(n.Name); !f.keys[key] {
 			f.keys[key] = true
 			f.names = append(f.names, n.Name)
 			if n.Category != nil {
-				f.votes[*n.Category]++
+				f.categories = append(f.categories, *n.Category)
 			}
 			for i := range f.start {
 				if i >= len(words) || words[i] != f.start[i] {
@@ -338,7 +337,11 @@ func proposeAliases(names []namedCategory, have AliasIndex, refused []string, br
 			continue
 		}
 		slices.Sort(taken)
-		out = append(out, AliasProposal{cases.Title(language.Und).String(start), start, f.votes.winner(leastForFamily, familyPercent),
+		var category *uuid.UUID
+		if id, ok := payee.Agreed(f.categories); ok {
+			category = &id
+		}
+		out = append(out, AliasProposal{cases.Title(language.Und).String(start), start, category,
 			taken[:min(shownProposed, len(taken))], len(taken)})
 	}
 	slices.SortFunc(out, func(a, b AliasProposal) int { return cmp.Or(b.Count-a.Count, cmp.Compare(a.Start, b.Start)) })

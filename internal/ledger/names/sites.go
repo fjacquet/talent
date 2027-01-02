@@ -12,6 +12,7 @@ import (
 	"unicode"
 	"uuid"
 
+	"github.com/fjacquet/go-bankfiles/payee"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/logo"
@@ -37,7 +38,7 @@ func (s *Service) UseMerchants(file []byte) error {
 			continue
 		}
 		name, site, _ := strings.Cut(line, ";")
-		key := base.LabelKey(name)
+		key := payee.Key(name)
 		clean, err := logo.Site(site)
 		if key == "" || err != nil || seen[key] {
 			return fmt.Errorf("line %d: want a name, once, and a site: \"name;www.example.org\"", i+1)
@@ -91,7 +92,7 @@ func personLike(name string) bool {
 	capitals := strings.ContainsFunc(name, unicode.IsUpper)
 	n := 0
 	for _, w := range strings.FieldsFunc(name, func(r rune) bool { return unicode.IsSpace(r) || r == ',' }) {
-		parts := strings.Fields(base.LabelKey(w))
+		parts := strings.Fields(payee.Key(w))
 		switch {
 		case slices.ContainsFunc(parts, func(p string) bool { return TradeWords[p] }):
 			return false
@@ -134,7 +135,7 @@ func sitesFor(merchants []merchant, name string, seen []seenIn, transfer bool) (
 	if m := address.FindStringSubmatch(name); m != nil && !mail {
 		add(strings.TrimRight(m[2], "."))
 	}
-	key := base.LabelKey(name)
+	key := payee.Key(name)
 	for _, m := range merchants {
 		if strings.Contains(" "+key+" ", " "+m.name+" ") {
 			add(m.site)
@@ -171,7 +172,7 @@ func sitesFor(merchants []merchant, name string, seen []seenIn, transfer bool) (
 
 // Titled says whether the titles of a page hold all the words.
 func Titled(titles, words []string) bool {
-	all := " " + base.LabelKey(strings.Join(titles, " ")) + " "
+	all := " " + payee.Key(strings.Join(titles, " ")) + " "
 	return !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(all, " "+w+" ") })
 }
 
@@ -235,7 +236,7 @@ func seenAs(categories map[uuid.UUID]markedCategory, id uuid.UUID) (seenIn, bool
 func merchantNames(categories map[uuid.UUID]markedCategory, payees []payeeUse, known []knownName) map[string]logoName {
 	names := map[string]logoName{}
 	for _, p := range payees {
-		key := base.LabelKey(p.name)
+		key := payee.Key(p.name)
 		n, there := names[key]
 		if !there {
 			n.w = Wanted{Key: key, Name: p.name}
@@ -453,7 +454,7 @@ func (s *Service) ChooseLogos(ctx context.Context, who store.Who, choices []Logo
 func TakeKnownLogosTx(ctx context.Context, tx pgx.Tx, ids []uuid.UUID, names []string) error {
 	keys, chains := make([]string, len(names)), make([]string, len(names))
 	for i, name := range names {
-		keys[i], chains[i] = base.LabelKey(name), cleanKey(name)
+		keys[i], chains[i] = payee.Key(name), cleanKey(name)
 	}
 	_, err := tx.Exec(ctx, `INSERT INTO logo (space_id, id, payee_id, site, image)
 		SELECT k.space_id, uuidv7(), x.id, k.site, k.image FROM unnest($1::uuid[], $2::text[], $3::text[]) x(id, label, chain)
@@ -493,7 +494,7 @@ func readSites(text string) (labels, sites []string, err error) {
 	}
 	seen := map[string]bool{}
 	for _, name := range slices.Sorted(maps.Keys(m)) {
-		key, site := base.LabelKey(name), ""
+		key, site := payee.Key(name), ""
 		if site, err = logo.Site(m[name]); err != nil || key == "" || len([]rune(key)) > base.MaxLabel {
 			return nil, nil, base.Invalid("sites")
 		}

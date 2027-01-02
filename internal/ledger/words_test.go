@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fjacquet/go-bankfiles/payee"
 	"github.com/fjacquet/talent/internal/ledger/export"
-	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/tax"
 	"github.com/fjacquet/talent/internal/ledger/terms"
@@ -31,10 +31,10 @@ func TestEveryWordIsInEveryLanguage(t *testing.T) {
 	for _, c := range list {
 		for _, l := range terms.Languages {
 			spelled(t, c.Name+" "+l, c.In(l))
-			if other, there := owner[base.LabelKey(c.In(l))]; there && other != c.Name {
+			if other, there := owner[payee.Key(c.In(l))]; there && other != c.Name {
 				t.Errorf("%q is both %s and %s", c.In(l), other, c.Name)
 			}
-			owner[base.LabelKey(c.In(l))] = c.Name
+			owner[payee.Key(c.In(l))] = c.Name
 		}
 	}
 	for _, c := range tax.TaxCodes {

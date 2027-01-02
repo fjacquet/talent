@@ -52,8 +52,8 @@ func (s *Service) merchantName(shop, text string, members map[string]bool) strin
 		cut, _, _ = strings.Cut(cut, sep)
 	}
 	name := clean(cut)
-	key := base.LabelKey(name)
-	all := strings.Fields(base.LabelKey(whole))
+	key := payee.Key(name)
+	all := strings.Fields(payee.Key(whole))
 	if utf8.RuneCountInString(key) < 2 || utf8.RuneCountInString(name) > maxMerchant || len(all) > 5 ||
 		strings.ContainsFunc(whole, func(r rune) bool { return unicode.IsLetter(r) && !unicode.Is(unicode.Latin, r) }) {
 		return ""
@@ -70,7 +70,7 @@ func (s *Service) merchantName(shop, text string, members map[string]bool) strin
 	}
 	// Equality, never "contains": a brand may be a surname.
 	brand := s.names.Brand(key)
-	if !brand && !trades && own >= 2 || slices.ContainsFunc(strings.Fields(base.LabelKey(text)), func(w string) bool { return movesInText[w] }) {
+	if !brand && !trades && own >= 2 || slices.ContainsFunc(strings.Fields(payee.Key(text)), func(w string) bool { return movesInText[w] }) {
 		return ""
 	}
 	return name
@@ -117,7 +117,7 @@ func (s *Service) askable(d *importDraft) (out []asked) {
 type Question struct {
 	Merchants, Categories []string
 	rows                  []asked
-	ids                   map[string]uuid.UUID // by base.LabelKey of the name of the category
+	ids                   map[string]uuid.UUID // by payee.Key of the name of the category
 }
 
 // Suggestion is a category proposed for a payee of the preview, as the file writes it.
@@ -153,7 +153,7 @@ func (s *Service) Question(ctx context.Context, who store.Who) (q Question, err 
 		}
 		// Two of one name: the first counts.
 		for _, c := range d.ordered {
-			key := base.LabelKey(c.Name)
+			key := payee.Key(c.Name)
 			if _, there := q.ids[key]; !there && key != "" && c.Names != nil && slices.Contains(offered, c.ID) {
 				q.Categories, q.ids[key] = append(q.Categories, c.Name), c.ID
 			}
@@ -168,7 +168,7 @@ func (s *Service) Question(ctx context.Context, who store.Who) (q Question, err 
 func (q Question) Answer(said map[int]string) []Suggestion {
 	out := []Suggestion{}
 	for _, r := range q.rows {
-		id, ok := q.ids[base.LabelKey(said[slices.Index(q.Merchants, r.merchant)])]
+		id, ok := q.ids[payee.Key(said[slices.Index(q.Merchants, r.merchant)])]
 		if !ok {
 			continue
 		}
@@ -190,7 +190,7 @@ func memberWords(ctx context.Context, tx pgx.Tx) (map[string]bool, error) {
 	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	out := map[string]bool{}
 	for _, name := range names {
-		for _, w := range strings.Fields(base.LabelKey(name)) {
+		for _, w := range strings.Fields(payee.Key(name)) {
 			if len(w) >= 3 {
 				out[w] = true
 			}

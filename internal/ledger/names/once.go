@@ -4,6 +4,7 @@ import (
 	"context"
 	"uuid"
 
+	"github.com/fjacquet/go-bankfiles/payee"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/jackc/pgx/v5"
 )
@@ -21,8 +22,8 @@ type OncePair struct {
 type Once map[OncePair]bool
 
 // Has reports that the pair of payee and category was said to be for once.
-func (o Once) Has(sense, payee string, category uuid.UUID) bool {
-	return o[OncePair{sense, base.LabelKey(payee), category}]
+func (o Once) Has(sense, name string, category uuid.UUID) bool {
+	return o[OncePair{sense, payee.Key(name), category}]
 }
 
 // OnceTx reads them. They are the family's: there is no right to check.
@@ -41,9 +42,9 @@ func OnceTx(ctx context.Context, tx pgx.Tx) (Once, error) {
 }
 
 // KeepOnceTx remembers one.
-func KeepOnceTx(ctx context.Context, tx pgx.Tx, sense, payee string, category uuid.UUID) error {
+func KeepOnceTx(ctx context.Context, tx pgx.Tx, sense, name string, category uuid.UUID) error {
 	_, err := tx.Exec(ctx, "INSERT INTO label_once (space_id, sense, label, category_id) VALUES ("+base.CurSpace+
-		", $1, $2, $3) ON CONFLICT DO NOTHING", sense, base.LabelKey(payee), category)
+		", $1, $2, $3) ON CONFLICT DO NOTHING", sense, payee.Key(name), category)
 	return err
 }
 

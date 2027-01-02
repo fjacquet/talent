@@ -7,6 +7,7 @@ import (
 	"slices"
 	"uuid"
 
+	"github.com/fjacquet/go-bankfiles/payee"
 	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/imports"
@@ -84,11 +85,11 @@ func (r *restoring) categories() error {
 	}
 	for _, k := range d.Known {
 		exec("INSERT INTO known_label (space_id, kind, sense, label, written, category_id, position) VALUES ("+base.CurSpace+
-			", $1, $2, $3, $4, $5, $6)", k.Kind, k.Sense, base.LabelKey(k.Label), k.Label, k.Category, k.Position)
+			", $1, $2, $3, $4, $5, $6)", k.Kind, k.Sense, payee.Key(k.Label), k.Label, k.Category, k.Position)
 	}
 	for _, o := range d.Once {
 		exec("INSERT INTO label_once (space_id, sense, label, category_id) VALUES ("+base.CurSpace+", $1, $2, $3)",
-			o.Sense, base.LabelKey(o.Label), o.Category)
+			o.Sense, payee.Key(o.Label), o.Category)
 	}
 	taken := names.AliasIndex{}
 	for _, a := range d.Aliases {

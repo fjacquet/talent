@@ -99,3 +99,4 @@ nav:
           - "ADR-035 : les noms s'apprennent des classements": adr/ADR-035-noms-appris.md
           - "ADR-036 : la démonstration à côté des familles": adr/ADR-036-demonstration.md
           - "ADR-037 : la lecture des fichiers partagée avec camt-csv": adr/ADR-037-lecture-partagee.md
+          - "ADR-038 : le classement par les noms partagé": adr/ADR-038-classement-partage.md

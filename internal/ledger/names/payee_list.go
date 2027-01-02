@@ -59,7 +59,7 @@ func (s *Service) PayeeList(ctx context.Context, who store.Who) (list []PayeeSum
 			if a := index.Of(list[i].Name); a != nil {
 				list[i].Alias = &a.ID
 			}
-			list[i].Key = base.LabelKey(payee.Alike(list[i].Name))
+			list[i].Key = payee.Key(payee.Alike(list[i].Name))
 		}
 		return nil
 	})

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"uuid"
 
+	"github.com/fjacquet/go-bankfiles/payee"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
@@ -147,7 +148,7 @@ func (s *Service) SetNames(ctx context.Context, who store.Who, list []names.Know
 		}
 		done := map[*group]bool{}
 		for _, l := range list {
-			g := b.groups[groupKey{l.Sense, base.LabelKey(l.Label)}]
+			g := b.groups[groupKey{l.Sense, payee.Key(l.Label)}]
 			old := b.known.Exact(l.Sense, l.Label)
 			// A category of the other sense files nothing, as when settling.
 			if l.Kind != "name" || g == nil || done[g] || old == nil || to.Sense != l.Sense && to.Sense != "both" {

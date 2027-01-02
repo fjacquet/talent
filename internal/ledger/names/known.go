@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 	"uuid"
 
+	"github.com/fjacquet/go-bankfiles/payee"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
@@ -84,8 +85,8 @@ func readKnown(files KnownFiles) (in learnt, err error) {
 type categoryNames map[string]uuid.UUID
 
 func (ids categoryNames) know(name string, id uuid.UUID) {
-	if _, there := ids[base.LabelKey(name)]; !there {
-		ids[base.LabelKey(name)] = id
+	if _, there := ids[payee.Key(name)]; !there {
+		ids[payee.Key(name)] = id
 	}
 }
 
@@ -94,7 +95,7 @@ func (ids categoryNames) know(name string, id uuid.UUID) {
 func (ids categoryNames) translate(list []StartingCategory) {
 	for _, c := range list {
 		for _, l := range terms.Languages {
-			if id, there := ids[base.LabelKey(c.In(l))]; there {
+			if id, there := ids[payee.Key(c.In(l))]; there {
 				ids.know(c.Name, id)
 			}
 		}
@@ -113,7 +114,7 @@ func knownLabels(listed []StartingCategory, names map[string]map[string]string, 
 	out knownColumns, words, named int, unknown []UnknownLabel) {
 	seen := map[knownKey]bool{}
 	add := func(kind, sense, text string, category uuid.UUID) bool {
-		key := knownKey{kind, sense, base.LabelKey(text)}
+		key := knownKey{kind, sense, payee.Key(text)}
 		// The first of two wins, as in camt-csv.
 		if n := utf8.RuneCountInString(key.label); n == 0 || n > base.MaxLabel || utf8.RuneCountInString(text) > maxWritten || seen[key] {
 			return false
@@ -125,7 +126,7 @@ func knownLabels(listed []StartingCategory, names map[string]map[string]string, 
 	}
 	for _, c := range listed {
 		for _, word := range c.Keywords {
-			if add("word", "both", word, ids[base.LabelKey(c.Name)]) {
+			if add("word", "both", word, ids[payee.Key(c.Name)]) {
 				words++
 			}
 		}
@@ -136,7 +137,7 @@ func knownLabels(listed []StartingCategory, names map[string]map[string]string, 
 			if category == uncategorized {
 				continue
 			}
-			id, there := ids[base.LabelKey(category)]
+			id, there := ids[payee.Key(category)]
 			if !there {
 				unknown = append(unknown, UnknownLabel{name, category})
 			} else if add("name", sense, name, id) {
@@ -203,7 +204,7 @@ func (s *Service) categoryNames(ctx context.Context, tx pgx.Tx, listed []Startin
 // addListed makes the categories of listed that the family lacks, adds them to ids and counts them.
 func addListed(ctx context.Context, tx pgx.Tx, seq int64, listed []StartingCategory, ids categoryNames) (made int, err error) {
 	for _, x := range listed {
-		if _, there := ids[base.LabelKey(x.Name)]; there {
+		if _, there := ids[payee.Key(x.Name)]; there {
 			continue
 		}
 		c := Category{ID: uuid.NewV7(), Name: x.Name, Sense: x.Sense, Icon: x.Icon, Color: x.Color}
@@ -228,7 +229,7 @@ type KnownLabel struct {
 }
 
 func (l KnownLabel) key() (knownKey, error) {
-	key := knownKey{l.Kind, l.Sense, base.LabelKey(l.Label)}
+	key := knownKey{l.Kind, l.Sense, payee.Key(l.Label)}
 	switch n := utf8.RuneCountInString(key.label); {
 	// Not base.Searchable: a file may hold a name longer than what is searched for.
 	case !utf8.ValidString(l.Label) || strings.ContainsRune(l.Label, 0) || n == 0 || n > base.MaxLabel || utf8.RuneCountInString(l.Label) > maxWritten:
@@ -250,10 +251,10 @@ func (s *Service) KnownLabels(ctx context.Context, who store.Who, search string,
 		shown = maxKnown
 	}
 	err = s.db.Read(ctx, who, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, "SELECT count(*)"+from, base.LabelKey(search)).Scan(&count); err != nil {
+		if err := tx.QueryRow(ctx, "SELECT count(*)"+from, payee.Key(search)).Scan(&count); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, "SELECT kind, sense, written, category_id"+from+" ORDER BY label, kind, sense LIMIT $2", base.LabelKey(search), shown)
+		rows, err := tx.Query(ctx, "SELECT kind, sense, written, category_id"+from+" ORDER BY label, kind, sense LIMIT $2", payee.Key(search), shown)
 		if err != nil {
 			return err
 		}

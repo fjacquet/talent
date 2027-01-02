@@ -2,10 +2,7 @@ package base
 
 import (
 	"strings"
-	"unicode"
 	"unicode/utf8"
-
-	"golang.org/x/text/unicode/norm"
 
 	"github.com/fjacquet/talent/internal/label"
 )
@@ -19,21 +16,6 @@ const maxText = 100
 
 // MaxLabel is the most characters of the label, or the key of a label, that a rule or a merchant is known by.
 const MaxLabel = 200
-
-// LabelKey writes a text of a bank for comparison: words in lower case, without accents or signs.
-func LabelKey(text string) string {
-	var b strings.Builder
-	for _, r := range norm.NFKD.String(text) {
-		switch {
-		case unicode.Is(unicode.Mn, r):
-		case unicode.IsLetter(r) || unicode.IsDigit(r):
-			b.WriteRune(unicode.ToLower(r))
-		default:
-			b.WriteByte(' ')
-		}
-	}
-	return strings.Join(strings.Fields(b.String()), " ")
-}
 
 // SpreadsheetSafe keeps a spreadsheet from taking a text for a formula.
 func SpreadsheetSafe(text string) string {

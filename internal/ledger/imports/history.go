@@ -10,6 +10,7 @@ import (
 	"strings"
 	"uuid"
 
+	"github.com/fjacquet/go-bankfiles/payee"
 	"github.com/fjacquet/go-bankfiles/statement"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
@@ -59,7 +60,7 @@ func (d *importDraft) loadCategories(ctx context.Context, tx pgx.Tx, mapping []b
 // category is what a name of the file stands for: what was said of it, here or before, else the
 // category of that name, else a new one.
 func (d *importDraft) category(name string) *plannedCategory {
-	key := cmp.Or(base.LabelKey(name), name)
+	key := cmp.Or(payee.Key(name), name)
 	if p, ok := d.plan[key]; ok {
 		return p
 	}
@@ -80,7 +81,7 @@ func (d *importDraft) category(name string) *plannedCategory {
 		}
 	}
 	for _, c := range d.ordered {
-		if base.LabelKey(c.Name) == key {
+		if payee.Key(c.Name) == key {
 			p.Category = &c.ID
 			return p
 		}
@@ -88,7 +89,7 @@ func (d *importDraft) category(name string) *plannedCategory {
 	// Or, of a starting category, its name in another language, which the screen may show.
 	for _, c := range d.ordered {
 		for _, language := range terms.Languages {
-			if base.LabelKey(c.Names[language]) == key {
+			if payee.Key(c.Names[language]) == key {
 				p.Category = &c.ID
 				return p
 			}
@@ -158,7 +159,7 @@ func (d *importDraft) sayCategories(ctx context.Context, tx pgx.Tx, choices []Ca
 		said = map[string]*uuid.UUID{}
 	}
 	for _, c := range choices {
-		key := cmp.Or(base.LabelKey(c.Name), c.Name)
+		key := cmp.Or(payee.Key(c.Name), c.Name)
 		if p, ok := d.plan[key]; !ok || p.Rows == 0 {
 			return base.Invalid("categories")
 		}
@@ -250,7 +251,7 @@ func historyPairs(d *importDraft) {
 	}
 	groups := map[side][]*importRow{}
 	of := func(r *importRow, m money.Money) side {
-		return side{r.day, m.Currency, m.String(), base.LabelKey(r.data.Row.Category)}
+		return side{r.day, m.Currency, m.String(), payee.Key(r.data.Row.Category)}
 	}
 	var free []*importRow
 	for _, r := range d.rows {
