@@ -88,6 +88,11 @@ ce fichier.
 Un PDF protégé par un mot de passe, ou dont le texte ne se lit pas de façon sûre (un relevé scanné), est refusé. Un
 PDF fait 10 Mo, 50 pages, 1 Mio de texte et 5 000 lignes au plus.
 
+Le relevé Viseca de plusieurs cartes va tout entier dans **un seul compte**. Si votre CSV mettait chaque carte dans son
+compte, ne donnez pas le PDF : les paiements de la deuxième carte seraient écrits une seconde fois sur le premier, sans
+question. Gardez le CSV, ou réunissez les cartes dans un compte. Le paiement de la facture (« Votre paiement ») n'est pas
+une ligne du PDF : il vient du relevé du compte qui la paie.
+
 ### Le même mois en CSV et en PDF
 
 Viseca ne nomme pas la carte de la même façon dans les deux fichiers : Talent propose le compte que vous avez choisi
