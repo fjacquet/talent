@@ -86,7 +86,7 @@ le document et cochez **J'ai comparé les lignes avec le document** : sans cela,
 ce fichier.
 
 Un PDF protégé par un mot de passe, ou dont le texte ne se lit pas de façon sûre (un relevé scanné), est refusé. Un
-PDF fait 10 Mo, 50 pages et 5 000 lignes au plus.
+PDF fait 10 Mo, 50 pages, 1 Mio de texte et 5 000 lignes au plus.
 
 ### Le même mois en CSV et en PDF
 
