@@ -3,8 +3,8 @@ package imports
 import (
 	"testing"
 
+	"github.com/fjacquet/go-bankfiles/statement"
 	"github.com/fjacquet/talent/internal/money"
-	"github.com/fjacquet/talent/statement"
 	"github.com/shopspring/decimal"
 )
 

@@ -12,6 +12,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/go-bankfiles/statement"
 	"github.com/fjacquet/talent/internal/invest"
 	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/entries"
@@ -20,7 +21,6 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/securities"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
-	"github.com/fjacquet/talent/statement"
 	"github.com/jackc/pgx/v5"
 )
 

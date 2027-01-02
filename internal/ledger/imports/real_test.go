@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fjacquet/go-bankfiles/statement"
 	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
-	"github.com/fjacquet/talent/statement"
 )
 
 // Real statements stay on this machine, and nothing of them is printed: only counts, decisions and

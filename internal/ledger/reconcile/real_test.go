@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fjacquet/go-bankfiles/statement"
 	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 	"github.com/fjacquet/talent/internal/ledger/reconcile"
-	"github.com/fjacquet/talent/statement"
 )
 
 // The files of Revolut of one folder, STATEMENT_REAL, imported so that nothing is tied, then repaired: the balances

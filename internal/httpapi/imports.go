@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/fjacquet/go-bankfiles/statement"
 	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/terms"
-	"github.com/fjacquet/talent/statement"
 )
 
 const (

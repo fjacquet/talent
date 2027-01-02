@@ -8,10 +8,10 @@ import (
 	"unicode/utf8"
 	"uuid"
 
+	"github.com/fjacquet/go-bankfiles/payee"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/store"
-	"github.com/fjacquet/talent/statement"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -47,7 +47,7 @@ func (s *Service) merchantName(shop, text string, members map[string]bool) strin
 		return strings.Join(slices.DeleteFunc(words(t), func(w string) bool { return strings.ContainsFunc(w, unicode.IsDigit) }), " ")
 	}
 	whole := strings.Join(words(shop), " ")
-	cut := statement.Alike(shop)
+	cut := payee.Alike(shop)
 	for _, sep := range []string{",", ";", " - "} {
 		cut, _, _ = strings.Cut(cut, sep)
 	}

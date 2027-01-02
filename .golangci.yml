@@ -18,6 +18,6 @@ linters:
       # Longer than new code may be. Split one, take its name out; never add a name.
       - linters: [gocyclo]
         text: "of func .(\\(.*\\)\\.)?(ListOperations|Match|RecordInstalment|\
-          Tax|UpdateOperation|UpdateTransfer|Year|apartFromTrades|build|byContent|CheckTradeTx|decide|describe|\
-          load|openings|parseCamt|parseCamtCSV|parseSelma|plan|projection|reconcile|taxHoldings|\
+          Tax|UpdateOperation|UpdateTransfer|Year|apartFromTrades|build|CheckTradeTx|decide|describe|\
+          load|openings|plan|projection|reconcile|taxHoldings|\
           transition). is high"

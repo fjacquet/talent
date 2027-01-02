@@ -4,8 +4,8 @@ import (
 	"testing"
 	"uuid"
 
+	"github.com/fjacquet/go-bankfiles/statement"
 	"github.com/fjacquet/talent/internal/money"
-	"github.com/fjacquet/talent/statement"
 )
 
 func francs(t *testing.T, amount, currency string) *money.Money {

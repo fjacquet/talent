@@ -166,8 +166,9 @@ func TestEveryReasonIsInTheContract(t *testing.T) {
 	var given []string
 	line := regexp.MustCompile(`(?m)^.*(\breason\b|\.reason\b|refuse\(|reject\().*$`)
 	word := regexp.MustCompile(`"([a-z_]+)"`)
-	for _, file := range []string{"decide.go", "commit.go", "history.go", "../../../statement/camt.go", "../../../statement/revolut.go",
-		"../../../statement/viseca.go", "../../../statement/mapped.go", "../../../statement/table.go", "../../../statement/securities.go", "securities.go", "moment.go", "../../../statement/camtcsv.go"} {
+	read := library(t) + "/statement/"
+	for _, file := range []string{"decide.go", "commit.go", "history.go", read + "camt.go", read + "revolut.go",
+		read + "viseca.go", read + "mapped.go", read + "table.go", read + "securities.go", "securities.go", "moment.go", read + "camtcsv.go"} {
 		source, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
@@ -219,11 +220,11 @@ func outcome(r imports.PreviewRow) string {
 
 // The preview says it, the books hold it: every kind of row, with every kind of answer.
 func TestTheBooksHoldWhatThePreviewSays(t *testing.T) {
-	camtTest, err := os.ReadFile("../../../statement/testdata/camt053.xml")
+	camtTest, err := os.ReadFile(library(t) + "/statement/testdata/camt053.xml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	visecaTest, err := os.ReadFile("../../../statement/testdata/viseca.csv")
+	visecaTest, err := os.ReadFile(library(t) + "/statement/testdata/viseca.csv")
 	if err != nil {
 		t.Fatal(err)
 	}

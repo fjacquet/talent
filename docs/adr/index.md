@@ -14,7 +14,7 @@ Une page par choix : le contexte, la décision, ses effets et ce qui a été éc
 | [008](ADR-008-application-web-installable.md) | Application web installable plutôt que les magasins |
 | [009](ADR-009-lignes-bancaires.md) | Les lignes de la banque sont des preuves, reliées aux opérations |
 | [010](ADR-010-releves-verrouilles.md) | Un relevé validé verrouille |
-| [011](ADR-011-lecture-des-fichiers.md) | La lecture des fichiers bancaires est dans Talent |
+| [011](ADR-011-lecture-des-fichiers.md) | La lecture des fichiers bancaires est dans Talent (remplacée par [037](ADR-037-lecture-partagee.md)) |
 | [012](ADR-012-noms-connus.md) | Noms connus communs à la famille (remplacée par [035](ADR-035-noms-appris.md)) |
 | [013](ADR-013-listes-en-fichiers.md) | Catégories et listes dans des fichiers |
 | [014](ADR-014-logos.md) | Logos pris sur le site même, sans service tiers |
@@ -40,3 +40,4 @@ Une page par choix : le contexte, la décision, ses effets et ce qui a été éc
 | [034](ADR-034-une-seule-monnaie.md) | « Ma situation » peut se lire dans une seule monnaie |
 | [035](ADR-035-noms-appris.md) | Les noms connus s'apprennent des classements faits à la main |
 | [036](ADR-036-demonstration.md) | La démonstration vit à côté des vraies familles, et repart de zéro chaque nuit |
+| [037](ADR-037-lecture-partagee.md) | La lecture des fichiers bancaires est une bibliothèque partagée avec camt-csv |
