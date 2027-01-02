@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 )
 
@@ -121,5 +122,40 @@ func TestSeveralCardsOfTheOtherFormatAreAsked(t *testing.T) {
 	p := b.PreviewFile(b.Alice, visecaPDF("10.00", 1))
 	if p.Accounts[0].Account != nil {
 		t.Fatalf("account proposed: %+v", p.Accounts[0])
+	}
+}
+
+// With one card in the other format, its account is proposed, and it may be another card's: the preview
+// says that it is unsure, at which a batch stops, until the person has answered or an import is done.
+func TestTheAccountOfTheOtherFormatIsUnsureUntilChosen(t *testing.T) {
+	for _, confirm := range []string{"chosen", "imported"} {
+		t.Run(confirm, func(t *testing.T) {
+			b := ledgertest.New(t)
+			_, r := b.Load(b.Alice, visecaCSV(1, "CARD-A"))
+			account := r.Accounts
+			unsure := func(p imports.Preview, want bool) {
+				t.Helper()
+				a := p.Accounts[0]
+				if p.Unproven || a.Account == nil || len(account) > 0 && *a.Account != account[0].Account || a.Unsure != want {
+					t.Fatalf("unproven %v, account %+v, want unsure %v", p.Unproven, a, want)
+				}
+			}
+			p := b.PreviewFile(b.Alice, visecaPDF("10.00", 1))
+			unsure(p, true)
+			again, err := b.Imports.CurrentPreview(ctx, b.Alice)
+			b.Must(err)
+			unsure(again, true)
+			// The same file given again is no answer.
+			p = b.PreviewFile(b.Alice, visecaPDF("10.00", 1))
+			unsure(p, true)
+			if confirm == "chosen" {
+				p = b.Onto(b.Alice, p, *p.Accounts[0].Account)
+				unsure(p, false)
+				unsure(b.PreviewFile(b.Alice, visecaPDF("10.00", 1)), false)
+				return
+			}
+			b.Commit(b.Alice, b.Choose(b.Alice, imports.RowChoice{Position: 1, Choice: imports.Choice{Ignore: true}}))
+			unsure(b.PreviewFile(b.Alice, visecaPDF("20.00", 2)), false)
+		})
 	}
 }

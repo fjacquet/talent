@@ -70,7 +70,7 @@ func (s *Service) editableAccounts(ctx context.Context, tx pgx.Tx) (map[uuid.UUI
 // lastChosen is the account the caller gave last to each key and currency of a format. A CSV often
 // names no account: then only a file of the same layout says which it is.
 func (s *Service) lastChosen(ctx context.Context, tx pgx.Tx, format, source string) (map[[2]string]uuid.UUID, error) {
-	rows, err := tx.Query(ctx, `SELECT a.key, a.currency, a.account_id, i.mapping
+	rows, err := tx.Query(ctx, `SELECT a.key, a.currency, a.account_id, i.mapping, i.state
 		FROM import_account a JOIN import i ON i.space_id = a.space_id AND i.id = a.import_id
 		WHERE a.space_id = `+base.CurSpace+` AND i.author = `+base.CurUser+` AND a.account_id IS NOT NULL AND i.state <> 'undone'
 		  -- A Revolut pocket has the same name in its own export and through camt-csv.
@@ -83,9 +83,11 @@ func (s *Service) lastChosen(ctx context.Context, tx pgx.Tx, format, source stri
 	var key, currency string
 	var id uuid.UUID
 	var mapping []byte
-	_, err = pgx.ForEachRow(rows, []any{&key, &currency, &id, &mapping}, func() error {
+	var state string
+	_, err = pgx.ForEachRow(rows, []any{&key, &currency, &id, &mapping, &state}, func() error {
 		k := [2]string{key, currency}
-		if _, later := out[k]; !later && sourceOf(format, mapping) == source {
+		// A guess that waits is no choice; an import done with it is.
+		if _, later := out[k]; !later && sourceOf(format, mapping) == source && (state != "preview" || !isGuess(mapping, k)) {
 			out[k] = id
 		}
 		return nil
@@ -196,6 +198,7 @@ type importDraft struct {
 	earlier          map[string]string // starts moved back, as answered
 	checks           []storedCheck     // of a PDF file
 	unproven         bool
+	guessed          [][2]string // accounts that only the other Viseca format proposes
 	categories       map[uuid.UUID]names.Category
 	ordered          []names.Category // by id
 	names            *names.KnownNames
@@ -267,7 +270,7 @@ func (s *Service) load(ctx context.Context, tx pgx.Tx) (*importDraft, error) {
 		if err := json.Unmarshal(mapping, &saved); err != nil {
 			return nil, err
 		}
-		d.earlier, d.checks, d.unproven = saved.Openings, saved.Checks, saved.Unproven
+		d.earlier, d.checks, d.unproven, d.guessed = saved.Openings, saved.Checks, saved.Unproven, saved.Guessed
 	}
 	d.today = s.db.Now().Format(time.DateOnly)
 	if err := d.loadCategories(ctx, tx, mapping); err != nil {
@@ -1783,6 +1786,7 @@ func (d *importDraft) preview() Preview {
 			}
 			out.Unsure = open > 1
 		}
+		out.Unsure = out.Unsure || a.account != nil && slices.Contains(d.guessed, [2]string{a.key, a.currency})
 		p.Accounts = append(p.Accounts, out)
 	}
 	for _, r := range d.rows {

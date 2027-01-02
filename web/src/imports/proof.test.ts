@@ -31,4 +31,6 @@ test('without an account of the file, neither a loan nor one of several is taken
 
 test('a batch stops at an unproven file', () => {
   expect(needsLooking({ unproven: true })).toBe(true)
+  // Proven, but onto an account that is only guessed: not written unseen.
+  expect(needsLooking({ accounts: [{ key: '•••• 7890', currency: 'CHF', account_id: 'x', unsure: true }], counts: { new: 1 } })).toBe(true)
 })

@@ -91,7 +91,9 @@ PDF fait 10 Mo, 50 pages et 5 000 lignes au plus.
 ### Le même mois en CSV et en PDF
 
 Viseca ne nomme pas la carte de la même façon dans les deux fichiers : Talent propose le compte que vous avez choisi
-pour l'autre format, et le demande si vous en avez choisi plusieurs. Rien ne dit avec certitude qu'un paiement est le
+pour l'autre format, et le demande si vous en avez choisi plusieurs. Ce compte proposé reste **à vérifier** : la carte
+peut être une autre. Un lot s'arrête à ce fichier tant que vous ne l'avez pas vu ; touchez **Changer** pour le confirmer
+ou en prendre un autre. Après un import, Talent retient le choix. Rien ne dit avec certitude qu'un paiement est le
 même : il est **demandé**. Un paiement des comptes ne répond qu'à une ligne : de trois paiements égaux dont deux sont
 déjà là, deux sont demandés et le troisième est nouveau.
 

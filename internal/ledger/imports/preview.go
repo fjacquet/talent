@@ -264,6 +264,9 @@ type savedMapping struct {
 	// Of a PDF file: where it stands.
 	Checks   []storedCheck `json:"checks,omitempty"`
 	Unproven bool          `json:"unproven,omitempty"`
+	// The accounts, by key and currency, that were taken from the other Viseca format: nothing says
+	// that the card is the same until the person answers or imports.
+	Guessed [][2]string `json:"guessed,omitempty"`
 }
 
 func importError(err error) error {
@@ -547,7 +550,7 @@ func (s *Service) knownMapping(ctx context.Context, who store.Who, header []stri
 // waitingAccounts puts into chosen the accounts of the preview that waits, when it is of the file of
 // this hash.
 func waitingAccounts(ctx context.Context, tx pgx.Tx, hash string, chosen map[[2]string]uuid.UUID) error {
-	rows, err := tx.Query(ctx, `SELECT a.key, a.currency, a.account_id
+	rows, err := tx.Query(ctx, `SELECT a.key, a.currency, a.account_id, i.mapping
 		FROM import_account a JOIN import i ON i.space_id = a.space_id AND i.id = a.import_id
 		WHERE a.space_id = `+base.CurSpace+` AND i.author = `+base.CurUser+` AND i.state = 'preview' AND i.file_hash = $1
 		  AND a.account_id IS NOT NULL`, hash)
@@ -556,8 +559,12 @@ func waitingAccounts(ctx context.Context, tx pgx.Tx, hash string, chosen map[[2]
 	}
 	var key, currency string
 	var id uuid.UUID
-	_, err = pgx.ForEachRow(rows, []any{&key, &currency, &id}, func() error {
-		chosen[[2]string{key, currency}] = id
+	var mapping []byte
+	_, err = pgx.ForEachRow(rows, []any{&key, &currency, &id, &mapping}, func() error {
+		// A guess is no choice to keep.
+		if !isGuess(mapping, [2]string{key, currency}) {
+			chosen[[2]string{key, currency}] = id
+		}
 		return nil
 	})
 	return err
@@ -826,8 +833,13 @@ func (s *Service) addPreviewAccounts(ctx context.Context, tx pgx.Tx, id uuid.UUI
 	if err != nil {
 		return err
 	}
+	var guessed [][2]string
 	for _, a := range accounts {
-		account := matchAccount(editable, format, a.key, a.currency, cmp.Or(chosen[[2]string{a.key, a.currency}], other[a.currency]))
+		k := [2]string{a.key, a.currency}
+		account := matchAccount(editable, format, a.key, a.currency, cmp.Or(chosen[k], other[a.currency]))
+		if chosen[k] == uuid.Nil() && account != nil && *account == other[a.currency] {
+			guessed = append(guessed, k)
+		}
 		if _, err := tx.Exec(ctx, `INSERT INTO import_account
 			(space_id, import_id, key, account_id, currency, opening, closing, from_on, to_on)
 			SELECT `+base.CurSpace+`, $1, $2, $3, code, $5::text::numeric, $6::text::numeric,
@@ -836,7 +848,24 @@ func (s *Service) addPreviewAccounts(ctx context.Context, tx pgx.Tx, id uuid.UUI
 			return err
 		}
 	}
-	return nil
+	if guessed == nil {
+		return nil
+	}
+	return saveGuessed(ctx, tx, id, guessed)
+}
+
+// saveGuessed keeps, with the import id, which of its accounts are guesses.
+func saveGuessed(ctx context.Context, tx pgx.Tx, id uuid.UUID, guessed [][2]string) error {
+	_, err := tx.Exec(ctx, "UPDATE import SET mapping = coalesce(mapping, '{}') || jsonb_build_object('guessed', $2::jsonb) WHERE space_id = "+
+		base.CurSpace+" AND id = $1", id, guessed)
+	return err
+}
+
+// isGuess reports that mapping holds the account of k as a guess.
+func isGuess(mapping []byte, k [2]string) bool {
+	var m savedMapping
+	_ = json.Unmarshal(mapping, &m)
+	return slices.Contains(m.Guessed, k)
 }
 
 // otherViseca gives, per currency, the account that the caller chose for the other Viseca format: its
@@ -971,6 +1000,13 @@ func (s *Service) chooseAccounts(ctx context.Context, tx pgx.Tx, seq int64, d *i
 		if _, err := tx.Exec(ctx, "UPDATE import_account SET account_id = $1 WHERE space_id = "+base.CurSpace+
 			" AND import_id = $2 AND key = $3 AND currency = $4", id, d.id, a.key, a.currency); err != nil {
 			return err
+		}
+		// Answered: no longer a guess.
+		if k := [2]string{a.key, a.currency}; slices.Contains(d.guessed, k) {
+			d.guessed = slices.DeleteFunc(d.guessed, func(g [2]string) bool { return g == k })
+			if err := saveGuessed(ctx, tx, d.id, d.guessed); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

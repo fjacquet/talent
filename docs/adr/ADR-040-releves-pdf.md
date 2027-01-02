@@ -20,7 +20,9 @@ Certaines banques ne donnent qu'un PDF, souvent reçu sur un téléphone. Un PDF
 - **Le même mois en CSV et en PDF** : Viseca ne donne pas de référence commune. Un paiement probable est demandé, jamais
   écrit en silence. Une ligne d'un autre genre de fichier ne répond qu'à une ligne : les paiements en plus sont
   nouveaux. La règle vaut aussi entre les autres genres de fichiers (camt.053 et camt-csv, Revolut).
-- Le compte choisi pour l'autre format de Viseca est proposé quand il n'y en a qu'un.
+- Le compte choisi pour l'autre format de Viseca est proposé quand il n'y en a qu'un. C'est une supposition (la carte
+  peut être une autre) : l'aperçu le marque `unsure`, un lot s'y arrête, jusqu'à ce que la personne ait choisi ou que ce
+  fichier ait été importé.
 - Les limites sont tenues pendant la lecture : 10 Mo, 50 pages, 1 Mio décodé par page, 10 000 lignes de texte, 5 s,
   5 000 lignes du relevé.
 
