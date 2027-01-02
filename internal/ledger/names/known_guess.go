@@ -7,9 +7,9 @@ import (
 	"unicode/utf8"
 	"uuid"
 
+	"github.com/fjacquet/go-bankfiles/payee"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/store"
-	"github.com/fjacquet/talent/statement"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -60,7 +60,7 @@ func beginnings(name string) (list []string) {
 	return list
 }
 
-func cleanKey(text string) string { return base.LabelKey(statement.Alike(text)) }
+func cleanKey(text string) string { return base.LabelKey(payee.Alike(text)) }
 
 func newKnownNames(rules []knownRule) *KnownNames {
 	k := &KnownNames{map[inSense]uuid.UUID{}, map[inSense]votes{}, map[inSense]votes{}, nil, nil}
@@ -103,7 +103,7 @@ func (k *KnownNames) Guess(sense string, texts ...string) *uuid.UUID {
 		return id
 	}
 	for _, text := range texts {
-		if a := k.aliases.Of(statement.CleanPayee(text)); a != nil && a.Category != nil && (a.sense == sense || a.sense == "both") {
+		if a := k.aliases.Of(payee.Clean(text)); a != nil && a.Category != nil && (a.sense == sense || a.sense == "both") {
 			return a.Category
 		}
 	}
@@ -121,7 +121,7 @@ func (k *KnownNames) Guess(sense string, texts ...string) *uuid.UUID {
 	}
 	for _, text := range texts {
 		// Zurich is an insurance, and a town.
-		spaced := " " + base.LabelKey(statement.WithoutTown(strings.TrimSpace(text))) + " "
+		spaced := " " + base.LabelKey(payee.WithoutTown(strings.TrimSpace(text))) + " "
 		for _, w := range k.words {
 			if (w.categorySense == sense || w.categorySense == "both") && strings.Contains(spaced, " "+w.label+" ") {
 				return &w.category

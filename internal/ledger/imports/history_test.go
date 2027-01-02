@@ -10,12 +10,12 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/go-bankfiles/statement"
 	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 	"github.com/fjacquet/talent/internal/store"
-	"github.com/fjacquet/talent/statement"
 )
 
 // Taking over the history of another application, then the statements over it. Invented data only.

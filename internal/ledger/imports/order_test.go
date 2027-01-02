@@ -4,10 +4,10 @@ import (
 	"testing"
 	"uuid"
 
+	"github.com/fjacquet/go-bankfiles/statement"
 	"github.com/fjacquet/talent/internal/ledger/imports"
 	"github.com/fjacquet/talent/internal/ledger/ledgertest"
 	"github.com/fjacquet/talent/internal/ledger/names"
-	"github.com/fjacquet/talent/statement"
 )
 
 // For camt-csv alone, the last operation of the payee then their exact known name win over the column of the file.

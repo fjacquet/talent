@@ -7,13 +7,13 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/go-bankfiles/payee"
 	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
 	"github.com/fjacquet/talent/internal/store"
-	"github.com/fjacquet/talent/statement"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -87,15 +87,15 @@ const OpenOnly = ` AND b.amount <> coalesce((SELECT sum(x.amount) FROM allocatio
 	WHERE x.space_id = b.space_id AND x.line_id = b.id), 0)`
 
 func scanLine(row pgx.CollectableRow) (l OpenLine, err error) {
-	var amount, left, currency, payee string
-	if err := row.Scan(&l.ID, &l.Account, &l.Date, &amount, &left, &currency, &l.Text, &payee, &l.operatedOn, &l.bookedOn,
+	var amount, left, currency, name string
+	if err := row.Scan(&l.ID, &l.Account, &l.Date, &amount, &left, &currency, &l.Text, &name, &l.operatedOn, &l.bookedOn,
 		&l.valueOn); err != nil {
 		return l, err
 	}
-	if payee == "" {
-		payee = l.Text
+	if name == "" {
+		name = l.Text
 	}
-	if l.Payee, err = names.CleanPayee(statement.CleanPayee(payee)); err != nil {
+	if l.Payee, err = names.CleanPayee(payee.Clean(name)); err != nil {
 		l.Payee = "" // a text too long to be a name
 	}
 	var err1, err2 error
@@ -443,7 +443,7 @@ func (s *Service) Match(ctx context.Context, who store.Who, id uuid.UUID, in []L
 
 // OperationFromLine enters what is left of a line as an operation linked to it.
 func (s *Service) OperationFromLine(ctx context.Context, who store.Who, id uuid.UUID, in FromLineInput) (out Operation, err error) {
-	payee, err := names.CleanPayee(in.Payee)
+	name, err := names.CleanPayee(in.Payee)
 	if err != nil {
 		return out, err
 	}
@@ -477,7 +477,7 @@ func (s *Service) OperationFromLine(ctx context.Context, who store.Who, id uuid.
 			split.Refund = c.Sense == "expense" && line.Left.Amount.Sign() > 0
 		}
 		o.Splits = []Split{split}
-		if o.PayeeID, o.Payee, err = names.ResolvePayeeTx(ctx, tx, payee); err != nil {
+		if o.PayeeID, o.Payee, err = names.ResolvePayeeTx(ctx, tx, name); err != nil {
 			return err
 		}
 		if err := s.relink(ctx, tx, seq, "create", nil, &o, []opLink{{id, line.Left.String(), "manual"}}); err != nil {

@@ -13,13 +13,14 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/fjacquet/go-bankfiles/payee"
+	"github.com/fjacquet/go-bankfiles/statement"
 	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/money"
-	"github.com/fjacquet/talent/statement"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -1367,9 +1368,9 @@ func (r *importRow) fits() {
 func (d *importDraft) propose(r *importRow, used map[string]uuid.UUID) {
 	row := r.data.Row
 	sense := senseOf(*r.amount)
-	lastUse := func(payee string) (uuid.UUID, bool) {
-		id, ok := used[strings.ToLower(payee)]
-		return id, ok && !d.once.Has(sense, payee, id)
+	lastUse := func(name string) (uuid.UUID, bool) {
+		id, ok := used[strings.ToLower(name)]
+		return id, ok && !d.once.Has(sense, name, id)
 	}
 	if id, ok := lastUse(r.payee); ok {
 		r.category = &id
@@ -1395,7 +1396,7 @@ func (d *importDraft) propose(r *importRow, used map[string]uuid.UUID) {
 		r.category = r.known
 	}
 	// Else that of the chain: "Coop" for "Coop-2231 Montreux".
-	if id, ok := lastUse(statement.Alike(r.payee)); ok && r.category == nil {
+	if id, ok := lastUse(payee.Alike(r.payee)); ok && r.category == nil {
 		r.category = &id
 	}
 	// A rule of the caller wins over the file, the last use and the known names.
@@ -1447,8 +1448,8 @@ func (d *importDraft) chosenCategory(c *Choice) (*uuid.UUID, bool) {
 	return c.Category.Value, true
 }
 
-func (d *importDraft) guess(text, payee string, m money.Money) *uuid.UUID {
-	return d.names.Guess(senseOf(m), text, payee)
+func (d *importDraft) guess(text, name string, m money.Money) *uuid.UUID {
+	return d.names.Guess(senseOf(m), text, name)
 }
 
 // usedFor is the category of the last operation of each payee, by name in lower case, when that one had
@@ -1556,7 +1557,7 @@ func (d *importDraft) readRows() (payees []string) {
 			r.payee = r.rule.Payee
 		}
 		if r.payee != "" {
-			payees = append(payees, strings.ToLower(r.payee), strings.ToLower(statement.Alike(r.payee)))
+			payees = append(payees, strings.ToLower(r.payee), strings.ToLower(payee.Alike(r.payee)))
 		}
 	}
 	return payees

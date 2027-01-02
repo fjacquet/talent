@@ -11,6 +11,7 @@ import (
 	"testing"
 	"uuid"
 
+	"github.com/fjacquet/go-bankfiles/statement"
 	"github.com/fjacquet/talent/internal/ledger/accounts"
 	"github.com/fjacquet/talent/internal/ledger/entries"
 	"github.com/fjacquet/talent/internal/ledger/imports"
@@ -18,7 +19,6 @@ import (
 	"github.com/fjacquet/talent/internal/ledger/names"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
-	"github.com/fjacquet/talent/statement"
 )
 
 // Invented data only.
@@ -96,7 +96,7 @@ func Test03RevolutExchangeInBothOrders(t *testing.T) {
 
 func Test07UnreadableRowIsRejectedWithItsReason(t *testing.T) {
 	b := ledgertest.New(t)
-	data, err := os.ReadFile("../../../statement/testdata/camt053.xml")
+	data, err := os.ReadFile(library(t) + "/statement/testdata/camt053.xml")
 	b.Must(err)
 	p := b.MakeAccounts(b.Alice, b.PreviewFile(b.Alice, data))
 	ledgertest.Want(t, ledgertest.Decisions(p), "new", "new", "ignored:pending", "rejected:amount", "rejected:date", "rejected:currency")
@@ -153,9 +153,9 @@ func Test13TypedThenImportedExistsOnceAndKeepsItsCategory(t *testing.T) {
 
 func Test14TwoLanguagesAddNothing(t *testing.T) {
 	b := ledgertest.New(t)
-	en, err := os.ReadFile("../../../statement/testdata/revolut_en.csv")
+	en, err := os.ReadFile(library(t) + "/statement/testdata/revolut_en.csv")
 	b.Must(err)
-	fr, err := os.ReadFile("../../../statement/testdata/revolut_fr.csv")
+	fr, err := os.ReadFile(library(t) + "/statement/testdata/revolut_fr.csv")
 	b.Must(err)
 	_, r := b.Load(b.Alice, en)
 	ledgertest.Golden(t, r)
@@ -360,7 +360,7 @@ func TestOtherHalfOfATransfer(t *testing.T) {
 
 func TestCardPaymentAwaitsThenTakesItsOtherHalf(t *testing.T) {
 	b := ledgertest.New(t)
-	card, err := os.ReadFile("../../../statement/testdata/viseca.csv")
+	card, err := os.ReadFile(library(t) + "/statement/testdata/viseca.csv")
 	b.Must(err)
 	p, r := b.Load(b.Alice, card)
 	// T2 pays the card, T8 too and names no card: there are two cards, so it stays apart.

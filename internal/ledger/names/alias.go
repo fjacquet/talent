@@ -8,10 +8,10 @@ import (
 	"unicode/utf8"
 	"uuid"
 
+	"github.com/fjacquet/go-bankfiles/payee"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/ledger/terms"
 	"github.com/fjacquet/talent/internal/store"
-	"github.com/fjacquet/talent/statement"
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
@@ -107,11 +107,11 @@ func PayeesOfTx(ctx context.Context, tx pgx.Tx, id uuid.UUID) ([]uuid.UUID, erro
 		return nil, err
 	}
 	index, out := ByStart(list), []uuid.UUID{}
-	var payee uuid.UUID
+	var found uuid.UUID
 	var name string
-	_, err = pgx.ForEachRow(rows, []any{&payee, &name}, func() error {
+	_, err = pgx.ForEachRow(rows, []any{&found, &name}, func() error {
 		if a := index.Of(name); a != nil && a.ID == id {
-			out = append(out, payee)
+			out = append(out, found)
 		}
 		return nil
 	})
@@ -297,7 +297,7 @@ func proposeAliases(names []namedCategory, have AliasIndex, refused []string, br
 	families := map[string]*family{}
 	for _, n := range names {
 		written := n.Name
-		n.Name = statement.CleanPayee(n.Name) // as Guess reads it
+		n.Name = payee.Clean(n.Name) // as Guess reads it
 		if have.Of(n.Name) != nil {
 			continue
 		}

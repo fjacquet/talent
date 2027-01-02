@@ -4,9 +4,9 @@ import (
 	"context"
 	"uuid"
 
+	"github.com/fjacquet/go-bankfiles/payee"
 	"github.com/fjacquet/talent/internal/ledger/internal/base"
 	"github.com/fjacquet/talent/internal/store"
-	"github.com/fjacquet/talent/statement"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -59,7 +59,7 @@ func (s *Service) PayeeList(ctx context.Context, who store.Who) (list []PayeeSum
 			if a := index.Of(list[i].Name); a != nil {
 				list[i].Alias = &a.ID
 			}
-			list[i].Key = base.LabelKey(statement.Alike(list[i].Name))
+			list[i].Key = base.LabelKey(payee.Alike(list[i].Name))
 		}
 		return nil
 	})

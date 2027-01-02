@@ -255,7 +255,7 @@ func TestAnAccountTheFileNamesIsNotMadeAgain(t *testing.T) {
 
 func TestACategoryDeletedSinceTheChoiceIsNoChoice(t *testing.T) {
 	b := ledgertest.New(t)
-	data, err := os.ReadFile("../../../statement/testdata/camt053.xml")
+	data, err := os.ReadFile(library(t) + "/statement/testdata/camt053.xml")
 	b.Must(err)
 	b.MakeAccounts(b.Alice, b.PreviewFile(b.Alice, data))
 	b.Choose(b.Alice,

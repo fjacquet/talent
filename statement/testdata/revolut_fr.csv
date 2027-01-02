@@ -1,7 +1,0 @@
-Type,Produit,Date de début,Date de fin,Description,Montant,Frais,Devise,État,Solde
-Paiement par carte,Valeur actuelle,2026-01-02 10:00:00,2026-01-03 11:00:00,Cafe Test,-10.00,0.00,CHF,TERMINÉ,90.00
-Virement,Valeur actuelle,2026-01-04 10:00:00,2026-01-04 10:00:00,Vers CHF Holidays,-20.00,0.00,CHF,TERMINÉ,70.00
-Virement,Épargne,2026-01-04 10:00:00,2026-01-04 10:00:00,Vers CHF Holidays,20.00,0.00,CHF,TERMINÉ,20.00
-Changes,Valeur actuelle,2026-01-05 10:00:00,2026-01-05 10:00:00,Change en EUR,-30.00,0.50,CHF,TERMINÉ,39.50
-Paiement par carte,Valeur actuelle,2026-01-06 10:00:00,,Shop Later,-5.00,0.00,CHF,EN ATTENTE,
-Ajout de fonds,Valeur actuelle,2026-01-07 10:00:00,2026-01-07 10:00:00,Recharge,1000.00,0.00,EUR,TERMINÉ,1000.00

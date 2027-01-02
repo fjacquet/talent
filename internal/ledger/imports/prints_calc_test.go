@@ -5,8 +5,8 @@ import (
 	"testing"
 	"uuid"
 
+	"github.com/fjacquet/go-bankfiles/statement"
 	"github.com/fjacquet/talent/internal/money"
-	"github.com/fjacquet/talent/statement"
 )
 
 func TestIdentifyRows(t *testing.T) {
