@@ -771,8 +771,13 @@ func (d *importDraft) decideRows(found booksGaps, take func(uuid.UUID, statement
 			over = append(over, x)
 		}
 	}
-	// doubt refuses a row that the books may hold already: nothing is said to be missing from them.
-	doubt := func(r *importRow) { refuse(r, money.Money{Currency: r.amount.Currency}) }
+	// hold refuses a row whose duty or tax the books may count already.
+	hold := func(r *importRow, short money.Money) {
+		refuse(r, short)
+		r.reason = "duty_held"
+	}
+	// doubt holds back a row that the books may hold whole: nothing is said to be missing from them.
+	doubt := func(r *importRow) { hold(r, money.Money{Currency: r.amount.Currency}) }
 	// unsure reports money of the day that the books hold and nothing here explains: any charge of it
 	// may be that money, whatever its size.
 	unsure := func(r *importRow, isin string) bool {
@@ -815,7 +820,7 @@ func (d *importDraft) decideRows(found booksGaps, take func(uuid.UUID, statement
 						return err
 					}
 				}
-				refuse(r, rest)
+				hold(r, rest)
 			}
 			continue
 		}

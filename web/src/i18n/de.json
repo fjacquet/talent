@@ -1330,6 +1330,7 @@
   "importRejected_investment": "Anlage (Datei des Brokers importieren)",
   "importQuantity": "Anzahl: {{quantity}}",
   "importRejected_other_amount": "schon mit anderem Betrag importiert: Prüfen Sie die Gebühren dieser Bewegung",
+  "importRejected_duty_held": "Stempelabgabe oder Steuer an diesem Tag vielleicht schon verbucht",
   "importMissing": "Das Geld der abgewiesenen Zeilen fehlt im Saldo: {{amounts}}.",
   "importMissingFiles": "Im Saldo fehlt Geld abgewiesener Zeilen: Jede Datei sagt es, wenn Sie sie erneut wählen.",
   "importMissingHint": "Das Geld der abgewiesenen Zeilen fehlt im Saldo: {{amounts}}. Bei einem abgewiesenen Verkauf importieren Sie zuerst die älteren Dateien und dann nochmals diese.",

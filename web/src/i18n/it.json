@@ -1330,6 +1330,7 @@
   "importRejected_investment": "investimento (importi il file del broker)",
   "importQuantity": "Quantità: {{quantity}}",
   "importRejected_other_amount": "già importata con un altro importo: controlli le spese di questo movimento",
+  "importRejected_duty_held": "tassa di bollo o imposta forse già contata quel giorno",
   "importMissing": "Il denaro delle righe rifiutate non è nel saldo: {{amounts}}.",
   "importMissingFiles": "Nel saldo manca il denaro di righe rifiutate: ogni file lo indica quando viene ricaricato.",
   "importMissingHint": "Il denaro delle righe rifiutate non è nel saldo: {{amounts}}. Per una vendita rifiutata, importi prima i file più vecchi, poi ricarichi questo.",

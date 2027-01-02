@@ -97,7 +97,7 @@ func TestDutyJoinedToAnotherTrade(t *testing.T) {
 	for range 2 {
 		var said []string
 		lines, said, _ = dutyImport(t, account, dutyFile(t, a, b, duty+"20"), lines)
-		if want := []string{"known ", "rejected other_amount"}; !slices.Equal(said, want) || dutySum(lines).String() != "-3003" {
+		if want := []string{"known ", "rejected duty_held"}; !slices.Equal(said, want) || dutySum(lines).String() != "-3003" {
 			t.Fatalf("said %q, books %s", said, dutySum(lines))
 		}
 	}
@@ -106,7 +106,7 @@ func TestDutyJoinedToAnotherTrade(t *testing.T) {
 	account = uuid.NewV7()
 	lines, _, _ = dutyImport(t, account, dutyFile(t, a, duty), nil)
 	lines, said, _ := dutyImport(t, account, dutyFile(t, a, b, duty+"20"), lines)
-	if want := []string{"known ", "rejected other_amount"}; !slices.Equal(said, want) || dutySum(lines).String() != "-1003" {
+	if want := []string{"known ", "rejected duty_held"}; !slices.Equal(said, want) || dutySum(lines).String() != "-1003" {
 		t.Fatalf("said %q, books %s", said, dutySum(lines))
 	}
 }
@@ -215,7 +215,8 @@ func cutDays(t *testing.T, seed uint64, hand bool, days int) {
 				lines, said, left = dutyImport(t, account, read(part), lines)
 			}
 		}
-		got, refused := dutySum(lines), slices.Contains(said, "rejected other_amount")
+		got := dutySum(lines)
+		refused := slices.Contains(said, "rejected duty_held") || slices.Contains(said, "rejected other_amount")
 		switch {
 		// Below the whole day even with the trades that are left out: a duty was paid twice.
 		case refused && got.Add(left).LessThan(total):

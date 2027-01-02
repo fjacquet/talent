@@ -209,7 +209,7 @@ func TestImportDutyJoinedToAnotherTrade(t *testing.T) {
 	b.Commit(b.Alice, p)
 	for range 2 {
 		p = b.Onto(b.Alice, b.PreviewFile(b.Alice, selma(first, second, duty+"20")), account)
-		ledgertest.Want(t, ledgertest.Decisions(p), "known", "rejected:other_amount")
+		ledgertest.Want(t, ledgertest.Decisions(p), "known", "rejected:duty_held")
 		b.Commit(b.Alice, p)
 		if got := b.Balance(b.Alice, account); got != "-3003.00" {
 			t.Fatalf("balance = %s", got)

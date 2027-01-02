@@ -1330,6 +1330,7 @@
   "importRejected_investment": "investment (import the broker’s own file)",
   "importQuantity": "Quantity: {{quantity}}",
   "importRejected_other_amount": "already imported with another amount: check the fees of this movement",
+  "importRejected_duty_held": "stamp duty or tax perhaps already counted that day",
   "importMissing": "The money of the refused lines is not in the balance: {{amounts}}.",
   "importMissingFiles": "The money of refused lines is missing from the balance: each file says it when you give it again.",
   "importMissingHint": "The money of the refused lines is not in the balance: {{amounts}}. For a refused sale, import the older files first, then give this one again.",

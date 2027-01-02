@@ -1330,6 +1330,7 @@
   "importRejected_investment": "placement (importez le fichier du courtier)",
   "importQuantity": "Quantité : {{quantity}}",
   "importRejected_other_amount": "déjà importée avec un autre montant : vérifiez les frais de ce mouvement",
+  "importRejected_duty_held": "droit de timbre ou impôt peut-être déjà compté ce jour-là",
   "importMissing": "L’argent des lignes refusées n’est pas dans le solde : {{amounts}}.",
   "importMissingFiles": "L’argent de lignes refusées manque au solde : chaque fichier le dit quand vous le redonnez.",
   "importMissingHint": "L’argent des lignes refusées n’est pas dans le solde : {{amounts}}. Pour une vente refusée, importez d’abord les fichiers plus anciens, puis redonnez celui-ci.",
