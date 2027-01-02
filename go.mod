@@ -7,7 +7,7 @@ require (
 	github.com/alexedwards/scs/v2 v2.9.0
 	github.com/cockroachdb/apd/v3 v3.2.3
 	github.com/descope/virtualwebauthn v1.0.5
-	github.com/fjacquet/go-bankfiles v0.1.1-0.20270102103639-5948d932655b
+	github.com/fjacquet/go-bankfiles v0.2.0
 	github.com/getkin/kin-openapi v0.154.0
 	github.com/go-chi/httprate v0.16.1
 	github.com/go-webauthn/webauthn v0.18.2
