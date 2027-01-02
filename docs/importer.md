@@ -115,11 +115,12 @@ devise, et suivent les mêmes étapes : aperçu, validation, annulation.
 - Un achat, une vente ou un dividende devient un [mouvement](titres.md) et son opération ; une récompense
   de crypto, un mouvement sans argent. Les versements, retraits et frais sont des opérations ordinaires ;
   un versement ou un retrait est un virement qui attend son autre côté.
-- Un droit de timbre s'ajoute aux frais de l'achat ou de la vente quand il n'y a qu'un mouvement de ce
-  titre ce jour-là et qu'il ne nomme pas une autre quantité ; avec plusieurs mouvements, seulement si une
-  seule quantité correspond. Il entre ainsi dans le coût
-  moyen. Un impôt retenu s'ajoute à son dividende quand il y en a un de chaque ce jour-là. Sinon c'est une
-  opération à part.
+- Un droit de timbre s'ajoute aux frais de l'achat ou de la vente, et entre ainsi dans le coût moyen. Il est cherché
+  d'abord par son taux légal, 0,15 % ou 0,075 % du montant du mouvement au centime près : il va à ce mouvement
+  quand un seul convient ce jour-là et qu'aucun autre droit ne lui convient. Sinon, il s'ajoute quand il n'y a qu'un
+  mouvement de ce titre ce jour-là et qu'il ne nomme pas une autre quantité ; avec plusieurs mouvements, seulement si
+  une seule quantité correspond. Un impôt retenu s'ajoute à son dividende quand il y en a un de chaque ce jour-là.
+  Sinon c'est une opération à part.
 - Un droit de timbre ou un impôt qui manquait à un mouvement déjà importé, qu'un fichier plus complet
   apporte, est ajouté comme une opération à part. Une ligne dont le montant diffère pour une autre raison
   est refusée, et la différence est dite.
@@ -138,7 +139,8 @@ devise, et suivent les mêmes étapes : aperçu, validation, annulation.
 - Si la banque est déjà importée, chaque versement demande s'il est le même virement : **Accepter les
   virements** répond d'un coup à ceux qui n'ont qu'une opération possible. Pour plusieurs années, importer
   d'abord les titres est le plus court : les lignes de la banque les rejoignent ensuite.
-- Une ligne d'un type que Talent ne connaît pas, ou un achat sans quantité, est montré et n'est pas écrit.
+- Une ligne d'un type que Talent ne connaît pas, un achat sans quantité, une mise ou un retrait de staking, ou une
+  récompense dont rien ne dit la devise est montré et n'est pas écrit.
 
 Annuler l'import retire les mouvements, les opérations et les titres qu'il a créés. Un titre qui a reçu
 depuis un mouvement ou un cours reste. Si une vente saisie depuis repose sur cet import, Talent refuse.
